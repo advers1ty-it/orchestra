@@ -1,4 +1,154 @@
 (function(){window.__diagFiles=window.__diagFiles||[];if(window.__diagFiles.indexOf("panels-automazioni")<0)window.__diagFiles.push("panels-automazioni");var e=document.getElementById("diag-files");if(e){e.textContent=((e.textContent?e.textContent+" ":"")+"panels-automazioni");}})();
+// Obiettivi: scheda di sola lettura. La creazione manuale e' uscita dalla
+// UI (restano CLI e API), ma l'avanzamento serve: un goal lungo senza la
+// sequenza dei tool sembra fermo. La timeline arriva dal record del goal,
+// quindi resta visibile anche dopo un riavvio.
+const goalBar = $("goal-bar");
+const goalList = $("goal-list");
+const goalStatus = $("goal-status");
+let goalPoll = 0;
+const goalAperti = new Set();
+
+function goalOra(ts) {
+  try {
+    return new Date(Number(ts) * 1000).toLocaleTimeString("it-IT", {
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+  } catch (e) { return ""; }
+}
+
+function goalDurata(ms) {
+  const n = Number(ms);
+  if (!isFinite(n) || n < 0) return "";
+  return n >= 1000 ? (n / 1000).toFixed(1) + "s" : Math.round(n) + "ms";
+}
+
+function goalNomeTool(e) {
+  const nome = e.name || "tool";
+  if (!e.figlio) return nome;
+  return "figlio" + (e.figlio_ns ? " " + e.figlio_ns : "") + ":" + nome;
+}
+
+function goalTimeline(g) {
+  const eventi = Array.isArray(g.tool_timeline) ? g.tool_timeline : [];
+  if (!eventi.length) return null;
+  const d = document.createElement("details");
+  d.className = "goal-timeline";
+  d.dataset.gid = g.id || "";
+  d.open = goalAperti.has(d.dataset.gid);
+  d.addEventListener("toggle", () => {
+    if (d.open) goalAperti.add(d.dataset.gid);
+    else goalAperti.delete(d.dataset.gid);
+  });
+  const errori = eventi.filter(
+    (e) => e && (e.esito ? e.esito === "errore" : e.ok === false)).length;
+  const s = document.createElement("summary");
+  s.textContent = "Tool (" + eventi.length + ")" +
+    (errori ? " · " + errori + " errori" : "");
+  d.appendChild(s);
+  const ol = document.createElement("ol");
+  for (const e of eventi) {
+    if (!e) continue;
+    const li = document.createElement("li");
+    const stato = e.esito || (e.ok === true ? "ok" :
+      (e.ok === false ? "errore" : "in corso"));
+    if (stato === "errore") li.className = "ko";
+    else if (stato === "interrotto") li.className = "interrotto";
+    if (e.figlio) li.className = (li.className ? li.className + " " : "") + "figlio";
+    const pezzi = [goalOra(e.ts), goalNomeTool(e)];
+    if (e.args) pezzi.push(String(e.args));
+    pezzi.push(stato);
+    const durata = goalDurata(e.ms);
+    if (durata && e.ok !== null && e.ok !== undefined) pezzi.push(durata);
+    li.textContent = pezzi.join(" · ");
+    if (e.result) li.title = String(e.result);
+    ol.appendChild(li);
+  }
+  d.appendChild(ol);
+  return d;
+}
+
+function goalScheda(g) {
+  const card = document.createElement("div");
+  card.className = "goal-card";
+  const riga = document.createElement("div");
+  riga.className = "goal-row";
+  const id = document.createElement("span");
+  id.className = "goal-id";
+  id.textContent = String(g.id || "").slice(0, 8);
+  id.title = g.id || "";
+  riga.appendChild(id);
+  const obj = document.createElement("span");
+  obj.className = "goal-obj";
+  obj.textContent = String(g.objective || "").replace(/\s+/g, " ").trim();
+  obj.title = g.objective || "";
+  riga.appendChild(obj);
+  const st = document.createElement("span");
+  st.className = "goal-stato stato-" + String(g.status || "?");
+  st.textContent = g.status || "?";
+  riga.appendChild(st);
+  const meta = document.createElement("span");
+  meta.className = "goal-meta";
+  let metaTesto = (g.turns || 0) + " turni · " +
+    (g.tool_calls || 0) + " tool";
+  if (g.last_tool) {
+    metaTesto += " · " + g.last_tool +
+      (g.last_tool_ok === false ? " (errore)" : "");
+  }
+  if (g.error) metaTesto += " · " + g.error;
+  meta.textContent = metaTesto;
+  if (g.error) meta.title = g.error;
+  riga.appendChild(meta);
+  card.appendChild(riga);
+  const tl = goalTimeline(g);
+  if (tl) card.appendChild(tl);
+  return card;
+}
+
+async function caricaGoal() {
+  if (!goalBar || goalBar.hidden) return;
+  try {
+    const d = await fetch("/api/goal/status").then((r) => r.json().catch(() => ({})));
+    const goals = Array.isArray(d.goals) ? d.goals.slice() : [];
+    goals.sort((a, b) => {
+      const pa = a.status === "running" ? 0 : 1;
+      const pb = b.status === "running" ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return (b.updated_at || 0) - (a.updated_at || 0);
+    });
+    if (goalList) {
+      goalList.replaceChildren();
+      for (const g of goals.slice(0, 30)) goalList.appendChild(goalScheda(g));
+      if (!goals.length) {
+        const v = document.createElement("div");
+        v.className = "goal-meta";
+        v.textContent = "Nessun obiettivo. Si crea da CLI o API.";
+        goalList.appendChild(v);
+      }
+    }
+    if (goalStatus) {
+      goalStatus.textContent = goals.length
+        ? goals.length + (goals.length === 1 ? " obiettivo" : " obiettivi")
+        : "nessun obiettivo";
+    }
+  } catch (e) {
+    if (goalStatus) goalStatus.textContent = "obiettivi non raggiungibili: " + e;
+  }
+}
+
+on("btn-goal", "click", () => {
+  if (!goalBar) return;
+  goalBar.hidden = !goalBar.hidden;
+  if (!goalBar.hidden) {
+    if (cronBar) cronBar.hidden = true;
+    caricaGoal();
+    if (!goalPoll) goalPoll = setInterval(() => {
+      if (goalBar && !goalBar.hidden) caricaGoal();
+    }, 2500);
+  }
+});
+on("goal-refresh", "click", () => caricaGoal());
+
 // Cron
 const cronBar = $("cron-bar");
 const cronNome = $("cron-nome");
@@ -130,6 +280,7 @@ on("btn-cron", "click", () => {
   if (!cronBar) return;
   cronBar.hidden = !cronBar.hidden;
   if (!cronBar.hidden) {
+    if (goalBar) goalBar.hidden = true;
     caricaCron();
     if (!cronPoll) cronPoll = setInterval(() => { if (cronBar && !cronBar.hidden) caricaCron(); }, 3000);
   }
@@ -370,7 +521,8 @@ function mcpRiga(s) {
   riga.className = "goal-row";
   const nome = document.createElement("span");
   nome.className = "goal-obj";
-  nome.textContent = (s.name || s.id) + "  [" + (s.transport || "stdio") + "]";
+  nome.textContent = (s.name || s.id) + "  [" + (s.transport || "stdio") + "]"
+    + (s.policy === "confirm" ? " · conferma" : " · fidato");
   nome.title = s.id;
   riga.appendChild(nome);
   const st = document.createElement("span");
@@ -384,7 +536,7 @@ function mcpRiga(s) {
   const azioni = document.createElement("span");
   azioni.className = "goal-meta";
   const presetConnessione = mcpPresets.find((p) => p.id === s.preset) || null;
-  const potente = !!(s.richiede_conferma ||
+  const potente = !!(s.policy === "confirm" || s.richiede_conferma ||
     (presetConnessione && presetConnessione.richiede_conferma));
   const btnConn = document.createElement("button");
   btnConn.className = "ghost";

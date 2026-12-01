@@ -660,12 +660,16 @@ class RotteSkill:
         # La stessa barriera dell'aggiunta: una configurazione gia' scritta
         # (anche da una versione precedente) non deve partire con una sola
         # chiamata. La UI manda conferma=true dopo il checkbox.
-        if (cfg is not None
-                and mcp_mod.config_richiede_conferma(cfg)
-                and not confermato):
+        potente = (cfg is not None
+                   and mcp_mod.policy_server(cfg) == "confirm")
+        if potente and not confermato:
             _mcp_conferma_errore(self, str(cfg.get("preset") or ""))
             return
         r = mcp_mod.connect(jid)
+        if potente and r.get("ok"):
+            # Solo dopo una connessione riuscita: la policy guarda questa
+            # conferma prima di lasciar partire un tool.
+            mcp_mod.conferma_server(jid)
         self._json(r)
         return
 

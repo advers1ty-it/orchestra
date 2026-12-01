@@ -488,6 +488,46 @@ const OUT = { errore: null };
       btnNascosto: REG["scope-note-btn"].hidden === true
     };
   } catch (e) { OUT.scopeNoteErrore = String(e); }
+  // La timeline di un goal fermo: la voce chiusa con "interrotto" non
+  // deve tornare a dire "in corso" solo perche' `ok` e' false, ne'
+  // essere contata fra gli errori del tool.
+  try {
+    const tl = goalTimeline({id: "goal-test", tool_timeline: [{
+      ts: 1700000000, name: "shell", args: "sleep 30", ok: false,
+      esito: "interrotto", figlio: true, figlio_ns: "f1",
+      ms: 1200, ended_at: 1700000001.2,
+      result: "interrotto"
+    }]});
+    const ol = tl && tl.children[1];
+    const li = ol && ol.children[0];
+    OUT.timelineInterrotta = li ? {
+      testo: li.textContent, classe: li.className,
+      riepilogo: (tl.children[0] || {}).textContent || ""
+    } : null;
+  } catch (e) { OUT.timelineErrore = String(e); }
+  try {
+    const tlDue = goalTimeline({id: "goal-due", tool_timeline: [
+      {ts: 1700000000, name: "shell", figlio: true,
+       figlio_ns: "f1", ok: true, esito: "ok", ms: 10},
+      {ts: 1700000000, name: "shell", figlio: true,
+       figlio_ns: "f2", ok: false, esito: "errore", ms: 20}
+    ]});
+    const olDue = tlDue && tlDue.children[1];
+    OUT.timelineDueFigli = (olDue && olDue.children || [])
+      .map((li) => li.textContent);
+  } catch (e) { OUT.timelineDueErrore = String(e); }
+  // La scheda compatta deve dire qual e' l'ultimo tool, e se e' del
+  // figlio in errore: senza, l'errore resta solo nella timeline chiusa.
+  try {
+    const card = goalScheda({
+      id: "goal-figlio", objective: "prova", status: "done",
+      turns: 1, tool_calls: 1, last_tool: "figlio f1:shell",
+      last_tool_ok: false, tool_timeline: []
+    });
+    const row = card && card.children[0];
+    const meta = row && row.children[3];
+    OUT.schedaFiglio = meta ? meta.textContent : "";
+  } catch (e) { OUT.schedaFiglioErrore = String(e); }
   // Il tempo alle promise: e' quello che serve a una rejection
   // (temporal dead zone) per manifestarsi. Il timer qui e' quello
   // VERO, non quello finto del bundle: e' l'unico posto in cui
@@ -678,9 +718,37 @@ check("senza scope l'avviso e il pulsante spariscono",
       out.get("scopeNotaAzzerata", {}).get("testo") == ""
       and out.get("scopeNotaAzzerata", {}).get("btnNascosto") is True,
       str(out.get("scopeNotaAzzerata")))
+_timeline = out.get("timelineInterrotta") or {}
+check("la timeline mostra interrotto, non in corso",
+      "interrotto" in str(_timeline.get("testo", ""))
+      and "in corso" not in str(_timeline.get("testo", "")),
+      str(_timeline))
+check("la timeline interrotta non conta come errore",
+      "errori" not in str(_timeline.get("riepilogo", "")),
+      str(_timeline.get("riepilogo")))
+check("la timeline etichetta il tool del figlio",
+      "figlio f1:shell" in str(_timeline.get("testo", ""))
+      and "figlio" in str(_timeline.get("classe", "")), str(_timeline))
+_due_figli = out.get("timelineDueFigli") or []
+check("la timeline distingue due figli col namespace",
+      len(_due_figli) == 2
+      and "figlio f1:shell" in str(_due_figli[0])
+      and "figlio f2:shell" in str(_due_figli[1]), str(_due_figli))
+check("la scheda mostra il tool del figlio e l'errore",
+      "figlio f1:shell" in str(out.get("schedaFiglio", ""))
+      and "errore" in str(out.get("schedaFiglio", "")),
+      str(out.get("schedaFiglio")))
+if out.get("timelineDueErrore"):
+    check("nessun errore nella timeline dei due figli", False,
+          str(out.get("timelineDueErrore")))
+if out.get("schedaFiglioErrore"):
+    check("nessun errore nella scheda del goal", False,
+          str(out.get("schedaFiglioErrore")))
 if out.get("scopeNoteErrore"):
     check("nessun errore nell'avviso scope", False,
           str(out.get("scopeNoteErrore")))
+if out.get("timelineErrore"):
+    check("nessun errore nella timeline", False, str(out.get("timelineErrore")))
 if out.get("vistaErrore"):
     check("nessun errore nel cambio vista", False, str(out.get("vistaErrore")))
 # I simboli che il bundle deve esporre: se uno manca, il probe lo

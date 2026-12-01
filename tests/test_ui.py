@@ -382,6 +382,27 @@ try {
   out.notReadyInput = mk("input").disabled;
   ready = true;
 
+  // REGRESSIONE: durante un turno il server manda uno snapshot ogni pochi
+  // secondi. `setBusy(true)` non deve rubare il cursore a chi sta scrivendo
+  // una nota in un campo (per esempio il piano proposto).
+  document.activeElement = new El("input");
+  mk("steer-input")._focussed = false;
+  setBusy(false);
+  setBusy(true);
+  out.focusNonRubaCampo = mk("steer-input")._focussed !== true;
+  document.activeElement = null;
+  setBusy(false);
+
+  // Lo stesso turno riceve piu' snapshot: solo il primo puo' spostare il
+  // focus. Il secondo `setBusy(true)` non deve riportarlo sulla barra.
+  mk("steer-input")._focussed = false;
+  setBusy(true);
+  out.focusPrimoTurno = mk("steer-input")._focussed === true;
+  mk("steer-input")._focussed = false;
+  setBusy(true);
+  out.focusSnapshotNonRipete = mk("steer-input")._focussed !== true;
+  setBusy(false);
+
   // testi e tool
   log.children = [];
   handle("turn_start", {});
@@ -793,6 +814,13 @@ check("occupato abilita annulla", res.get("busyCancelEnabled") is True)
 check("libero riabilita l'input", res.get("idleInputEnabled") is True)
 check("pallino verde da libero", "ok" in res.get("idleDot", ""), res.get("idleDot", ""))
 check("non pronto tiene l'input chiuso", res.get("notReadyInput") is True)
+check("setBusy non ruba il focus a chi scrive in un campo",
+      res.get("focusNonRubaCampo") is True, str(res.get("focusNonRubaCampo")))
+check("setBusy mette il focus sulla guida a inizio turno",
+      res.get("focusPrimoTurno") is True, str(res.get("focusPrimoTurno")))
+check("uno snapshot successivo non riporta il focus sulla guida",
+      res.get("focusSnapshotNonRipete") is True,
+      str(res.get("focusSnapshotNonRipete")))
 check("user e assistant in log", "user" in " ".join(res.get("roles", [])) and
       "assistant" in " ".join(res.get("roles", [])), str(res.get("roles")))
 

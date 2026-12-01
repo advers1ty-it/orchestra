@@ -70,6 +70,23 @@ function apriFocusModale(root, opener) {
   if (typeof primo.focus === "function") primo.focus();
 }
 
+function modaleAperto() {
+  // C'e' un dialog visibile davanti alla chat?
+  //
+  // Serve a `setBusy`: il focus automatico sulla barra "steer" non deve
+  // spostare il cursore fuori da un modale aperto (per esempio il piano
+  // proposto, dove si possono aggiungere note).
+  for (let i = modaliFocus.length - 1; i >= 0; i--) {
+    const root = modaliFocus[i] && modaliFocus[i].root;
+    if (!root) continue;
+    if (root.hidden) continue;
+    if (root.classList && root.classList.contains("hidden")) continue;
+    if (typeof elementoVisibile === "function" && !elementoVisibile(root)) continue;
+    return true;
+  }
+  return false;
+}
+
 function chiudiFocusModale(root) {
   const i = modaliFocus.map((v) => v.root).lastIndexOf(root);
   if (i < 0) return;
@@ -366,7 +383,23 @@ function setBusy(v) {
   if (chatForm) chatForm.hidden = v;
   if (steerBar) steerBar.hidden = !v;
   if (steerStop) steerStop.disabled = !v;
-  if (steerInput && v) steerInput.focus();
+  // Il cursore va nella barra "steer" quando parte il turno, non a ogni
+  // snapshot. Il server manda uno snapshot ogni pochi secondi durante il
+  // lavoro: richiamare `focus()` qui portava via il cursore a chi stava
+  // scrivendo una nota nel piano proposto (e in qualunque altro campo).
+  // Si guarda anche il dialog aperto, perche' un focus programmatico non
+  // deve mai scavalcare il modal che l'utente sta usando.
+  if (steerInput && v && !eraOccupato && !modaleAperto()) {
+    const attivo = document.activeElement;
+    const tag = attivo ? String(attivo.tagName || "").toUpperCase() : "";
+    const scrive = !!attivo && (
+      tag === "INPUT" || tag === "TEXTAREA" || attivo.isContentEditable);
+    const dentroDialogo = !!attivo && typeof attivo.closest === "function"
+      && attivo.closest('[aria-modal="true"]');
+    if (!dentroDialogo && (!scrive || attivo === input)) {
+      steerInput.focus();
+    }
+  }
   // Il bottone del modello segue il select: senza, durante un turno resterebbe cliccabile mentre il select e'
   // disabilitato, e si potrebbe aprire un pannello su un catalogo che il server sta ricaricando.
   const mpB = document.getElementById("model-btn");

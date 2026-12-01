@@ -594,6 +594,48 @@ check("una vecchia config potente non espone gli args nella lista",
       and voce_legacy.get("command") is None, str(voce_legacy))
 mcp.remove_server("git-legacy")
 
+print("\n== la policy esplicita vale anche a chiamata ==")
+
+check("un preset potente ha policy confirm",
+      mcp.policy_server({"preset": "git"}) == "confirm",
+      mcp.policy_server({"preset": "git"}))
+check("un server normale e' trusted",
+      mcp.policy_server({"name": "lettura"}) == "trusted",
+      mcp.policy_server({"name": "lettura"}))
+check("una policy esplicita vince sul preset",
+      mcp.policy_server({"preset": "git", "policy": "trusted"}) == "trusted",
+      mcp.policy_server({"preset": "git", "policy": "trusted"}))
+check("una policy scritta male fallisce chiusa",
+      mcp.policy_server({"name": "x", "policy": "confim"}) == "confirm",
+      mcp.policy_server({"name": "x", "policy": "confim"}))
+
+mcp.add_server({"id": "policy-test", "name": "policy-test",
+                "preset": "git", "transport": "stdio",
+                "command": sys.executable, "args": [FAKE]})
+r = mcp.connect("policy-test", timeout=15)
+check("senza conferma il server si connette", r.get("ok"), str(r))
+voce_pol = next((s for s in mcp.list_servers()
+                 if s["id"] == "policy-test"), {})
+check("la lista espone policy e stato di conferma",
+      voce_pol.get("policy") == "confirm"
+      and voce_pol.get("confermato") is False, str(voce_pol))
+esito = mcp.call_tool("mcp_policy_test__echo", {"text": "x"})
+check("un tool con policy confirm non parte senza conferma",
+      "NON ESEGUITO" in esito and "conferma" in esito.lower(), esito)
+check("conferma_server registra la conferma",
+      mcp.conferma_server("policy-test") is True)
+check("dopo la conferma il tool parte",
+      "ECHO: x" in mcp.call_tool("mcp_policy_test__echo", {"text": "x"}),
+      mcp.call_tool("mcp_policy_test__echo", {"text": "x"}))
+
+mcp.disconnect("policy-test")
+r = mcp.connect("policy-test", timeout=15)
+check("riconnesso senza conferma", r.get("ok"), str(r))
+esito = mcp.call_tool("mcp_policy_test__echo", {"text": "y"})
+check("disconnettere ha azzerato la conferma",
+      "NON ESEGUITO" in esito, esito)
+mcp.remove_server("policy-test")
+
 print("\n== la skill mcp usa il catalogo ==")
 radice_skill = os.path.join(RADICE, "skills")
 indice_skill = skills_mod.Indice(radice_skill)

@@ -162,6 +162,10 @@ class Connessione:
 
 
 _connections: dict[str, Connessione] = {}
+# Server con policy "confirm" che l'utente ha gia' approvato in questa
+# sessione. Non e' un permesso persistente: disconnettere il server lo
+# azzera, e un riavvio riparte da zero.
+_confermati: set[str] = set()
 _lock = threading.Lock()
 
 
@@ -195,6 +199,75 @@ def config_richiede_conferma(cfg: dict[str, Any]) -> bool:
     return False
 
 
+POLICY_VALORI = ("trusted", "confirm")
+
+
+def policy_server(cfg: dict[str, Any]) -> str:
+    """La policy esplicita di un server MCP: "trusted" o "confirm".
+
+    Un server che puo' toccare file, repository o dati non e' uguale a
+    un servizio in sola lettura. La policy si puo' dichiarare nella
+    configurazione (`policy`); senza dichiarazione vale il preset: i
+    preset potenti sono "confirm", gli altri "trusted". Cosi' una
+    configurazione vecchia, senza il campo, non diventa per questo
+    affidabile.
+    """
+    if not isinstance(cfg, dict):
+        return "trusted"
+    esplicita = str(cfg.get("policy") or "").strip().lower()
+    if esplicita:
+        # Un valore scritto ma non riconosciuto non e' "trusted": un
+        # refuso non deve allargare i permessi. Fallisce chiuso.
+        return esplicita if esplicita in POLICY_VALORI else "confirm"
+    return "confirm" if config_richiede_conferma(cfg) else "trusted"
+
+
+def policy_of(sid: str) -> str:
+    """La policy del server, o "trusted" se l'id non esiste."""
+    cfg = _find_config(str(sid))
+    return policy_server(cfg) if cfg else "trusted"
+
+
+def conferma_server(sid: str) -> bool:
+    """Registra la conferma esplicita, valida per questa sessione.
+
+    La chiama chi ha appena ottenuto un consenso dall'utente (il tool
+    `mcp`, la rotta della UI). Non chiede niente da sola: senza un
+    canale di conferma non c'e' un modo onesto di dire "l'utente ha
+    accettato".
+    """
+    sid = str(sid or "")
+    if not sid or _find_config(sid) is None:
+        return False
+    with _lock:
+        _confermati.add(sid)
+    return True
+
+
+def confermato(sid: str) -> bool:
+    with _lock:
+        return str(sid) in _confermati
+
+
+def _blocco_policy(sid: str, cosa: str = "tool") -> str:
+    """Il motivo per cui la chiamata non parte, o "".
+
+    La conferma al momento della connessione non basta se qualcuno
+    connette il server per un'altra strada (una config vecchia, una
+    chiamata diretta): qui la policy viene guardata prima di eseguire.
+    """
+    cfg = _find_config(str(sid))
+    if cfg is None or policy_server(cfg) != "confirm":
+        return ""
+    if confermato(sid):
+        return ""
+    nome = cfg.get("name") or sid
+    return (f"NON ESEGUITO: il server MCP '{nome}' ha policy 'confirm' "
+            f"e non e' stato connesso con una conferma esplicita. "
+            f"Connettilo dalla lista (o con mcp connetti) e conferma "
+            f"l'accesso: il {cosa} non parte da solo.")
+
+
 def list_servers() -> list[dict[str, Any]]:
     out = []
     for cfg in _load_config():
@@ -202,6 +275,7 @@ def list_servers() -> list[dict[str, Any]]:
         conn = _connections.get(sid)
         preset = cfg.get("preset") or ""
         conferma = config_richiede_conferma(cfg)
+        policy = policy_server(cfg)
         # Un preset (anche una vecchia config potente senza il campo
         # `preset`) puo' avere un DSN o una password negli args: la lista
         # serve alla UI, non a mostrare come e' fatto il comando. Il
@@ -216,6 +290,8 @@ def list_servers() -> list[dict[str, Any]]:
             "transport": cfg.get("transport") or "stdio",
             "preset": preset,
             "richiede_conferma": conferma,
+            "policy": policy,
+            "confermato": confermato(sid),
             "command": None if nascondi else cfg.get("command"),
             "args": [] if nascondi else (cfg.get("args") or []),
             "url": None if nascondi else cfg.get("url"),
@@ -318,6 +394,10 @@ def _riconnetti(sid: str, timeout: float = 20.0) -> Connessione | None:
 def disconnect(sid: str) -> bool:
     with _lock:
         conn = _connections.pop(sid, None)
+        # La conferma vale per la connessione, non per sempre: chi
+        # disconnette ha chiuso quel canale, e riaprirlo richiede un
+        # nuovo consenso.
+        _confermati.discard(str(sid))
     if conn is not None:
         conn.stop()
         _aggiorna_cache()
@@ -336,7 +416,7 @@ def connect_all(timeout: float = 20.0) -> list[dict[str, Any]]:
         if not cfg.get("enabled", True):
             continue
         sid = _server_id(cfg)
-        if config_richiede_conferma(cfg):
+        if policy_server(cfg) == "confirm":
             # All'avvio (e con "Connetti tutti") un database o Desktop
             # Commander non devono partire da soli: l'utente li connette
             # dalla riga, dopo averli aggiunti con la conferma.
@@ -344,7 +424,8 @@ def connect_all(timeout: float = 20.0) -> list[dict[str, Any]]:
                 "id": sid,
                 "ok": False,
                 "skipped": True,
-                "error": "richiede una connessione esplicita dalla lista",
+                "error": ("policy 'confirm': richiede una connessione "
+                          "esplicita dalla lista"),
             })
             continue
         out.append({"id": sid, **connect(sid, timeout=timeout)})
@@ -464,6 +545,9 @@ def call_tool(prefixed: str, arguments: dict[str, Any] | None = None) -> str:
     if info is None:
         return f"tool MCP sconosciuto: {prefixed}"
     sid = info["server_id"]
+    blocco = _blocco_policy(sid, "tool")
+    if blocco:
+        return blocco
     conn = _connessione(sid)
     if conn is None or not conn.initialized:
         conn = _riconnetti(sid)
@@ -509,6 +593,9 @@ def read_resource(uri: str, sid: str | None = None) -> str:
         return f"risorsa MCP sconosciuta: {uri}"
     info = candidate[0]
     server = info["server_id"]
+    blocco = _blocco_policy(server, "risorsa")
+    if blocco:
+        return blocco
     conn = _connessione(server) or _riconnetti(server)
     if conn is None:
         return f"server MCP non connesso: {info['server']}"
@@ -554,6 +641,9 @@ def get_prompt(nome: str, argomenti: dict[str, Any] | None = None,
         return f"prompt MCP sconosciuto: {nome}"
     info = candidate[0]
     server = info["server_id"]
+    blocco = _blocco_policy(server, "prompt")
+    if blocco:
+        return blocco
     conn = _connessione(server) or _riconnetti(server)
     if conn is None:
         return f"server MCP non connesso: {info['server']}"

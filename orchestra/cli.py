@@ -631,7 +631,10 @@ def cmd_web(args: argparse.Namespace) -> int:
 
     serve(args.host, args.port, open_browser=not args.no_browser,
           remoto=getattr(args, "remote", False),
-          tunnel=getattr(args, "tunnel", False))
+          tunnel=getattr(args, "tunnel", False),
+          tls_cert=getattr(args, "tls_cert", "") or "",
+          tls_key=getattr(args, "tls_key", "") or "",
+          proxy=bool(getattr(args, "proxy", False)))
     return 0
 
 
@@ -901,9 +904,15 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--port", type=int, default=8737)
     w.add_argument("--no-browser", action="store_true", help="non aprire il browser")
     w.add_argument("--remote", action="store_true",
-                   help="abilita accesso remoto (auth con token) e bind su 0.0.0.0")
+                   help="abilita accesso remoto (auth con token) e bind su 0.0.0.0; richiede TLS o --proxy")
     w.add_argument("--tunnel", action="store_true",
                    help="apre un tunnel pubblico (richiede cloudflared) e stampa l'URL")
+    w.add_argument("--tls-cert", default="", metavar="PEM",
+                   help="certificato TLS per il remoto diretto (con --tls-key)")
+    w.add_argument("--tls-key", default="", metavar="PEM",
+                   help="chiave privata TLS per il remoto diretto")
+    w.add_argument("--proxy", action="store_true",
+                   help="dichiara che un reverse proxy HTTPS termina il TLS davanti al server")
     w.set_defaults(func=cmd_web)
 
     mo = sub.add_parser("model", help="modelli disponibili e cambio modello")

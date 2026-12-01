@@ -429,6 +429,11 @@ class Gate:
         finally:
             with self._lock:
                 self._attesa.pop(rid, None)
+                # La risposta ha gia' fatto il suo lavoro: tenerla qui
+                # significava una voce per ogni domanda, per sempre. Il
+                # tool l'ha letta prima di tornare, quindi e' sicuro
+                # buttarla anche se nessuno l'ha consumata (timeout).
+                self._risposte.pop(rid, None)
             evento.set()
 
         scelta = (risp.scelta or "mai").strip()

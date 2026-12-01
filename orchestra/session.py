@@ -286,7 +286,6 @@ class Session:
         # di un modulo che sembra fare un lavoro e non lo fa.
         self.registry = registry
         self._catalogo_per_costo: Any = None
-        self._modello_delegato: str = ""
         # Con `delega_multi` i figli girano in thread diversi e possono
         # usare modelli diversi: il modello "ricordato" per il costo dev'essere
         # quello del thread che sta calcolando. Con un campo solo, il costo di
@@ -606,7 +605,6 @@ class Session:
 
         self._delegatore = Delegatore(
             self._fabbrica_figlio,
-            scegli_modello=self._scegli_primo,
             tariffa=self._tariffa_delegato,
             on_modello_usato=self._ricorda_modello_delegato,
         )
@@ -941,7 +939,6 @@ class Session:
         il lavoro. Senza questo il costo tornerebbe sempre "non noto",
         che e' la stessa cosa che non misurare niente.
         """
-        self._modello_delegato = modello
         self._locale_costo.modello = modello
 
     def _tariffa_delegato(self, token: int) -> float | None:

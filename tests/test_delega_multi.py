@@ -54,6 +54,11 @@ def stato_reale(finale="", iterazioni=2, fermo="risposta_finale"):
 
 
 class AgenteFinto:
+    class ProviderFinto:
+        model = "modello-x"
+
+    provider = ProviderFinto()
+
     def __init__(self, risposta="fatto", passi=2, attesa=0.0):
         self.risposta = risposta
         self.passi = passi
@@ -192,7 +197,6 @@ def tariffa(token):
 
 
 d6 = Delegatore(lambda t: AgenteFinto(t, 2, 0.0),
-                scegli_modello=lambda o: "modello-x",
                 tariffa=tariffa, on_modello_usato=visti.append)
 figli6 = d6.delega_multi(["uno", "due", "tre"], timeout=10)
 check("ogni figlio ha un costo", all(f.costo == 1.5 for f in figli6),

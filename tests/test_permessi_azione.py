@@ -246,6 +246,35 @@ check("ma la lettura non e' stata concessa per trascinamento",
       g9.valuta(target8, "leggere") == "chiedi",
       g9.valuta(target8, "leggere"))
 
+print("\n[9] La risposta consumata non resta nel Gate")
+gate_ref = {}
+vista = {}
+
+
+def chiedi_con_risposta(r):
+    g = gate_ref["g"]
+    check_ok = g.rispondi(r.id, "una_volta")
+    vista["accettata"] = check_ok
+    # Come fa la UI: legge la risposta dal registro mentre il tool
+    # aspetta, e la restituisce.
+    vista["letta"] = g._risposte.get(r.id)
+    return vista["letta"] or Risposta("mai")
+
+
+g10 = Gate(root=root, chiedi=chiedi_con_risposta)
+gate_ref["g"] = g10
+check("la risposta viene accettata",
+      g10.chiedi_all_utente(os.path.join(fuori, "una-volta.txt"),
+                            "scrivere") is True)
+check("mentre aspettava, la risposta era leggibile",
+      vista.get("letta") is not None)
+check("dopo la risposta il registro e' vuoto",
+      g10._risposte == {}, str(g10._risposte))
+check("una risposta senza richiesta viene rifiutata",
+      g10.rispondi("nessuno", "sempre") is False)
+check("e non lascia una voce orfana",
+      "nessuno" not in g10._risposte, str(g10._risposte))
+
 os.environ["ORCHESTRA_HOME"] = vecchio_home
 T.set_permission_gate(None)
 shutil.rmtree(root, ignore_errors=True)

@@ -66,6 +66,9 @@ SUITES = [
     # remote_stop non deve uccidere un PID solo perche' compare in un file
     # di stato: prima verifica che sia davvero il server Orchestra.
     ("remote-stop", "test_remote_stop.py", True),
+    # Il remoto diretto non deve piu' partire in HTTP chiaro: o TLS,
+    # o tunnel, o reverse proxy dichiarato. Qui si prova il confine.
+    ("remote-tls", "test_remoto_tls.py", True),
     ("update", "test_update.py", True),
     # L'installer Linux e' uno script autonomo: un CRLF o una parentesi
     # sbagliata si vedono solo su Linux, e solo quando l'utente prova a

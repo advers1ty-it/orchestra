@@ -20,3 +20,19 @@ version = { attr = "orchestra.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["orchestra*"]
+
+# Asset che non sono codice ma servono al programma: la UI (HTML, JS, CSS,
+# icone, ritratti), i dati del Consiglio e il modello di .env. Senza questa
+# tabella un'installazione via pip/pipx/uvx porterebbe solo i .py, e la UI
+# risponderebbe "non trovata". I file runtime e i segreti (.env,
+# nous_auth.json, memory.md, memoria_indice.db, budget_global.json) restano
+# fuori di proposito.
+[tool.setuptools.package-data]
+orchestra = [
+    ".env.example",
+    "web/*",
+    "web/portraits/*",
+    "council_data/agents/*.md",
+    "council_data/brains/*/*.md",
+    "council_data/roster.json",
+]

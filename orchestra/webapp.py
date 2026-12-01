@@ -208,6 +208,68 @@ def _https_richiesta(headers: Any) -> bool:
     return proto.strip().lower() == "https"
 
 
+def _https_effettivo(handler: Any) -> bool:
+    """HTTPS davvero, non solo dichiarato dal proxy.
+
+    Con `--tls-cert` il TLS e' sul socket: nessun header lo dice, e
+    senza questo controllo il cookie di sessione non sarebbe `Secure`
+    proprio nel caso in cui il TLS c'e' per davvero.
+    """
+    if _https_richiesta(getattr(handler, "headers", {})):
+        return True
+    try:
+        import ssl
+
+        return isinstance(getattr(handler, "connection", None),
+                          ssl.SSLSocket)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _contesto_tls(tls_cert: str, tls_key: str) -> Any:
+    """Il contesto TLS del server. Solleva se il certificato non si carica."""
+    import ssl
+
+    contesto = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    contesto.minimum_version = ssl.TLSVersion.TLSv1_2
+    contesto.load_cert_chain(tls_cert, tls_key)
+    return contesto
+
+
+def _policy_remoto(host: str, remoto: bool, tunnel: bool, *,
+                   tls_cert: str = "", tls_key: str = "",
+                   proxy: bool = False) -> tuple[str, str]:
+    """Schema da usare e, se non si puo' partire, il motivo.
+
+    Il remoto diretto non deve piu' viaggiare in HTTP chiaro: o c'e' un
+    certificato (HTTPS), o c'e' un tunnel (cloudflared, che termina TLS),
+    o l'utente dichiara un reverse proxy che lo fa. Non e' una preferenza:
+    senza uno dei tre il token e i cookie passerebbero in chiaro sulla
+    rete, e il server non parte.
+    """
+    cert = str(tls_cert or "").strip()
+    key = str(tls_key or "").strip()
+    if bool(cert) != bool(key):
+        return "http", ("per HTTPS servono entrambi il certificato e la "
+                         "chiave (--tls-cert e --tls-key)")
+    if cert:
+        return "https", ""
+    if tunnel:
+        # cloudflared e' il reverse proxy: parla lui HTTPS col mondo e
+        # HTTP con il processo locale, che resta su 127.0.0.1.
+        return "http", ""
+    fuori = bool(remoto) or not _host_locale(host)
+    if not fuori:
+        return "http", ""
+    if proxy:
+        return "http", ""
+    return "http", (
+        "il remoto diretto parla HTTP in chiaro. Usa il tunnel "
+        "(--tunnel), un certificato TLS (--tls-cert e --tls-key), "
+        "oppure dichiara un reverse proxy HTTPS (--proxy). "
+        "Senza uno dei tre il server non parte.")
+
+
 def _prompt_base() -> str:
     """Il prefisso stabile: regole e persona. Niente di per-progetto.
 
@@ -4243,9 +4305,14 @@ class OrchestraApp:
                     percorso = _pr.percorso_di(progetto)
                 except Exception:  # noqa: BLE001
                     percorso = ""
-            # il modello del figlio lo sceglie il Delegatore, non qui:
-            # e' una decisione per compito, e farla qui la farebbe
-            # sbagliata perche' qui non si sa ancora qual e' il compito
+            # Il routing sceglie per compito. Quando non ha misure
+            # sufficienti restituisce None, che qui vuol dire "lascia il
+            # modello com'e'" — ma il figlio e' nuovo e non ha un "com'e'".
+            # Senza il ripiego sul modello del padre il provider nasce con
+            # `model=""`; per Nous, che non ha un default in
+            # KNOWN_PROVIDERS, ogni chiamata parte con `"model": ""` e
+            # fallisce. E' il motivo per cui la delega falliva quasi sempre
+            # appena il catalogo non aveva punteggi per la categoria.
             modello = ""
             if app.catalog is not None and getattr(app.catalog, "models", None):
                 try:
@@ -4254,6 +4321,17 @@ class OrchestraApp:
                     modello = scelta.modello or ""
                 except Exception:
                     modello = ""
+            if not modello:
+                modello = str(getattr(
+                    getattr(getattr(sess, "agent", None), "provider", None),
+                    "model", "") or "")
+            if not modello:
+                modello = str(env_chiavi.get("ORCHESTRA_MODEL", "") or "")
+            if not modello:
+                raise RuntimeError(
+                    "delega: nessun modello per il figlio. Il routing non "
+                    "ha scelto e il padre non ne dichiara uno; imposta "
+                    "ORCHESTRA_MODEL o scegli un modello nella sessione.")
 
             from .agent import Agent, LoopConfig, parametri_da_env
             # Il tetto dei passi è quello del PADRE, non un numero fisso.
@@ -4710,7 +4788,8 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         except Exception:
             ip = "127.0.0.1"
         port = getattr(app, "porta", 8737) or 8737
-        lan_url = f"http://{ip}:{port}" if ip else ""
+        schema = getattr(app, "schema", "http") or "http"
+        lan_url = f"{schema}://{ip}:{port}" if ip else ""
         return {
             "attivo": bool(getattr(app, "remoto_attivo", False)),
             "token": getattr(app, "token_remoto", "") or "",
@@ -4777,11 +4856,42 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         token = app.token_remoto or ""
         if not token:
             return {"ok": False, "errore": "impossibile generare il token"}
-        # se gia' attivo, ritorna stato
+        # se gia' attivo, ritorna stato PRIMA di chiedere il TLS: un
+        # server gia' partito non deve sembrare rotto solo perche' la
+        # richiesta non ripete il certificato.
         stato = self._leggi_stato_remoto()
         pid = int(stato.get("pid") or 0)
         if pid and self._pid_vivo(pid):
             return {"ok": True, "gia_attivo": True, "stato": stato}
+        # TLS: dal corpo (UI/API), dall'ambiente del server o dal .env.
+        # Senza, il remoto LAN non parte: HTTP in chiaro non e' piu' un
+        # default. Il tunnel non ne ha bisogno (TLS lo fa cloudflared).
+        try:
+            da_file = load_env(ENV_PATH)
+        except Exception:  # noqa: BLE001
+            da_file = {}
+        cert = str(corpo.get("tls_cert") or "").strip() \
+            or str(app.env.get("ORCHESTRA_TLS_CERT") or "").strip() \
+            or str(da_file.get("ORCHESTRA_TLS_CERT") or "").strip()
+        key = str(corpo.get("tls_key") or "").strip() \
+            or str(app.env.get("ORCHESTRA_TLS_KEY") or "").strip() \
+            or str(da_file.get("ORCHESTRA_TLS_KEY") or "").strip()
+        proxy = bool(corpo.get("proxy"))
+        if not proxy:
+            dichiarato = (str(app.env.get("ORCHESTRA_REMOTE_PROXY") or "")
+                          or str(da_file.get("ORCHESTRA_REMOTE_PROXY") or ""))
+            proxy = dichiarato.strip().lower() in ("1", "true", "si", "sì")
+        schema, errore = _policy_remoto("0.0.0.0", mode == "remote",
+                                        mode == "tunnel", tls_cert=cert,
+                                        tls_key=key, proxy=proxy)
+        if errore:
+            return {"ok": False, "errore": errore}
+        if cert:
+            for percorso, etichetta in ((cert, "certificato"),
+                                        (key, "chiave")):
+                if not os.path.isfile(percorso):
+                    return {"ok": False,
+                            "errore": f"{etichetta} TLS non trovato: {percorso}"}
         porta = self._porta_libera()
         # comando
         import sys as _sys
@@ -4792,6 +4902,10 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
             cmd.append("--tunnel")
         else:
             cmd.append("--remote")
+        if cert:
+            cmd.extend(["--tls-cert", cert, "--tls-key", key])
+        elif proxy:
+            cmd.append("--proxy")
         # persisti token in env del subprocess tramite .env (gia' scritto)
         try:
             import subprocess
@@ -4808,12 +4922,19 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         # attendi che il server sia pronto (poll stato file o porta)
         import time as _t
         import urllib.request
-        url = f"http://127.0.0.1:{porta}"
+        url = f"{schema}://127.0.0.1:{porta}"
+        contesto = None
+        if schema == "https":
+            # Certificato locale (spesso self-signed): il polling e' su
+            # loopback, non e' il momento di validare la catena.
+            import ssl as _ssl
+            contesto = _ssl._create_unverified_context()
         pronto = False
         for _ in range(40):
             _t.sleep(0.5)
             try:
-                with urllib.request.urlopen(url + "/api/remote/info" if False else url + "/", timeout=1) as r:
+                with urllib.request.urlopen(url + "/", timeout=1,
+                                            context=contesto) as r:
                     if r.status < 500:
                         pronto = True
                         break
@@ -4831,7 +4952,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         stato = {
             "pid": proc.pid,
             "port": porta,
-            "url": f"http://{self._ip_lan()}:{porta}",
+            "url": f"{schema}://{self._ip_lan()}:{porta}",
             "tunnel_url": tunnel_url,
             "token": token,
             "mode": mode,
@@ -5482,7 +5603,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
-                _secure = "; Secure" if _https_richiesta(self.headers) else ""
+                _secure = "; Secure" if _https_effettivo(self) else ""
                 self.send_header("Set-Cookie",
                     f"orchestra_tok={urllib.parse.quote(tok)}; Path=/; HttpOnly; SameSite=Lax{_secure}")
                 self.send_header("Content-Length", "2")
@@ -5494,7 +5615,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         if path == "/api/logout":
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            _secure = "; Secure" if _https_richiesta(self.headers) else ""
+            _secure = "; Secure" if _https_effettivo(self) else ""
             self.send_header("Set-Cookie",
                 f"orchestra_tok=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{_secure}")
             self.send_header("Content-Length", "2")
@@ -5611,7 +5732,7 @@ def _installa_cloudflared_winget() -> str:
     return _trova_cloudflared()
 
 
-def _avvia_tunnel(port: int, app: Any) -> None:
+def _avvia_tunnel(port: int, app: Any, schema: str = "http") -> None:
     import re
     import shutil
     import subprocess
@@ -5658,8 +5779,15 @@ def _avvia_tunnel(port: int, app: Any) -> None:
             _flags = 0
             if sys.platform.startswith("win"):
                 _flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            origine = f"{schema}://127.0.0.1:{port}"
+            argv = [cf, "tunnel", "--url", origine]
+            if schema == "https":
+                # Certificato locale quasi sempre self-signed: cloudflared
+                # deve accettarlo, il client esterno vede comunque il TLS
+                # valido del bordo Cloudflare.
+                argv.append("--no-tls-verify")
             proc = subprocess.Popen(
-                [cf, "tunnel", "--url", f"http://127.0.0.1:{port}"],
+                argv,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace",
                 creationflags=_flags,
@@ -5746,10 +5874,22 @@ class OrchestraServer(ThreadingHTTPServer):
 
 
 def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = True,
-          remoto: bool = False, tunnel: bool = False) -> None:
+          remoto: bool = False, tunnel: bool = False,
+          tls_cert: str = "", tls_key: str = "", proxy: bool = False) -> None:
     if remoto or tunnel:
         host = "0.0.0.0"
+    schema, errore = _policy_remoto(host, remoto, tunnel,
+                                    tls_cert=tls_cert, tls_key=tls_key,
+                                    proxy=proxy)
+    if errore:
+        raise SystemExit(errore)
     remoto_attivo = bool(remoto or tunnel or host not in ("127.0.0.1", "localhost", "::1"))
+
+    if tls_cert:
+        for percorso, etichetta in ((tls_cert, "certificato"),
+                                    (tls_key, "chiave")):
+            if not os.path.isfile(percorso):
+                raise SystemExit(f"{etichetta} TLS non trovato: {percorso}")
 
     if remoto_attivo and not (remoto or tunnel):
         # bind manuale fuori localhost: conferma come prima
@@ -5760,12 +5900,13 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
         if _domanda("Continuo? [s/N] ") != "s":
             raise SystemExit("annullato")
 
-    if remoto and not tunnel:
-        print("  ATTENZIONE: --remote parla HTTP in chiaro. Per usarlo da "
-              "fuori casa preferisci il tunnel (HTTPS) o una VPN.",
+    if remoto_attivo and proxy and not tls_cert and not tunnel:
+        print("  HTTP locale: il TLS deve terminare sul reverse proxy "
+              "dichiarato con --proxy. Non esporre questa porta.",
               file=sys.stderr)
 
     app = OrchestraApp.create(remoto_attivo=remoto_attivo)
+    app.schema = schema
     Handler.app = app
     app.porta = port
 
@@ -5788,7 +5929,7 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
         try:
             import json as _json
             _stato = {"pid": os.getpid(), "port": port,
-                      "url": f"http://{host}:{port}", "tunnel_url": "",
+                      "url": f"{schema}://{host}:{port}", "tunnel_url": "",
                       "token": app.token_remoto or "",
                       "mode": "tunnel" if tunnel else "remote"}
             from .segreti import scrivi_privato as _scrivi_privato
@@ -5797,10 +5938,18 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
             pass
 
     httpd = OrchestraServer((host, port), Handler)
+    if tls_cert:
+        try:
+            contesto = _contesto_tls(tls_cert, tls_key)
+            httpd.socket = contesto.wrap_socket(httpd.socket,
+                                               server_side=True)
+        except Exception as e:  # noqa: BLE001 - errore di configurazione
+            httpd.server_close()
+            raise SystemExit(f"TLS non avviato: {type(e).__name__}: {e}")
 
     # tunnel opzionale
     if tunnel:
-        _avvia_tunnel(port, app)
+        _avvia_tunnel(port, app, schema)
         if remoto_attivo:
             try:
                 import json as _json
@@ -5825,7 +5974,7 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
     except Exception:
         pass
 
-    url = f"http://{host}:{port}"
+    url = f"{schema}://{host}:{port}"
     print(f"\n  Orchestra {__version__}  ->  {url}\n")
     if not app.ready:
         print(f"  ATTENZIONE: {app.error}")

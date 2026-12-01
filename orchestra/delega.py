@@ -35,11 +35,11 @@ sapere e che cosa può ignorare. Non gli passiamo la conversazione.
 
 LA SCELTA DEL MODELLO
 
-Il figlio non eredita il modello del padre per default. Ne sceglie
-uno proprio, con lo stesso instradamento del padre ma sulla sua
-domanda: un compito stretto e meccanico spesso è meglio su un modello
-piccolo, e spendere il modello forte per fare il lavoro di uno piccolo
-è il modo più comune di buttare via un orchestratore.
+La fabbrica del figlio sceglie il modello: usa l'instradamento quando ha
+misurazioni per il compito (un lavoro stretto e meccanico spesso è
+meglio su un modello piccolo), altrimenti eredita il modello del padre
+(o `ORCHESTRA_MODEL` nel goal). Un figlio nuovo non ha un modello
+"com'è", e partire con `model=""` fa fallire ogni chiamata.
 """
 
 PROFONDITA_MAX = 1
@@ -208,14 +208,12 @@ class Delegatore:
     """
 
     def __init__(self, fabbrica: Callable[[str], Any],
-                 *, scegli_modello: Callable[[str], Any] | None = None,
-                 tariffa: Callable[[int], float] | None = None,
+                 *, tariffa: Callable[[int], float] | None = None,
                  profondita: int = 0, max_figli: int = 6,
                  on_modello_usato: Callable[[str], None] | None = None,
                  max_paralleli: int = 3,
                  timeout_multi: float = 240.0):
         self._fabbrica = fabbrica          # obiettivo -> Agent
-        self._scegli_modello = scegli_modello
         self._tariffa = tariffa
         self.on_modello_usato = on_modello_usato
         self.profondita = profondita
@@ -284,25 +282,10 @@ class Delegatore:
             self._id_seq += 1
             return f"d{self._id_seq}"
 
-    def _scegli_il_modello(self, obiettivo: str) -> str:
-        """Il modello per questo compito, o "" se non si può sapere.
-
-        La scelta che fallisce non ferma il lavoro: si delega senza
-        sapere il modello, e si dichiara che non si sa. Il contrario —
-        non delegare perché non si è potuti scegliere il modello —
-        punirebbe il padre per un problema che non è suo.
-        """
-        if self._scegli_modello is None:
-            return ""
-        try:
-            return self._scegli_modello(obiettivo) or ""
-        except Exception:  # noqa: BLE001
-            return ""
-
     def _esegui(self, obiettivo: str, contesto: str = "", *,
-                id_delega: str = "", modello: str | None = None,
+                id_delega: str = "",
                 on_creato: Callable[[Any], None] | None = None) -> Figlio:
-        """Un figlio: scelto il modello, costruito, eseguito, letto.
+        """Un figlio: costruito, eseguito, letto.
 
         Estratto da `delega` perché `delega_multi` deve fare la stessa
         cosa in un thread di lavoro. Due copie della lettura dell'esito
@@ -313,12 +296,21 @@ class Delegatore:
         ha chi aspetta di poterlo fermare se scade il tempo.
         """
         testo = (contesto.strip() + "\n\n" if contesto else "") + obiettivo.strip()
-
-        if modello is None:
-            modello = self._scegli_il_modello(obiettivo)
+        modello = ""
 
         try:
             figlio = self._fabbrica(testo)
+            # Il modello vero e' quello del provider costruito: la fabbrica
+            # puo' aver ripiegato sul modello del padre quando il routing
+            # non aveva misure. Attribuire il costo a un modello "previsto"
+            # renderebbe il resoconto una congettura.
+            try:
+                modello_vero = str(getattr(
+                    getattr(figlio, "provider", None), "model", "") or "")
+            except Exception:  # noqa: BLE001
+                modello_vero = ""
+            if modello_vero:
+                modello = modello_vero
             if on_creato is not None:
                 try:
                     on_creato(figlio)

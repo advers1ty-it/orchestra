@@ -5,8 +5,14 @@ autonomia. La persistenza serve a un motivo solo: se il processo si
 chiude (errore, riavvio, utente che va a dormire) l'obiettivo non
 sparisce, e si può riprendere o interrompere da fuori.
 
-Non è uno scheduler: niente code, niente dipendenze, niente multi-agente.
-È un registro di lavori lunghi con stato osservabile.
+Il modulo tiene due cose insieme: il registro su disco e lo scheduler che
+preleva i goal pronti. Un goal può dipendere da altri, avere priorità e
+una finestra di avvio, oppure essere un `piano` che raggruppa figli.
+L'esecuzione usa un Agent con la root del progetto del goal; la delega a
+sotto-agenti è opzionale e resta confinata al goal che la chiede. Lo
+scheduler vive nel processo di Orchestra: senza processo non riparte da
+solo; un `running` rimasto da un avvio precedente viene rimesso in coda
+alla prima lettura del registro (vedi `riconcilia_running`).
 """
 
 from __future__ import annotations
@@ -16,7 +22,9 @@ import os
 import threading
 import time
 import uuid
-from typing import Any
+from itertools import count
+from typing import Any, Callable
+from . import redazione
 from .dati import cartella_dati, percorso
 
 
@@ -46,15 +54,31 @@ _ATTIVI: set[str] = set()
 # Assente = prenotato ma non ancora reclamato.
 _TITOLARI: dict[str, int] = {}
 
+# La timeline dei tool vive nel record del goal: e' quello che la scheda
+# mostra mentre il goal gira e che resta leggibile dopo un riavvio. E'
+# limitata perche' un goal lungo puo' fare centinaia di chiamate e
+# `goals.json` viene riscritto a ogni evento.
+_MAX_TOOL_TIMELINE = 50
+_MAX_TOOL_ARGS = 300
+_MAX_TOOL_RESULT = 200
+
 
 def _load() -> list[dict[str, Any]]:
     path = _path()
     if not os.path.exists(path):
         return []
     try:
-        return json.load(open(path, encoding="utf-8"))
+        goals = json.load(open(path, encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return []
+    if isinstance(goals, list):
+        # `scope` era un campo salvato e mai letto. I record vecchi lo
+        # hanno ancora: si toglie qui, cosi' sparisce anche dalle API e
+        # dalla prossima riscrittura del file.
+        for g in goals:
+            if isinstance(g, dict):
+                g.pop("scope", None)
+    return goals
 
 
 def _save(goals: list[dict[str, Any]]) -> None:
@@ -67,6 +91,126 @@ def _save(goals: list[dict[str, Any]]) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(goals, f, indent=2, ensure_ascii=False)
     os.replace(tmp, _path())
+
+
+def _testo_breve(valore: Any, limite: int) -> str:
+    """Redige e taglia un valore destinato alla timeline.
+
+    Gli argomenti di un tool possono contenere una chiave (un `curl` con
+    l'header di autorizzazione, un `export` in shell): la timeline finisce
+    su disco, quindi si redige qui una volta, non a ogni lettura.
+    """
+    try:
+        testo = (valore if isinstance(valore, str)
+                 else json.dumps(redazione.redigi_dati(valore),
+                                 ensure_ascii=False, default=str))
+    except (TypeError, ValueError):
+        testo = str(valore)
+    testo = redazione.redigi(testo)
+    if len(testo) > limite:
+        testo = testo[: max(0, limite - 1)].rstrip() + "…"
+    return testo
+
+
+def _tool_inizio(timeline: list[dict[str, Any]],
+                 data: dict[str, Any]) -> None:
+    nome = str(data.get("name") or "").strip() or "tool"
+    timeline.append({
+        "id": str(data.get("id") or ""),
+        "name": nome,
+        "args": _testo_breve(data.get("args") or {}, _MAX_TOOL_ARGS),
+        "ts": time.time(),
+        "ended_at": None,
+        "ok": None,
+        "esito": None,
+        "figlio": bool(data.get("figlio")),
+        "figlio_ns": str(data.get("figlio_ns") or ""),
+        "ms": None,
+        "result": "",
+    })
+    if len(timeline) > _MAX_TOOL_TIMELINE:
+        del timeline[:-_MAX_TOOL_TIMELINE]
+
+
+def _etichetta_tool(data: dict[str, Any]) -> str:
+    """Il nome che la scheda mostra per un tool, padre o figlio.
+
+    La timeline ripete la stessa forma in JS: i test verificano che le
+    due viste restino allineate.
+    """
+    nome = str(data.get("name") or "").strip() or "tool"
+    if not data.get("figlio"):
+        return nome
+    ns = str(data.get("figlio_ns") or "").strip()
+    return "figlio" + (f" {ns}" if ns else "") + ":" + nome
+
+
+def _tool_fine(timeline: list[dict[str, Any]],
+               data: dict[str, Any]) -> None:
+    """Chiude la voce aperta corrispondente all'evento `tool_end`.
+
+    L'`id` e' la chiave giusta: in un turno possono girare piu' tool con
+    lo stesso nome, e chiuderli per nome darebbe la durata al primo che
+    capita. Il ripiego sul nome serve solo per gli eventi di tool mai
+    partiti (tempo scaduto, cancel): li' non c'e' una voce da chiudere e
+    la si crea conclusa.
+    """
+    ident = str(data.get("id") or "")
+    nome = str(data.get("name") or "").strip() or "tool"
+    voce = None
+    for e in reversed(timeline):
+        if e.get("ok") is not None:
+            continue
+        if ((ident and e.get("id") == ident
+             and bool(e.get("figlio")) == bool(data.get("figlio")))
+                or (not ident and e.get("name") == nome
+                    and bool(e.get("figlio")) == bool(data.get("figlio")))):
+            voce = e
+            break
+    now = time.time()
+    if voce is None:
+        voce = {"id": ident, "name": nome, "args": "", "ts": now,
+                "ended_at": None, "ok": None, "esito": None,
+                "figlio": bool(data.get("figlio")),
+                "figlio_ns": str(data.get("figlio_ns") or ""), "ms": None,
+                "result": ""}
+        timeline.append(voce)
+        if len(timeline) > _MAX_TOOL_TIMELINE:
+            del timeline[:-_MAX_TOOL_TIMELINE]
+    inizio = float(voce.get("ts") or now)
+    voce["ended_at"] = now
+    voce["ok"] = bool(data.get("ok"))
+    voce["esito"] = "ok" if voce["ok"] else "errore"
+    voce["figlio"] = bool(data.get("figlio"))
+    if data.get("figlio_ns"):
+        voce["figlio_ns"] = str(data["figlio_ns"])
+    voce["ms"] = max(0, int((now - inizio) * 1000))
+    voce["result"] = _testo_breve(data.get("result") or "", _MAX_TOOL_RESULT)
+
+
+def _chiudi_timeline(timeline: list[dict[str, Any]],
+                     esito: str = "interrotto") -> int:
+    """Chiude le voci rimaste aperte quando il goal si ferma.
+
+    Un tool puo' essere ancora in corso quando il goal viene annullato o
+    quando un'eccezione interrompe il turno: `tool_end` non arriva e la
+    voce resta con `ok` a None. La scheda la mostrerebbe "in corso" per
+    sempre, anche a goal fermo. Qui si chiude con un esito esplicito,
+    lasciando intatte le voci gia' concluse.
+    """
+    now = time.time()
+    chiuse = 0
+    for voce in timeline:
+        if not isinstance(voce, dict) or voce.get("ok") is not None:
+            continue
+        inizio = float(voce.get("ts") or now)
+        voce["ended_at"] = now
+        voce["ok"] = False
+        voce["esito"] = esito
+        voce["ms"] = max(0, int((now - inizio) * 1000))
+        voce["result"] = _testo_breve(esito, _MAX_TOOL_RESULT)
+        chiuse += 1
+    return chiuse
 
 
 def riconcilia_running() -> int:
@@ -220,7 +364,7 @@ def _contesto(project: str | None, root: str | None) -> tuple[str, str]:
 
 
 def create(objective: str, *, profile: str | None = None,
-           max_iterations: int = 60, scope: str | None = None,
+           max_iterations: int = 60,
            parent_id: str | None = None, depends_on: Any = None,
            priority: int = 0, not_before: float | None = None,
            kind: str = "goal", max_attempts: int = 1,
@@ -254,7 +398,6 @@ def create(objective: str, *, profile: str | None = None,
         "id": goal_id,
         "objective": objective,
         "profile": profile,
-        "scope": scope,
         "project": project,
         "root": root,
         "kind": kind,
@@ -272,6 +415,10 @@ def create(objective: str, *, profile: str | None = None,
         "created_at": now,
         "updated_at": now,
         "turns": 0,
+        "tool_calls": 0,
+        "last_tool": "",
+        "last_tool_ok": None,
+        "tool_timeline": [],
         "tokens": 0,
         "last_output": "",
         "error": "",
@@ -706,8 +853,14 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
             _save(goals)
             goal = dict(g)
     if goal.get("cancelled"):
+        timeline = [
+            dict(e) for e in (goal.get("tool_timeline") or [])
+            if isinstance(e, dict)
+        ][-_MAX_TOOL_TIMELINE:]
+        _chiudi_timeline(timeline)
         _rilascia_goal(goal_id)
-        update(goal_id, status="cancelled", last_output="")
+        update(goal_id, status="cancelled", last_output="",
+               tool_timeline=timeline[-_MAX_TOOL_TIMELINE:])
         return
     env = env or _env()
     # La root viaggia con il goal, non con il processo: il thread dei goal
@@ -721,7 +874,20 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
     last_output: list[str] = []
     state: Any = None
     iterations = {"n": 0}
+    strumenti = {"n": 0}
     cancelled = {"f": False}
+    timeline: list[dict[str, Any]] = [
+        dict(e) for e in (goal.get("tool_timeline") or [])
+        if isinstance(e, dict)
+    ][-_MAX_TOOL_TIMELINE:]
+    # `delega_multi` emette gli eventi dei figli da piu' thread: la
+    # timeline e' una sola e va protetta, altrimenti due append
+    # simultanee possono perdere una voce o leggerla a meta'.
+    timeline_lock = threading.Lock()
+    # Chiusura esplicita: gli eventi dei figli possono continuare dopo
+    # un timeout di `delega_multi`, ma non devono piu' entrare quando il
+    # goal ha chiuso la timeline.
+    timeline_chiusa = threading.Event()
 
     def _cancelled() -> bool:
         g = get(goal_id)
@@ -734,8 +900,61 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
         return bool(g and not g.get("cancelled")
                     and g.get("status") == "running")
 
+    def _pubblica(**campi: Any) -> None:
+        """Scrive sul record quello che si deve vedere mentre il goal gira.
+
+        Un aggiornamento per iterazione e per tool: la scheda legge
+        `turns`, `last_tool`, `tool_calls` e `tool_timeline`, e senza
+        queste righe mostrava sempre un turno solo anche dopo decine di
+        passi. La timeline e' limitata: `goals.json` viene riscritto a
+        ogni evento, e un goal lungo puo' fare centinaia di chiamate. Un
+        errore di scrittura non ferma il goal: il lavoro vale piu' della
+        scheda.
+        """
+        try:
+            update(goal_id,
+                   last_output="\n\n".join(last_output[-3:]),
+                   **campi)
+        except Exception:
+            pass
+
+    def _registra_tool(kind: str, data: dict[str, Any]) -> None:
+        """Aggiunge o chiude un tool sotto lo stesso lock della chiusura.
+
+        Tenere insieme modifica e pubblicazione evita che la chiusura
+        finale pubblichi la timeline chiusa e un evento in ritardo la
+        sovrascriva con uno snapshot ancora aperto.
+        """
+        nome = str(data.get("name") or "").strip()
+        if kind == "tool_start" and not nome:
+            return
+        etichetta = _etichetta_tool(data)
+        with timeline_lock:
+            if timeline_chiusa.is_set():
+                return
+            if kind == "tool_start":
+                _tool_inizio(timeline, data)
+                campi = {"last_tool": etichetta,
+                         "last_tool_ok": None}
+            else:
+                strumenti["n"] += 1
+                _tool_fine(timeline, data)
+                campi = {
+                    "tool_calls": strumenti["n"],
+                    "last_tool": etichetta,
+                    "last_tool_ok": bool(data.get("ok")),
+                }
+            snapshot = [dict(e) for e in timeline[-_MAX_TOOL_TIMELINE:]]
+            _pubblica(tool_timeline=snapshot, **campi)
+
     def on_event(kind: str, data: dict[str, Any] | None) -> None:
         data = data or {}
+        figlio = bool(data.get("figlio"))
+        # Il figlio serve alla timeline per i suoi tool. I suoi turni,
+        # invece, non sono i turni del goal: contarle qui gonfierebbe la
+        # scheda e confonderebbe il padre.
+        if figlio and kind not in ("tool_start", "tool_end"):
+            return
         if kind in ("contenuto", "testo", "ragionamento"):
             # L'agente emette con la chiave "testo" (agent.py); "text" e
             # "contenuto" restano per compatibilita' con emettitori piu'
@@ -747,14 +966,25 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
                 last_output.append(t.strip())
                 if len(last_output) > 12:
                     last_output.pop(0)
-        try:
-            if kind in ("user_message", "turn_start"):
-                iterations["n"] += 1
-                if iterations["n"] <= goal["max_iterations"]:
-                    update(goal_id, turns=iterations["n"],
-                           last_output="\n\n".join(last_output[-3:]))
-        except Exception:
-            pass
+        elif kind == "thinking":
+            # L'iterazione vera del loop. `turn_start` arriva una volta
+            # sola per turno: contare quello dava sempre "1 turno".
+            try:
+                n = int(data.get("iteration") or 0)
+            except (TypeError, ValueError):
+                n = 0
+            if n > 0:
+                iterations["n"] = max(iterations["n"], n)
+                if iterations["n"] <= int(goal.get("max_iterations") or 60):
+                    _pubblica(turns=iterations["n"])
+        elif kind in ("user_message", "turn_start"):
+            # Ripiego per chi non emette `thinking`: il turno esiste lo
+            # stesso, e senza almeno questo la scheda resterebbe a zero.
+            if iterations["n"] < 1:
+                iterations["n"] = 1
+                _pubblica(turns=1)
+        elif kind in ("tool_start", "tool_end"):
+            _registra_tool(kind, data)
 
     def _testo() -> str:
         testo = "\n\n".join(last_output[-5:])
@@ -787,7 +1017,7 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
         reg = default_registry()
         delega_attiva = _attacca_delega(
             reg, env, int(goal.get("max_iterations") or 60),
-            recovery=goal.get("recovery") or {})
+            recovery=goal.get("recovery") or {}, on_event=on_event)
         profile = goal.get("profile")
         if profile == "auto":
             profile = profilo_per_testo(goal["objective"])
@@ -877,13 +1107,26 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
         update(goal_id, last_output=_testo())
         _aggiorna_dopo_fallimento(goal_id, f"{type(e).__name__}: {e}")
     finally:
+        # Anche un'eccezione o un cancel possono lasciare un tool senza
+        # `tool_end`: la voce non deve restare "in corso" a goal fermo.
+        try:
+            with timeline_lock:
+                timeline_chiusa.set()
+                chiuse = _chiudi_timeline(timeline)
+                snapshot = ([dict(e) for e in timeline[-_MAX_TOOL_TIMELINE:]]
+                            if chiuse else [])
+                if chiuse:
+                    update(goal_id, tool_timeline=snapshot)
+        except Exception:
+            pass
         _rilascia_goal(goal_id)
 
 
 def _attacca_delega(reg: Any,
                      env: dict[str, str],
                      max_iterations: int,
-                     recovery: dict[str, Any] | None = None) -> bool:
+                     recovery: dict[str, Any] | None = None,
+                     on_event: Callable[[str, dict[str, Any]], None] | None = None) -> bool:
     """Collega il tool `delega` a un registro, se possibile.
 
     Migliore sforzo: se una delle tre difese salta, resta un agente
@@ -903,8 +1146,9 @@ def _attacca_delega(reg: Any,
     env_chiavi = env
 
     # Il catalogo serve al figlio per scegliere il modello. Se non ce la
-    # fa, il figlio cade sul default del provider: meno ottimale, ma
-    # funziona lo stesso.
+    # fa, il figlio eredita il modello del goal: il default del provider
+    # non basta, perche' Nous non ne ha uno e il figlio partirebbe con
+    # `model=""`.
     _cat = None
     try:
         from .catalog import Catalog
@@ -916,6 +1160,10 @@ def _attacca_delega(reg: Any,
     passi_padre = max(1, int(max_iterations or 1))
     passi_figlio = max(1, min(passi_padre, 50))
     modello_forzato: dict[str, Any] = {"id": None}
+    # Nomi brevi e stabili per i figli dello stesso goal: f1, f2, ...
+    # `fabbrica` e' chiamata da piu' thread in `delega_multi`; `next`
+    # su un contatore itertools e' atomico nell'implementazione CPython.
+    figli_ns = count(1)
 
     def fabbrica(obiettivo: str):
         modello = modello_forzato.get("id") or ""
@@ -926,25 +1174,49 @@ def _attacca_delega(reg: Any,
                 modello = scelta.modello or ""
             except Exception:
                 modello = ""
-        try:
-            figlio = Agent(
-                build_provider(nome_provider, model=modello, env=env_chiavi),
-                default_registry(),
-                PROMPT_FIGLIO,
-                LoopConfig(max_iterations=passi_figlio,
-                           context_limit=60_000, keep_recent=6,
-                           **parametri_da_env(env)),
-                on_event=lambda kind, data: None,
-            )
-            # Anche il figlio della delega: se il suo modello cade, i
-            # ripieghi sono quelli scelti, non la tabella di servizi
-            # altrui. Il primario resta il SUO modello, deciso dal
-            # routing o dal recupero.
-            from .fallback import catena_per_agente
-            figlio.fallback_chain = catena_per_agente(figlio, env)
-            return figlio
-        except Exception:
-            raise
+        if not modello:
+            modello = str(env.get("ORCHESTRA_MODEL", "") or "")
+        if not modello:
+            raise RuntimeError(
+                "delega: nessun modello per il figlio. Il routing non ha "
+                "scelto e il goal non dichiara ORCHESTRA_MODEL.")
+        namespace = f"f{next(figli_ns)}"
+
+        def evento_figlio(kind: str, data: dict[str, Any] | None) -> None:
+            """Porta al goal i tool del figlio, senza confonderli coi suoi.
+
+            Il namespace e' per figlio: due figli paralleli possono usare
+            lo stesso id di tool, e senza di lui i loro `tool_end`
+            chiuderebbero la voce l'uno dell'altro. Anche il confronto
+            per id in `_tool_fine` controlla `figlio`, come seconda
+            difesa contro una collisione col padre.
+            """
+            if on_event is None or kind not in ("tool_start", "tool_end"):
+                return
+            dati = dict(data or {})
+            dati["figlio"] = True
+            dati["figlio_ns"] = namespace
+            ident = str(dati.get("id") or "")
+            if ident:
+                dati["id"] = f"figlio:{namespace}:{ident}"
+            on_event(kind, dati)
+
+        figlio = Agent(
+            build_provider(nome_provider, model=modello, env=env_chiavi),
+            default_registry(),
+            PROMPT_FIGLIO,
+            LoopConfig(max_iterations=passi_figlio,
+                       context_limit=60_000, keep_recent=6,
+                       **parametri_da_env(env)),
+            on_event=evento_figlio,
+        )
+        # Anche il figlio della delega: se il suo modello cade, i
+        # ripieghi sono quelli scelti, non la tabella di servizi
+        # altrui. Il primario resta il SUO modello, deciso dal
+        # routing o dal recupero.
+        from .fallback import catena_per_agente
+        figlio.fallback_chain = catena_per_agente(figlio, env)
+        return figlio
 
     try:
         deleg = Delegatore(fabbrica)

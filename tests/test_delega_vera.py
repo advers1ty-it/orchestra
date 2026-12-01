@@ -53,17 +53,9 @@ if not app.delega_attiva:
 
 deleg = app.session._delegatore
 
-# Un modello esplicito se l'ambiente ne fornisce uno.
-#
-# Non perche' l'instradamento sbagli: i free-tier hanno un tetto
-# giornaliero e, quando lo raggiungono, rispondono 429 a qualunque
-# cosa. Un test che fallisce perche' ha finito la quota non distingue
-# "la delega non funziona" da "oggi OpenRouter ha detto basta", e un
-# test che non distingue le due cose e' peggio di nessun test.
-_modello = os.environ.get("ORCHESTRA_MODEL_TEST", "").strip()
-if _modello:
-    deleg._scegli_modello = lambda obiettivo: _modello
-    print(f"  modello di prova: {_modello}")
+# Il modello lo sceglie la fabbrica del figlio: routing se ha misure,
+# altrimenti il modello del padre. Il test usa quello che la sessione
+# ha davvero, senza forzare un secondo percorso di scelta.
 
 # --------------------------------------------------------------------------
 print("\n[1] Un figlio che sa fare il compito")

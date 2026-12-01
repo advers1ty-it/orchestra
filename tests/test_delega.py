@@ -142,6 +142,24 @@ check("conto corretto", d8.n_figli == 2)
 print("\n[8] Profilo di uso: quante deleghe sono state utili")
 check("due su tre utili", d8.resoconto().startswith("3 deleghe, 2 utili"))
 
+print("\n[9] Il modello dichiarato e' quello vero del figlio")
+# La fabbrica puo' costruire il figlio con un altro modello (per esempio
+# quello del padre, quando il routing non ha misure). Il resoconto deve
+# attribuire il costo a chi ha lavorato, cioe' al provider costruito.
+class ProviderVero:
+    model = "modello-vero"
+
+
+class FiglioConProvider(FiglioFalso):
+    provider = ProviderVero()
+
+
+f9 = FiglioConProvider("ok")
+d9 = Delegatore(lambda t: f9)
+r9 = d9.delega("prova")
+check("il modello e' quello del provider costruito",
+      r9.modello == "modello-vero", r9.modello)
+
 if FAIL:
     print("\nFAIL:", FAIL)
     sys.exit(1)

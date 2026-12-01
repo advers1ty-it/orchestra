@@ -38,6 +38,15 @@
 .stato-done { background: #2a4a9a; color: white; }
 .stato-failed, .stato-cancelled { background: #8a3a3a; color: white; }
 .goal-row .goal-obj { font-size: 12px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+#goal-list { max-height: 46vh; }
+.goal-card { display: flex; flex-direction: column; gap: 2px; }
+.goal-timeline { font-size: 11px; color: var(--muted-foreground,#aaa); padding: 0 8px 6px; }
+.goal-timeline summary { cursor: pointer; padding: 4px 0; }
+.goal-timeline ol { margin: 0; padding-left: 18px; max-height: 150px; overflow: auto; }
+.goal-timeline li { margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.goal-timeline li.figlio { color: #8ab4ff; }
+.goal-timeline li.ko { color: #ff9a9a; }
+.goal-timeline li.interrotto { color: #ffcf9b; }
 </style>
 <script>
 // Cattura ogni errore e ogni promise rifiutata e li scrive a schermo.
@@ -172,6 +181,7 @@
       </div>
       <div class="hm-gruppo">
         <div class="hm-titolo">Automazioni</div>
+        <button id="btn-goal" class="ghost" title="Obiettivi e avanzamento dei tool">Obiettivi</button>
         <button id="btn-cron" class="ghost" title="Job programmati">Cron</button>
         <button id="btn-mcp" class="ghost" title="Server MCP">MCP</button>
       </div>
@@ -1119,6 +1129,18 @@
       <button id="onboard-avvia" class="primary">Scrivi in chat</button>
     </div>
   </div>
+</div>
+<!-- Obiettivi in sola lettura: la creazione manuale e' uscita dalla UI,
+     ma chi ha un goal avviato da CLI, API o Telegram deve poter vedere
+     a che punto e', e quali tool ha gia' eseguito. -->
+<div id="goal-bar" class="goal-bar" hidden>
+  <div class="goal-bar-inner">
+    <b class="small">Obiettivi</b>
+    <span id="goal-status" class="small dim"></span>
+    <span class="grow"></span>
+    <button id="goal-refresh" class="ghost">Aggiorna</button>
+  </div>
+  <div id="goal-list" class="goal-list"></div>
 </div>
 <div id="cron-bar" class="goal-bar" hidden>
   <div class="goal-bar-inner">

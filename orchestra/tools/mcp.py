@@ -6,7 +6,7 @@ import json
 from ..mcp import (
     list_servers, add_server, remove_server, connect, disconnect,
     connect_all, list_tools, list_resources, list_prompts, read_resource,
-    get_prompt, stato, richiede_conferma,
+    get_prompt, stato, policy_of, conferma_server,
 )
 
 
@@ -18,7 +18,8 @@ def _config_pubblica(cfg: dict) -> dict:
     controllare il risultato senza ricevere il segreto in chat.
     """
     fuori = {k: cfg.get(k) for k in
-             ("id", "name", "transport", "enabled", "url", "preset")
+             ("id", "name", "transport", "enabled", "url", "preset",
+              "policy")
              if cfg.get(k) not in (None, "")}
     for chiave in ("env", "headers"):
         valore = cfg.get(chiave) or {}
@@ -136,18 +137,25 @@ def tool_mcp():
             if not sid:
                 return "errore: id/nome richiesto"
             sid = str(sid)
-            if richiede_conferma(sid):
+            potente = policy_of(sid) == "confirm"
+            if potente:
                 from ._guard import _gate
                 gate = _gate()
                 if gate is None:
-                    return ("NON CONNESSO: un preset locale potente richiede "
-                            "una conferma esplicita dell'utente; in questa "
-                            "modalita' non c'e' nessuno a cui chiederla.")
-                dettaglio = f"server: {sid} (preset locale potente)"
+                    return ("NON CONNESSO: un server MCP con policy "
+                            "'confirm' richiede una conferma esplicita "
+                            "dell'utente; in questa modalita' non c'e' "
+                            "nessuno a cui chiederla.")
+                dettaglio = f"server: {sid} (policy confirm)"
                 if not gate.chiedi_all_utente(sid, "connettere un server MCP",
                                               dettaglio):
                     return "NON CONNESSO: permesso non concesso."
-            return json.dumps(connect(sid), ensure_ascii=False)
+            r = connect(sid)
+            if potente and r.get("ok"):
+                # La conferma vale per questa connessione: senza, una
+                # chiamata successiva verrebbe fermata dalla policy.
+                conferma_server(sid)
+            return json.dumps(r, ensure_ascii=False)
         if a in ("disconnetti", "disconnect"):
             sid = kwargs.get("id") or kwargs.get("nome")
             if not sid:
