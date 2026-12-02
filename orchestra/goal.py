@@ -54,6 +54,11 @@ _ATTIVI: set[str] = set()
 # Assente = prenotato ma non ancora reclamato.
 _TITOLARI: dict[str, int] = {}
 
+# Durata del lease di un goal in esecuzione. Un processo che non batte
+# il cuore entro questo tempo viene considerato morto e il goal torna
+# disponibile per la ripresa.
+LEASE_DURATA = 30.0
+
 # La timeline dei tool vive nel record del goal: e' quello che la scheda
 # mostra mentre il goal gira e che resta leggibile dopo un riavvio. E'
 # limitata perche' un goal lungo puo' fare centinaia di chiamate e
@@ -223,18 +228,27 @@ def riconcilia_running() -> int:
     e' un fallimento del goal.
     """
     toccati = 0
+    adesso = time.time()
     with _lock():
         goals = _load()
         for g in goals:
             gid = g.get("id")
             if g.get("status") != "running" or not gid or gid in _ATTIVI:
                 continue
+            # Un lease ancora valido appartiene a un altro processo (o allo
+            # stesso, ma allora sarebbe in _ATTIVI): non si tocca.
+            lease = float(g.get("lease_expires") or 0.0)
+            if lease and lease > adesso:
+                continue
             tentativi = int(g.get("attempts") or 0)
             g["attempts"] = max(0, tentativi - 1)
             g["status"] = "pending"
             g["not_before"] = 0.0
+            g["lease_id"] = ""
+            g["lease_expires"] = 0.0
+            g["heartbeat_at"] = 0.0
             g["error"] = "interrotto da un riavvio: riprogrammato"
-            g["updated_at"] = time.time()
+            g["updated_at"] = adesso
             toccati += 1
         if toccati:
             _save(goals)
@@ -423,6 +437,11 @@ def create(objective: str, *, profile: str | None = None,
         "last_output": "",
         "error": "",
         "cancelled": False,
+        "paused_at": 0.0,
+        "lease_id": "",
+        "lease_owner": "",
+        "lease_expires": 0.0,
+        "heartbeat_at": 0.0,
     }
     with _lock():
         goals = _load()
@@ -455,13 +474,114 @@ def cancel(goal_id: str) -> bool:
         goals = _load()
         for g in goals:
             if (g.get("id") == goal_id
-                    and g.get("status") in ("pending", "running")):
+                    and g.get("status") in ("pending", "running", "paused")):
                 g["cancelled"] = True
                 g["status"] = "cancelled"
+                g["lease_id"] = ""
+                g["lease_expires"] = 0.0
                 g["updated_at"] = time.time()
                 _save(goals)
                 return True
     return False
+
+
+def pausa(goal_id: str) -> bool:
+    """Mette in pausa un goal pending o running.
+
+    Un pending si ferma subito; un running viene fermato al prossimo
+    punto sicuro del loop, come per cancel, ma resta `paused` invece di
+    `cancelled` e puo' essere ripreso.
+    """
+    with _lock():
+        goals = _load()
+        for g in goals:
+            if (g.get("id") == goal_id
+                    and g.get("status") in ("pending", "running")):
+                g["cancelled"] = False
+                g["status"] = "paused"
+                g["paused_at"] = time.time()
+                g["updated_at"] = time.time()
+                g["lease_id"] = ""
+                g["lease_expires"] = 0.0
+                g["heartbeat_at"] = 0.0
+                _save(goals)
+                break
+        else:
+            return False
+    _rilascia_goal(goal_id)
+    return True
+
+
+def riprendi(goal_id: str, env: dict[str, str] | None = None,
+            avvia: bool = True) -> bool:
+    """Riprende un goal in pausa.
+
+    Torna `pending`; con `avvia=True` (default) avvia anche il thread,
+    come `start_goal`, senza ricreare il goal.
+    """
+    with _lock():
+        goals = _load()
+        ripreso = False
+        for g in goals:
+            if g.get("id") == goal_id and g.get("status") == "paused":
+                g["status"] = "pending"
+                g["cancelled"] = False
+                g["paused_at"] = 0.0
+                g["error"] = ""
+                g["updated_at"] = time.time()
+                ripreso = True
+                break
+        if ripreso:
+            _save(goals)
+    if not ripreso:
+        return False
+    if avvia:
+        try:
+            goal = get(goal_id) or {}
+            motivo = motivo_non_pronto(goal)
+            if motivo:
+                return False
+            env = env or _env()
+            threading.Thread(target=run_goal,
+                            args=(goal_id, env),
+                            daemon=True).start()
+        except Exception:
+            return False
+    return True
+
+
+def batti(goal_id: str) -> bool:
+    """Aggiorna heartbeat e lease di un goal running."""
+    adesso = time.time()
+    with _lock():
+        goals = _load()
+        for g in goals:
+            if g.get("id") == goal_id and g.get("status") == "running":
+                g["heartbeat_at"] = adesso
+                g["lease_expires"] = adesso + LEASE_DURATA
+                g["updated_at"] = adesso
+                _save(goals)
+                return True
+    return False
+
+
+def lease_valido(goal_id: str) -> bool:
+    g = get(goal_id)
+    if not g or g.get("status") != "running":
+        return False
+    lease = float(g.get("lease_expires") or 0.0)
+    return bool(lease and lease > time.time())
+
+
+def annulla(goal_id: str) -> bool:
+    """Alias italiano di `cancel`."""
+    return cancel(goal_id)
+
+# alias inglesi
+pause = pausa
+resume = riprendi
+heartbeat = batti
+riconcilia_lease = riconcilia_running
 
 
 def aggiorna(goal_id: str, *, depends_on: Any = None,
@@ -522,7 +642,7 @@ def aggiorna_piani() -> int:
         for g in goals:
             if (g.get("kind") or "goal") != "piano":
                 continue
-            if g.get("status") not in ("pending", "running"):
+            if g.get("status") not in ("pending", "running", "paused"):
                 continue
             figli = _figli(goals, g.get("id"))
             if not figli:
@@ -533,7 +653,7 @@ def aggiorna_piani() -> int:
                 g["error"] = ""
                 g["updated_at"] = time.time()
                 toccati += 1
-            elif stati & {"failed", "cancelled"} and not (stati & {"pending", "running"}):
+            elif stati & {"failed", "cancelled"} and not (stati & {"pending", "running", "paused"}):
                 primi = [f for f in figli if f.get("status") in ("failed", "cancelled")]
                 g["status"] = "failed"
                 g["error"] = ("figlio fallito: " + ", ".join(
@@ -624,7 +744,13 @@ def _prenota(gid: str) -> dict[str, Any] | None:
         g["attempts"] = int(g.get("attempts") or 0) + 1
         g["status"] = "running"
         g["error"] = ""
-        g["updated_at"] = time.time()
+        g["paused_at"] = 0.0
+        adesso = time.time()
+        g["updated_at"] = adesso
+        g["lease_id"] = uuid.uuid4().hex
+        g["lease_owner"] = f"{os.getpid()}:{threading.get_ident()}"
+        g["lease_expires"] = adesso + LEASE_DURATA
+        g["heartbeat_at"] = adesso
         # La prenotazione e' gia' un'esecuzione in corso: la
         # riconciliazione non deve scambiarla per un running orfano nel
         # breve tratto fra questo punto e l'avvio del thread.
@@ -831,23 +957,30 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
                 return
             goal = dict(g)
     else:
-        motivo = motivo_non_pronto(goal)
-        if motivo:
-            # Lo scheduler seleziona solo goal pronti; un avvio diretto con
-            # dipendenze insoddisfatte non bypassa il piano, resta pending.
-            update(goal_id, error=motivo)
-            return
+        if goal.get("status") != "paused":
+            motivo = motivo_non_pronto(goal)
+            if motivo:
+                # Lo scheduler seleziona solo goal pronti; un avvio diretto con
+                # dipendenze insoddisfatte non bypassa il piano, resta pending.
+                update(goal_id, error=motivo)
+                return
         env = env or _env()
         with _lock():
             goals = _load()
             by_id = _mappa(goals)
             g = by_id.get(goal_id)
-            if not g or g.get("status") != "pending":
+            if not g or g.get("status") not in ("pending", "paused"):
                 return
             g["attempts"] = int(g.get("attempts") or 0) + 1
             g["status"] = "running"
             g["error"] = ""
-            g["updated_at"] = time.time()
+            g["paused_at"] = 0.0
+            adesso = time.time()
+            g["updated_at"] = adesso
+            g["lease_id"] = uuid.uuid4().hex
+            g["lease_owner"] = f"{os.getpid()}:{io}"
+            g["lease_expires"] = adesso + LEASE_DURATA
+            g["heartbeat_at"] = adesso
             _ATTIVI.add(goal_id)
             _TITOLARI[goal_id] = io
             _save(goals)
@@ -894,11 +1027,16 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
         return bool(g and (g.get("cancelled")
                            or g.get("status") == "cancelled"))
 
+    def _paused() -> bool:
+        g = get(goal_id)
+        return bool(g and g.get("status") == "paused")
+
     def _should_continue(_state: Any) -> bool:
         """Il loop si ferma appena il goal non e' piu' running."""
         g = get(goal_id)
         return bool(g and not g.get("cancelled")
-                    and g.get("status") == "running")
+                    and g.get("status") == "running"
+                    and not _paused())
 
     def _pubblica(**campi: Any) -> None:
         """Scrive sul record quello che si deve vedere mentre il goal gira.
@@ -946,6 +1084,10 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
                 }
             snapshot = [dict(e) for e in timeline[-_MAX_TOOL_TIMELINE:]]
             _pubblica(tool_timeline=snapshot, **campi)
+            try:
+                batti(goal_id)
+            except Exception:
+                pass
 
     def on_event(kind: str, data: dict[str, Any] | None) -> None:
         data = data or {}
@@ -977,6 +1119,10 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
                 iterations["n"] = max(iterations["n"], n)
                 if iterations["n"] <= int(goal.get("max_iterations") or 60):
                     _pubblica(turns=iterations["n"])
+                try:
+                    batti(goal_id)
+                except Exception:
+                    pass
         elif kind in ("user_message", "turn_start"):
             # Ripiego per chi non emette `thinking`: il turno esiste lo
             # stesso, e senza almeno questo la scheda resterebbe a zero.
@@ -1065,11 +1211,37 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
             agent.progetto = goal.get("project") or ""
         except Exception:  # noqa: BLE001
             pass
+        # Heartbeat in background: un tool lungo non deve far scadere il
+        # lease solo perche' il thread principale e' bloccato.
+        _heartbeat_stop = threading.Event()
+
+        def _heartbeat_loop() -> None:
+            intervallo = max(1.0, LEASE_DURATA / 3.0)
+            while not _heartbeat_stop.wait(intervallo):
+                try:
+                    g = get(goal_id)
+                    if not g or g.get("status") != "running":
+                        break
+                    batti(goal_id)
+                except Exception:  # noqa: BLE001
+                    pass
+
+        _heartbeat_thread = threading.Thread(
+            target=_heartbeat_loop, name=f"goal-hb-{goal_id}",
+            daemon=True)
+        _heartbeat_thread.start()
         state = agent.run(goal["objective"],
                           should_continue=_should_continue)
+        if _paused() or state.stopped_because == "canceled_da_should_continue" and _paused():
+            _rilascia_goal(goal_id)
+            update(goal_id, status="paused", cancelled=False,
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=time.time())
+            return
         if _cancelled() or state.stopped_because == "canceled_da_should_continue":
             update(goal_id, status="cancelled", cancelled=True,
-                   last_output=_testo())
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=0.0)
             return
         from .accettazione import valuta_goal as _valuta
 
@@ -1079,17 +1251,27 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
             criteri=goal.get("criteri") or [],
             radice=root,
         )
+        if _paused():
+            _rilascia_goal(goal_id)
+            update(goal_id, status="paused", cancelled=False,
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=time.time())
+            return
         if not esito.ok:
             update(goal_id, last_output=_testo(),
                    tokens=getattr(state, "total_tokens", 0) or 0)
             _aggiorna_dopo_fallimento(goal_id, f"accettazione fallita: {esito.motivo}")
             return
-        # Una cancellazione arrivata mentre l'ultimo passo finiva non deve
-        # essere sovrascritta da `done`: il goal e' stato fermato, e questo
-        # e' l'esito che l'utente ha chiesto.
+        if _paused():
+            _rilascia_goal(goal_id)
+            update(goal_id, status="paused", cancelled=False,
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=time.time())
+            return
         if _cancelled():
             update(goal_id, status="cancelled", cancelled=True,
-                   last_output=_testo())
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=0.0)
             return
         attuale = get(goal_id) or {}
         if attuale.get("status") != "running":
@@ -1100,9 +1282,16 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
         update(goal_id, status="done", last_output=testo,
                tokens=getattr(state, "total_tokens", 0) or 0)
     except Exception as e:
+        if _paused():
+            _rilascia_goal(goal_id)
+            update(goal_id, status="paused", cancelled=False,
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=time.time())
+            return
         if _cancelled():
             update(goal_id, status="cancelled", cancelled=True,
-                   last_output=_testo())
+                   last_output=_testo(),
+                   lease_id="", lease_expires=0.0, heartbeat_at=0.0)
             return
         update(goal_id, last_output=_testo())
         _aggiorna_dopo_fallimento(goal_id, f"{type(e).__name__}: {e}")
@@ -1118,6 +1307,10 @@ def run_goal(goal_id: str, env: dict[str, str] | None = None,
                 if chiuse:
                     update(goal_id, tool_timeline=snapshot)
         except Exception:
+            pass
+        try:
+            _heartbeat_stop.set()
+        except Exception:  # noqa: BLE001
             pass
         _rilascia_goal(goal_id)
 

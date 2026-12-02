@@ -888,6 +888,26 @@ class Memoria:
             fuori.append((corpo, "auto" if auto else "mano"))
         return fuori
 
+    def segna_utile(self, fatto: str, utile: bool = True,
+                    delta: int = 1, progetto: str = "") -> int:
+        """Nessun ranking nell'indice su file: nessun effetto.
+
+        L'indice FTS5 è il backend che traccia i feedback; il file da
+        solo non ha dove metterli. Resta un no-op per non rompere chi
+        chiama il metodo su un backend senza indice.
+        """
+        return 0
+
+    def feedback(self, fatto: str, utile: bool = True,
+                 delta: int = 1, progetto: str = "") -> int:
+        return self.segna_utile(fatto, utile=utile, delta=delta,
+                                progetto=progetto)
+
+    def mark_useful(self, fatto: str, utile: bool = True,
+                    delta: int = 1, progetto: str = "") -> int:
+        return self.segna_utile(fatto, utile=utile, delta=delta,
+                                progetto=progetto)
+
     def fatti(self) -> list[str]:
         """I fatti uno per uno, senza la marcatura.
 

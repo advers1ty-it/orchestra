@@ -60,6 +60,8 @@ SUITES = [
     # I goal controllabili: progetto/root espliciti, stop cooperativo,
     # cancellazione dei pending e riconciliazione dei running al riavvio.
     ("goal-controllo", "test_goal_controllo.py", True),
+    # Lease dei goal: scadenza, protezione e riconciliazione.
+    ("goal-lease", "test_goal_lease.py", True),
     # Lo storico append-only: gli id non cambiano, una transazione non
     # lascia turni a meta', e la compaction non cancella i messaggi grezzi.
     ("storico-append-only", "test_storico_append_only.py", True),

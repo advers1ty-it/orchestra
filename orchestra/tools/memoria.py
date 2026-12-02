@@ -319,6 +319,26 @@ def tool_memoria() -> Tool:
             return "Nessun fatto in memoria."
         return "\n".join(f"- {f}" for f in tutti[-limite:])
 
+    def feedback(fatto: str = "", utile: bool = True) -> str:
+        """Segna un fatto come utile (o non utile) per il ranking futuro.
+
+        Usalo dopo aver usato un fatto e aver visto che ha davvero aiutato.
+        `utili` sale; un fatto segnato inutile scende. L'embedder resta
+        quello di default: cambia solo l'ordine delle ricerche.
+        """
+        fatto = (fatto or "").strip()
+        if not fatto:
+            return "Quale fatto? Serve il testo."
+        m = memoria()
+        segna = getattr(m, "segna_utile", None)
+        if not callable(segna):
+            return "Feedback non disponibile (indice assente)."
+        n = segna(fatto, utile=bool(utile))
+        if n:
+            return (f"Feedback registrato ({'utile' if utile else 'inutile'}): "
+                    f"{fatto}")
+        return f"Non l'ho trovato in memoria: {fatto}"
+
     def ottimizza(dry_run: bool = True, giorni_grazia: int = 30,
                   progetto: str = "", unisci: bool = False) -> str:
         """Potatura della memoria: toglie i fatti mai usati e vecchi.
@@ -370,7 +390,8 @@ def tool_memoria() -> Tool:
                 priorita: str = "", limite: int = 10,
                 vecchio: str = "", nuovo: str = "",
                 progetto: str = "", dry_run: bool = True,
-                giorni_grazia: int = 30, unisci: bool = False) -> str:
+                giorni_grazia: int = 30, unisci: bool = False,
+                utile: bool = True) -> str:
         try:
             azione = (azione or "cerca").strip().lower()
             if azione == "cerca":
@@ -383,6 +404,8 @@ def tool_memoria() -> Tool:
                 return modifica(vecchio or fatto, nuovo or query, progetto)
             if azione == "elenca":
                 return elenca(limite)
+            if azione == "feedback":
+                return feedback(fatto or query, utile=utile)
             if azione == "ottimizza":
                 return ottimizza(dry_run=dry_run, giorni_grazia=giorni_grazia,
                                  progetto=progetto, unisci=unisci)
@@ -409,7 +432,7 @@ def tool_memoria() -> Tool:
             "properties": {
                 "azione": {
                     "type": "string",
-                    "enum": ["cerca", "aggiungi", "elimina", "modifica", "elenca", "ottimizza"],
+                    "enum": ["cerca", "aggiungi", "elimina", "modifica", "elenca", "feedback", "ottimizza"],
                     "description": (
                         "What to do: cerca (search), aggiungi (add), "
                         "elimina (delete), modifica (edit), elenca (list), "

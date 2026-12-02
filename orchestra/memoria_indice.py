@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS fatti (
     creata    REAL NOT NULL,
     scade     REAL,                      -- NULL = non scade mai
     usi       INTEGER NOT NULL DEFAULT 0,
+    utili     INTEGER NOT NULL DEFAULT 0,
     progetto  TEXT NOT NULL DEFAULT ''
 );
 
@@ -197,6 +198,7 @@ class IndiceMemoria:
             self._conn.commit()
             self._migra_progetto()
             self._migra_padre()
+            self._migra_utili()
             self._conn.executescript(SCHEMA)
             self._conn.commit()
         # I vettori non si garantiscono qui: li scrive `_inserisci` con la
@@ -247,6 +249,23 @@ class IndiceMemoria:
             # come un fatto suo, quindi il ripiego e' sicuro.
             self._conn.execute(
                 "UPDATE fatti SET padre = testo WHERE padre = ''")
+            self._conn.commit()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _migra_utili(self) -> None:
+        """Aggiunge la colonna `utili` a un indice nato prima di lei.
+
+        Traccia quali fatti si sono rivelati davvero utili, distinto
+        da `usi` che conta solo le ricerche. Serve al ranking semantico:
+        un fatto che ha aiutato una volta sale nelle ricerche future.
+        """
+        try:
+            colonne = {r["name"] for r in
+                       self._conn.execute("PRAGMA table_info(fatti)").fetchall()}
+            if "utili" not in colonne:
+                self._conn.execute(
+                    "ALTER TABLE fatti ADD COLUMN utili INTEGER NOT NULL DEFAULT 0")
             self._conn.commit()
         except Exception:  # noqa: BLE001
             pass
@@ -364,7 +383,7 @@ class IndiceMemoria:
 
         with self._lock:
             esistenti = {r["testo"]: dict(r) for r in self._conn.execute(
-                "SELECT testo, origine, creata, scade, usi FROM fatti")}
+                "SELECT testo, origine, creata, scade, usi, utili FROM fatti")}
             self._conn.execute("DELETE FROM fatti")
             adesso = time.time()
             for testo, imp in fatti:
@@ -467,7 +486,7 @@ class IndiceMemoria:
         """
         with self._lock:
             db = {r["testo"]: dict(r) for r in self._conn.execute(
-                "SELECT testo, origine, creata, scade, usi FROM fatti")}
+                "SELECT testo, origine, creata, scade, usi, utili FROM fatti")}
         metadati = self._metadati_file()
 
         righe: list[dict[str, Any]] = []
@@ -484,6 +503,7 @@ class IndiceMemoria:
                 "creata": meta_file.get("creata") or adesso,
                 "scade": None,
                 "usi": 0,
+                "utili": 0,
             }
             riga["importante"] = 1 if imp else 0
             riga["progetto"] = meta_file.get("progetto", "")
@@ -511,12 +531,13 @@ class IndiceMemoria:
             "creata": min(float(r["creata"]) for r in trovate),
             "scade": prima["scade"],
             "usi": sum(int(r["usi"]) for r in trovate),
+            "utili": sum(int(r["utili"]) for r in trovate),
         }
 
     def _inserisci(self, testo: str, *, importante: bool,
                    origine: str = "", creata: float | None = None,
                    scade_giorni: int | None = None,
-                   usi: int = 0, progetto: str = "",
+                   usi: int = 0, utili: int = 0, progetto: str = "",
                    meta: dict[str, dict[str, Any]] | None = None) -> None:
         """Scrive nel file e poi nell'indice. Mai solo nell'indice.
 
@@ -536,23 +557,27 @@ class IndiceMemoria:
             creata_riga = creata or time.time()
             origine_riga = origine
             usi_riga = usi
+            utili_riga = utili
             vecchia = (meta or {}).get(pezzo)
             if vecchia is not None:
                 creata_riga = vecchia["creata"] or creata_riga
                 origine_riga = vecchia["origine"] or origine_riga
                 scade = vecchia["scade"]
                 usi_riga = vecchia["usi"]
+                utili_riga = vecchia.get("utili", utili_riga)
             self._conn.execute(
                 "INSERT INTO fatti (testo, padre, importante, origine, creata,"
-                " scade, usi, progetto) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                " scade, usi, utili, progetto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT(testo) DO UPDATE SET"
                 "   padre = excluded.padre,"
                 "   importante = excluded.importante,"
                 "   scade = COALESCE(excluded.scade, fatti.scade),"
+                "   utili = CASE WHEN excluded.utili > 0 THEN excluded.utili"
+                "                ELSE fatti.utili END,"
                 "   progetto = CASE WHEN excluded.progetto <> ''"
                 "                   THEN excluded.progetto ELSE fatti.progetto END",
                 (pezzo, testo, 1 if importante else 0, origine_riga,
-                 creata_riga, scade, usi_riga, progetto))
+                 creata_riga, scade, usi_riga, utili_riga, progetto))
             # Il vettore si scrive con la riga, non dopo: un indice in cui
             # il testo c'è e il vettore no è un indice che risponde a metà,
             # e la metà che manca è quella nuova.
@@ -855,7 +880,7 @@ class IndiceMemoria:
             v.frombytes(riga["dato"])
             vettori[riga["testo"]] = v
         sql = ("SELECT rowid, testo, padre, importante, origine, creata,"
-               " scade, usi, progetto FROM fatti"
+               " scade, usi, utili, progetto FROM fatti"
                " WHERE (scade IS NULL OR scade > ?)")
         argomenti: list[Any] = [time.time()]
         if progetto:
@@ -865,7 +890,11 @@ class IndiceMemoria:
         for riga in self._conn.execute(sql, tuple(argomenti)):
             v = vettori.get(riga["testo"])
             if v is not None and len(v) == len(vq):
-                punteggi.append((coseno(vq, v), riga))
+                # Il feedback (`utili`) migliora il ranking semantico senza
+                # toccare l'embedder: un fatto che ha aiutato in passato
+                # sale, ma resta subordinato alla somiglianza di significato.
+                boost = min(int(riga["utili"]), 10) * 0.02
+                punteggi.append((coseno(vq, v) + boost, riga))
         if not punteggi:
             return []
         punteggi.sort(key=lambda p: p[0], reverse=True)
@@ -917,6 +946,7 @@ class IndiceMemoria:
                 prima.setdefault(chiave, riga)
         ordine = sorted(punteggi, key=lambda k: (
             -punteggi[k], -int(prima[k]["importante"]),
+            -int(prima[k]["utili"] if "utili" in prima[k].keys() else 0),
             -float(prima[k]["creata"])))
         return [prima[k] for k in ordine]
 
@@ -973,7 +1003,7 @@ class IndiceMemoria:
                          " f.padre AS padre,"
                          " f.importante AS importante, f.origine AS origine,"
                          " f.creata AS creata, f.scade AS scade, f.usi AS usi,"
-                         " f.progetto AS progetto")
+                         " f.utili AS utili, f.progetto AS progetto")
                 filtri = "fatti_fts MATCH ? AND (f.scade IS NULL OR f.scade > ?)"
                 argomenti: list[Any] = [frase, adesso]
                 if progetto:
@@ -1033,6 +1063,58 @@ class IndiceMemoria:
             d["testo"] = intero
             fuori.append(d)
         return fuori
+
+    def segna_utile(self, fatto: str, utile: bool = True,
+                    delta: int = 1, progetto: str = "") -> int:
+        """Segna un fatto come utile (o non utile) per migliorare il ranking.
+
+        `usi` conta le ricerche; `utili` conta i fatti che hanno davvero
+        aiutato. Il segnale entra nel ranking semantico senza cambiare
+        l'embedder.
+        """
+        self.ricostruisci_se_cambiato()
+        fatto = (fatto or "").strip()
+        if not fatto:
+            return 0
+        try:
+            delta = int(delta)
+        except (TypeError, ValueError):
+            delta = 1
+        if delta == 0:
+            return 0
+        if not utile:
+            delta = -abs(delta)
+        else:
+            delta = abs(delta)
+        with self._lock:
+            if progetto:
+                cur = self._conn.execute(
+                    "UPDATE fatti SET utili = CASE WHEN utili + ? < 0 "
+                    "THEN 0 ELSE utili + ? END "
+                    "WHERE (padre = ? OR testo = ?) AND progetto = ?",
+                    (delta, delta, fatto, fatto, progetto))
+            else:
+                cur = self._conn.execute(
+                    "UPDATE fatti SET utili = CASE WHEN utili + ? < 0 "
+                    "THEN 0 ELSE utili + ? END "
+                    "WHERE padre = ? OR testo = ?",
+                    (delta, delta, fatto, fatto))
+            self._conn.commit()
+            return int(cur.rowcount or 0)
+
+    def feedback(self, fatto: str, utile: bool = True,
+                 delta: int = 1, progetto: str = "") -> int:
+        """Alias di `segna_utile`.
+        """
+        return self.segna_utile(fatto, utile=utile, delta=delta,
+                                progetto=progetto)
+
+    def mark_useful(self, fatto: str, utile: bool = True,
+                    delta: int = 1, progetto: str = "") -> int:
+        """Alias inglese di `segna_utile`.
+        """
+        return self.segna_utile(fatto, utile=utile, delta=delta,
+                                progetto=progetto)
 
     def statistiche(self) -> dict[str, Any]:
         """Quanto è grande, e quanto è morto.
