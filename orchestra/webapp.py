@@ -1474,12 +1474,16 @@ class OrchestraApp:
                                      model=mid, env=dict(os.environ, **self.env),
                                      max_iterations=10, on_progress=_avanza)
                         results.append(r)
-                        if r.unusable:
+                        _rate_limited = ("429" in (r.error or "")
+                                         or "rate" in (r.error or "").lower())
+                        if r.unusable and not _rate_limited:
                             # il provider lo riserva ad altri client: inutile
                             # continuare e tenerlo nel confronto
                             self._bench["log"].append(f"  {t.id}: non raggiungibile")
                             stop = True
                             break
+                        if r.unusable and _rate_limited:
+                            self._bench["log"].append(f"  {t.id}: rate limit")
                         state = "ok" if r.passed else ("errore" if r.error else "fail")
                         self._bench["log"].append(
                             f"  {t.id}: {state}"

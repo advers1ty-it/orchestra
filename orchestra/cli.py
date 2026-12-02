@@ -554,7 +554,12 @@ def cmd_bench(args: argparse.Namespace) -> int:
                 r = run_task(task, provider_name=provider_name, model=mid,
                              env=env, max_iterations=args.max_iterations)
                 results.append(r)
-                if r.unusable:
+                # Un 429 / rate limit non rende il modello irraggiungibile:
+                # e' un limite del free tier, e il task va solo escluso dal
+                # punteggio (unusable=True), non saltato per i task successivi.
+                _rate_limited = ("429" in (r.error or "")
+                                 or "rate" in (r.error or "").lower())
+                if r.unusable and not _rate_limited:
                     # il modello è riservato ad altri client: inutile
                     # continuare, e segnarlo 0.00 farebbe sembrare che sia
                     # scarso quando è solo irraggiungibile da qui
@@ -562,6 +567,9 @@ def cmd_bench(args: argparse.Namespace) -> int:
                     print(f"{C['y']}non raggiungibile{C['x']}  {C['dim']}"
                           f"{r.error[:70]}{C['x']}")
                     break
+                if r.unusable and _rate_limited:
+                    print(f"{C['y']}rate limit{C['x']}  {C['dim']}"
+                          f"{r.error[:70]}{C['x']}")
                 if r.error:
                     mark = f"{C['r']}errore{C['x']}"
                     note = r.error[:110]

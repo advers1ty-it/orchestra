@@ -514,6 +514,16 @@ def run_task(
         # come "unusable" evita che il benchmark lo valuti a 0.00 e finisca
         # per consigliare il modello sbagliato a chi chiede un confronto.
         unusable = getattr(e, "unusable", False)
+        # Un 429 / rate limit del provider non e' un difetto del modello:
+        # il modello non ha potuto rispondere, come se fosse irraggiungibile.
+        # Contarlo come 0.00 misurerebbe il free tier, non la capacita'.
+        # (Vedi richiesta: repeated runs devono misurare la capacita'.)
+        if not unusable:
+            stato = getattr(e, "status", 0)
+            testo = str(e).lower()
+            if stato == 429 or "429" in testo or "rate limit" in testo \
+                    or "rate-limit" in testo or "too many requests" in testo:
+                unusable = True
         return RunResult(
             model=model, task_id=task.id, category=task.category,
             passed=False, detail="", seconds=time.time() - t0,
