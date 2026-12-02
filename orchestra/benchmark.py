@@ -412,6 +412,9 @@ def run_task(
     max_iterations: int = 10,
     on_progress: Callable[[], None] | None = None,
     timeout_s: float = 1500,
+    system_prompt: str | None = None,
+    label: str | None = None,
+    context_limit: int = 60_000,
 ) -> RunResult:
     """Esegue un task e verifica il risultato. Non solleva mai.
 
@@ -471,8 +474,9 @@ def run_task(
         # punteggio misurerebbe "sa usare la shell" invece della
         # categoria dichiarata.
         reg = registry if registry is not None else _registro_benchmark()
-        agent = Agent(prov, reg, BENCH_PROMPT,
-                      LoopConfig(max_iterations=max_iterations, context_limit=60_000),
+        prompt_sistema = system_prompt if system_prompt is not None else BENCH_PROMPT
+        agent = Agent(prov, reg, prompt_sistema,
+                      LoopConfig(max_iterations=max_iterations, context_limit=context_limit),
                       on_event=_segnala if on_progress is not None else None)
         esito: list = []
         def _gira() -> None:
@@ -490,7 +494,7 @@ def run_task(
             else:
                 quanto = f"{int(timeout_s // 60)} minuti"
             return RunResult(
-                model=model, task_id=task.id, category=task.category,
+                model=(label or model), task_id=task.id, category=task.category,
                 passed=False, detail="", seconds=time.time() - t0,
                 prompt_tokens=0, completion_tokens=0, cost_usd=0.0,
                 tool_calls=0, tool_errors=0, stopped_because="timeout",
@@ -501,7 +505,7 @@ def run_task(
         st = agent.state
         passed, detail = task.verify(work)
         return RunResult(
-            model=model, task_id=task.id, category=task.category,
+            model=(label or model), task_id=task.id, category=task.category,
             passed=passed, detail=detail, seconds=time.time() - t0,
             prompt_tokens=0, completion_tokens=st.total_tokens,
             cost_usd=0.0, tool_calls=st.tool_calls_made,
@@ -525,7 +529,7 @@ def run_task(
                     or "rate-limit" in testo or "too many requests" in testo:
                 unusable = True
         return RunResult(
-            model=model, task_id=task.id, category=task.category,
+            model=(label or model), task_id=task.id, category=task.category,
             passed=False, detail="", seconds=time.time() - t0,
             prompt_tokens=0, completion_tokens=0, cost_usd=0.0,
             tool_calls=0, tool_errors=0, stopped_because="",

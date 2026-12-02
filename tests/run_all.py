@@ -317,6 +317,7 @@ SUITES = [
     ("verifica-codice", "test_verifica_codice.py", True),
     ("curva", "test_curva.py", True),
     ("punteggio-unico", "test_punteggio_unico.py", True),
+    ("eval", "test_eval.py", True),
     ("verifica-js", "test_verifica_js.py", True),
     ("confronto", "test_confronto.py", True),
     ("rate-limit", "test_rate_limit.py", True),

@@ -630,6 +630,116 @@ def cmd_bench(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    env = _env()
+    provider_name = args.provider or env.get("ORCHESTRA_PROVIDER", "openrouter")
+    model = args.model or env.get("ORCHESTRA_MODEL")
+    if not model:
+        print(f"{C['r']}ORCHESTRA_MODEL non impostato.{C['x']} "
+              f"Usa --model oppure imposta ORCHESTRA_MODEL", file=sys.stderr)
+        return 2
+
+    try:
+        with open(args.variants, encoding="utf-8") as f:
+            dati = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"{C['r']}varianti non leggibili: {e}{C['x']}", file=sys.stderr)
+        return 2
+    if not isinstance(dati, list) or not dati:
+        print(f"{C['r']}il file varianti deve contenere un elenco non vuoto{C['x']}",
+              file=sys.stderr)
+        return 2
+
+    from .benchmark import BENCH_PROMPT, tasks_for
+    from .eval import VarianteEval, esegui_eval, render_report
+
+    varianti: list[VarianteEval] = []
+    for item in dati:
+        if not isinstance(item, dict):
+            print(f"{C['r']}variante non valida: {item!r}{C['x']}", file=sys.stderr)
+            return 2
+        nome = item.get("nome") or item.get("name")
+        if not nome:
+            print(f"{C['r']}manca il nome di una variante{C['x']}", file=sys.stderr)
+            return 2
+        prompt = item.get("system_prompt")
+        if prompt is None:
+            prompt = item.get("prompt", BENCH_PROMPT)
+        task_ids = item.get("task_ids")
+        if task_ids is not None and not isinstance(task_ids, list):
+            print(f"{C['r']}task_ids deve essere un elenco{C['x']}", file=sys.stderr)
+            return 2
+        varianti.append(VarianteEval(
+            nome=str(nome),
+            system_prompt=str(prompt),
+            max_iterations=int(item.get("max_iterations", args.max_iterations)),
+            context_limit=int(item.get("context_limit", 60_000)),
+            task_ids=[str(x) for x in task_ids] if task_ids is not None else None,
+        ))
+
+    tasks = tasks_for(args.category)
+    if getattr(args, "tasks", None):
+        voluti = [t.strip() for t in args.tasks.split(",") if t.strip()]
+        per_id = {t.id: t for t in tasks}
+        mancanti = [v for v in voluti if v not in per_id]
+        if mancanti:
+            print("task inesistenti: " + ", ".join(mancanti))
+            print("disponibili: " + ", ".join(sorted(per_id)[:12])
+                  + " (" + str(len(per_id)) + " in tutto)")
+            return 1
+        tasks = [per_id[v] for v in voluti]
+
+    if not tasks:
+        print(f"categoria sconosciuta: {args.category}", file=sys.stderr)
+        return 1
+
+    if args.show:
+        print(f"{len(tasks)} task\n")
+        for t in tasks:
+            print(f"  {C['b']}{t.id}{C['x']}  [{C['c']}{t.category}{C['x']}]\n")
+        print(f"{len(varianti)} varianti\n")
+        for v in varianti:
+            print(f"  {C['b']}{v.nome}{C['x']}")
+        return 0
+
+    task_totali = sum(len(v.task_ids) if v.task_ids is not None else len(tasks)
+                      for v in varianti)
+    total = task_totali * args.repeat
+    print(f"{C['b']}Eval{C['x']}: {len(varianti)} varianti x {task_totali} task filtrati"
+          f"{f' x {args.repeat} ripetizioni' if args.repeat > 1 else ''}")
+    print(f"{C['dim']}{total} run. Costo reale: consumo token del provider.{C['x']}\n")
+
+    report = esegui_eval(
+        varianti,
+        provider_name=provider_name,
+        model=model,
+        env=env,
+        tasks=tasks,
+        repeat=args.repeat,
+        throttle=args.throttle,
+        timeout_s=args.timeout,
+    )
+
+    print(f"\n{C['b']}risultati{C['x']}\n")
+    print(render_report(report))
+
+    if args.json:
+        out = os.path.join(os.getcwd(), "eval_result.json")
+        payload = {
+            "varianti": report.varianti,
+            "task_ids": report.task_ids,
+            "repeat": report.repeat,
+            "metriche": report.metriche,
+            "confrontabili": report.confrontabili,
+            "dettagli": report.dettagli,
+        }
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, default=str)
+        print(f"\n{C['dim']}JSON: {out}{C['x']}")
+
+    return 0
+
+
 def cmd_web(args: argparse.Namespace) -> int:
     env = _env()
     if not env.get("ORCHESTRA_MODEL"):
@@ -955,6 +1065,27 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--json", action="store_true", help="salva i risultati in JSON")
     b.add_argument("--no-save", action="store_true", help="non salvare le misurazioni")
     b.set_defaults(func=cmd_bench)
+
+    e = sub.add_parser("eval", help="confronta varianti di prompt/sistema sul benchmark")
+    e.add_argument("--variants", required=True,
+                   help="file JSON con le varianti da confrontare")
+    e.add_argument("--model", help="modello da usare (default ORCHESTRA_MODEL)")
+    e.add_argument("--category", help="solo una categoria (code, reasoning, ...)")
+    e.add_argument("--tasks",
+                   help="solo questi task, separati da virgola")
+    e.add_argument("--repeat", type=int, default=1,
+                   help="ripetizioni per task")
+    e.add_argument("--max-iterations", type=int, default=10)
+    e.add_argument("--throttle", type=float, default=3.0,
+                   help="secondi di pausa fra i run")
+    e.add_argument("--timeout", type=float, default=1500.0,
+                   help="timeout per singolo task")
+    e.add_argument("--provider")
+    e.add_argument("--show", action="store_true",
+                   help="mostra task e varianti senza eseguire")
+    e.add_argument("--json", action="store_true",
+                   help="salva il report in JSON")
+    e.set_defaults(func=cmd_eval)
 
     d = sub.add_parser("doctor", help="verifica configurazione e connessione")
     d.set_defaults(func=cmd_doctor)
