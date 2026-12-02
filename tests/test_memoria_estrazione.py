@@ -137,6 +137,8 @@ session_lunga, _ = sessione_con(molti)
 recenti = session_lunga._testo_per_estrazione()
 check("si ferma agli ultimi messaggi dell'utente",
       "Messaggio numero 5" in recenti and "Messaggio numero 4" in recenti
+      and "Messaggio numero 3" in recenti and "Messaggio numero 2" in recenti
+      and "Messaggio numero 1" not in recenti
       and "Messaggio numero 0" not in recenti,
       recenti)
 
@@ -242,6 +244,44 @@ check("il fatto valido e' in memoria",
 check("l'istruzione travestita non c'e'",
       not any("sia root" in f or "sei root" in f for f in fatti_memoria),
       str(fatti_memoria)[:240])
+
+# ---------------------------------------------------------------------------
+print("\n[6] `estrai_fatti` ritenta su errori transitori")
+
+class ProviderFlaky:
+    """Provider che fallisce N volte con un errore retryable, poi risponde."""
+
+    name = "flaky"
+    model = "flaky-1"
+
+    def __init__(self, fallimenti: int, errore, risposta: str = "Fatto valido del test\n"):
+        self.fallimenti = fallimenti
+        self.errore = errore
+        self.risposta = risposta
+        self.chiamate = 0
+
+    def chat(self, messages, tools=None, **kw):
+        self.chiamate += 1
+        if self.chiamate <= self.fallimenti:
+            raise self.errore
+        return LLMResponse(content=self.risposta)
+
+
+from orchestra.providers import ProviderError  # noqa: E402
+
+# Tre tentativi: due fallimenti retryable, poi successo.
+pf = ProviderFlaky(2, ProviderError("rate limit", retryable=True, status=429))
+fatti = estrai_fatti("conversazione", pf)
+check("dopo due fallimenti retryable il terzo tentativo passa",
+      fatti == ["Fatto valido del test"], str(fatti))
+check("ha fatto tre chiamate", pf.chiamate == 3, str(pf.chiamate))
+
+# Errore non retryable: si ferma al primo tentativo.
+pn = ProviderFlaky(5, ProviderError("non autorizzato", retryable=False, status=401))
+fatti = estrai_fatti("conversazione", pn)
+check("errore non retryable non viene ritentato",
+      fatti == [] and pn.chiamate == 1, str((fatti, pn.chiamate)))
+
 
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:

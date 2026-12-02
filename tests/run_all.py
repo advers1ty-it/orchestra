@@ -366,6 +366,8 @@ SUITES = [
     # regola permanente. Ora si estrae solo dai messaggi dell'utente e
     # ogni fatto passa da una validazione meccanica.
     ("memoria-estrazione", "test_memoria_estrazione.py", True),
+    ("memoria-dedup", "test_memoria_dedup.py", True),
+    ("memoria-unisci", "test_memoria_unisci.py", True),
     # La ricerca era solo lessicale: "come si pubblica una modifica?" non
     # trovava "il deploy passa da GitHub Actions". Qui si prova lo strato
     # semantico sopra l'indice FTS5 (vettori derivati, fusi a ranghi

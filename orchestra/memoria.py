@@ -50,12 +50,15 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 import os
 import re
 import threading
 import time
 from typing import Any
 from .dati import percorso
+
+log = logging.getLogger(__name__)
 
 def _percorso_memoria() -> str:
     """Dove sta il file di memoria.
@@ -76,6 +79,27 @@ PERCORSO_MEMORIA = _percorso_memoria()
 # contesto della conversazione, e un contesto pieno di ricordi risponde
 # peggio di uno con i ricordi giusti.
 TETTO_CARATTERI = 20_000
+
+# Soglia di dedup semantico in `aggiungi`: se un fatto gia' in memoria ha
+# un coseno superiore, il nuovo non si aggiunge (e' lo stesso concetto).
+SOGLIA_DEDUP_SEMANTICO = 0.92
+
+# Cache globale dei vettori per fatto: la chiave include il nome
+# dell'embedder, cosi' un cambio di modello invalida da solo.
+_CACHE_VETTORI: dict[tuple[str, str], Any] = {}
+
+
+def _vettore(emb: Any, testo: str) -> Any:
+    """Vettore di `testo` con cache, per non ricalcolarlo a ogni scrittura."""
+    chiave = (getattr(emb, "nome", ""), _norm_fatto(testo))
+    v = _CACHE_VETTORI.get(chiave)
+    if v is None:
+        vs = emb.embed([testo])
+        if not vs:
+            raise RuntimeError("embedder vuoto")
+        v = vs[0]
+        _CACHE_VETTORI[chiave] = v
+    return v
 
 # Entro quanti secondi una memoria su disco si rilegge. Il file si può
 # modificare a mano mentre il server gira: senza, l'utente corregge un
@@ -687,6 +711,28 @@ class Memoria:
             fatto_pulito = _pulizia_riga(fatto)[0]
             if fatto_pulito in self._visti:
                 return False
+            # Dedup semantica: un fatto gia' in memoria che dice lo stesso
+            # concetto (coseno sopra la soglia) non si aggiunge una seconda
+            # volta. L'embedder e' quello configurato: locale di default,
+            # HTTP se impostato. Se fallisce (rete, config), si rinuncia
+            # alla dedup semantica invece di bloccare la scrittura: l'exact
+            # dedup resta.
+            #
+            # I vettori sono in cache globale, quindi confrontare con tutti
+            # i fatti esistenti resta economico dopo la prima scrittura.
+            # L'exact dedup copre comunque i duplicati identici.
+            try:
+                from .embeddings import coseno, embedder as _embedder
+                emb = _embedder()
+                esistenti = [f for f in self.fatti()
+                             if _norm_fatto(f) != fatto_pulito]
+                if esistenti:
+                    vn = _vettore(emb, fatto)
+                    if any(coseno(vn, _vettore(emb, f))
+                           > SOGLIA_DEDUP_SEMANTICO for f in esistenti):
+                        return False
+            except Exception:  # noqa: BLE001 - fallback all'exact dedup
+                pass
             self._visti.add(fatto_pulito)
             riga_nuova = f"- {fatto}"
             if progetto:
@@ -1015,14 +1061,37 @@ def estrai_fatti(conversazione: str, provider: Any) -> list[str]:
     separata, e non lo fa da sola.
     """
     from .types import Message
-    try:
-        prompt = PROMPT_ESTRAZIONE.format(conversazione=conversazione[-8000:])
-        resp = provider.chat(
-            [Message(role="user", content=prompt)],
-            tools=None,
-        )
-        testo = (getattr(resp, "content", "") or "").strip()
-    except Exception:
+    from .providers import ProviderError
+
+    # L'estrazione chiama il provider: un 429 o un 5xx transitorio non deve
+    # far perdere il turno. Si ritenta qualche volta, con un backoff corto,
+    # e si rinuncia solo se il provider resta irraggiungibile. L'errore
+    # viene loggato, non inghiottito: una memoria che non impara niente e'
+    # un sintomo da vedere, non da nascondere.
+    TENTATIVI = 3
+    testo = ""
+    for tentativo in range(TENTATIVI):
+        try:
+            prompt = PROMPT_ESTRAZIONE.format(
+                conversazione=conversazione[-8000:])
+            resp = provider.chat(
+                [Message(role="user", content=prompt)],
+                tools=None,
+            )
+            testo = (getattr(resp, "content", "") or "").strip()
+            break
+        except Exception as e:  # noqa: BLE001 - il provider puo' sollevare di tutto
+            retryable = (getattr(e, "retryable", True)
+                         if isinstance(e, ProviderError) else True)
+            if not retryable or tentativo == TENTATIVI - 1:
+                log.warning("estrazione memoria fallita dopo %d tentativi: %s",
+                            tentativo + 1, e)
+                return []
+            attesa = min(0.1 * (2 ** tentativo), 1.0)
+            log.debug("estrazione memoria: tentativo %d fallito (%s), "
+                      "ritento tra %.2fs", tentativo + 1, e, attesa)
+            time.sleep(attesa)
+    else:
         return []
 
     if not testo or testo.upper().startswith("NIENTE"):
@@ -1086,13 +1155,15 @@ def estrai_e_ricorda(conversazione: str, provider: Any,
         return 0
     try:
         fatti = estrai_fatti(conversazione, provider)
-    except Exception:
+    except Exception as e:  # noqa: BLE001 - la memoria non rovina il turno
+        log.warning("estrazione memoria fallita: %s", e)
         return 0
     if not fatti:
         return 0
     try:
         return applica_fatti(fatti, origine="sessione", progetto=progetto)
-    except Exception:
+    except Exception as e:  # noqa: BLE001 - la memoria non rovina il turno
+        log.warning("applicazione fatti fallita: %s", e)
         return 0
 
 

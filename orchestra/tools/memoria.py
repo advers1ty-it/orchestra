@@ -336,12 +336,20 @@ def tool_memoria() -> Tool:
                 progetto = (_pr._root_progetto() or "").strip()
             except Exception:  # noqa: BLE001
                 progetto = ""
+        # L'unione LLM ha bisogno del provider della sessione attiva.
+        # Se non c'e' (test, CLI senza sessione), si rinuncia all'unione:
+        # la potatura funziona lo stesso.
         provider = None
         if unisci:
             try:
-                # nessun provider nel tool: l'unione resta disabilitata
-                unisci = False
-            except Exception:
+                from ..session import sessione_corrente
+                sess = sessione_corrente()
+                if sess is not None:
+                    provider = getattr(getattr(sess, "agent", None),
+                                       "provider", None)
+            except Exception:  # noqa: BLE001 - fallback silenzioso
+                provider = None
+            if provider is None:
                 unisci = False
         res = ott(provider=provider, dry_run=dry_run,
                   giorni_grazia=giorni_grazia, progetto=progetto,

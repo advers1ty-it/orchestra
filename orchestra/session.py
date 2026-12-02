@@ -18,12 +18,15 @@ successivi non partono. E' l'unico modo pulito senza processi separati.
 
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import threading
 import time
 import uuid
 from typing import Any, Iterator
+
+log = logging.getLogger(__name__)
 
 from .agent import Agent, AgentState, LoopConfig
 from .context import count_tokens
@@ -1703,8 +1706,8 @@ class Session:
             from .memoria import estrai_e_ricorda
             progetto = getattr(self, "progetto", "") or ""
             provider = self.agent.provider
-        except Exception:
-            # La memoria non deve mai far cadere un turno riuscito.
+        except Exception as e:  # noqa: BLE001 - la memoria non rovina il turno
+            log.warning("impossibile avviare l'estrazione memoria: %s", e)
             return 0
 
         # In un thread, perche' l'estrazione chiama il provider e un
@@ -1719,8 +1722,8 @@ class Session:
         def _lavora() -> None:
             try:
                 estrai_e_ricorda(testo, provider, progetto=progetto)
-            except Exception:
-                pass
+            except Exception as e:  # noqa: BLE001 - la memoria non rovina il turno
+                log.warning("estrazione memoria fallita: %s", e, exc_info=True)
 
         try:
             t = threading.Thread(target=_lavora, daemon=True,
@@ -1867,6 +1870,11 @@ class Session:
         dell'estrattore a 500 KB. E i fatti che ne escono passano
         comunque da `valida_fatto`.
         """
+        # Quanti messaggi utente rileggere. Due erano troppo pochi: in un
+        # turno con piu' richieste si perdevano le decisioni prese all'inizio.
+        # Quattro bastano a coprire un turno lungo senza rileggere tutta la
+        # sessione (che costerebbe token e ripeterebbe fatti gia' imparati).
+        MAX_MESSAGGI_ESTRAZIONE = 4
         testi: list[str] = []
         for m in reversed(self.agent.state.messages):
             if m.role != "user":
@@ -1875,7 +1883,7 @@ class Session:
             if not t:
                 continue
             testi.append(t)
-            if len(testi) >= 2:
+            if len(testi) >= MAX_MESSAGGI_ESTRAZIONE:
                 break
         return "\n".join(reversed(testi))[-8000:]
 
