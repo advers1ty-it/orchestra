@@ -32,13 +32,18 @@ COSA AGGIUNGE, RISPETTO AL SOLO FILE
 - contatore d'uso: quali fatti servono davvero e quali sono roba morta
 - chunking: le prose lunghe si indicizzano a pezzi, come fa OpenClaw
   (~400 token, 80 di overlap), invece di essere un blocco unico
+- vettori: ricerca per significato sopra quella per parole — "come si
+  pubblica" trova "il deploy passa da GitHub Actions". I vettori sono
+  derivati dal testo (vedi `embeddings.py`) e si possono buttare.
 """
 
 from __future__ import annotations
 
 import os
 import re
+from array import array
 from .dati import percorso
+from .embeddings import Embedder, coseno, embedder as _embedder_configurato
 import sqlite3
 import threading
 import time
@@ -94,6 +99,23 @@ CREATE TRIGGER IF NOT EXISTS fatti_au AFTER UPDATE ON fatti BEGIN
         VALUES ('delete', old.rowid, old.testo);
     INSERT INTO fatti_fts(rowid, testo) VALUES (new.rowid, new.testo);
 END;
+
+-- Lo strato semantico: un vettore per chunk, accanto al testo. È un
+-- dato DERIVATO come l'indice — si ricalcola dal testo e si può
+-- buttare. `modello` dice con quale spazio vettoriale è stato calcolato:
+-- vettori di modelli diversi non sono confrontabili, e il nome è quello
+-- che impedisce di mescolarli dopo un cambio di configurazione.
+CREATE TABLE IF NOT EXISTS vettori (
+    -- Chiave il TESTO, non il rowid: i rowid cambiano a ogni
+    -- ricostruzione dell'indice, e un vettore attaccato al rowid
+    -- sbagliato farebbe trovare un fatto per il testo di un altro.
+    -- Col testo, una ricostruzione riusa i vettori di ciò che non è
+    -- cambiato — che con un modello HTTP significa non pagarli due volte.
+    testo   TEXT PRIMARY KEY,
+    modello TEXT NOT NULL,
+    dim     INTEGER NOT NULL,
+    dato    BLOB NOT NULL
+);
 """
 
 
@@ -170,6 +192,11 @@ class IndiceMemoria:
             self._conn.executescript(SCHEMA)
             self._conn.commit()
         self._ultimo_file = 0.0
+        # I vettori non si garantiscono qui: li scrive `_inserisci` con la
+        # riga e, se mancano, li calcola `_semantiche` alla prima ricerca.
+        # L'apertura non deve chiedere embedding per conto suo: con un
+        # modello HTTP sarebbe una spesa che nessuna ricerca ha chiesto.
+        self._embedder: Embedder = _embedder_configurato()
         self.ricostruisci_se_cambiato()
 
     def _migra_progetto(self) -> None:
@@ -296,6 +323,11 @@ class IndiceMemoria:
                     creata=meta_file.get("creata") or adesso,
                     progetto=meta_file.get("progetto", ""),
                     meta=esistenti)
+            # I vettori dei testi che il file non ha più non servono a
+            # nessuno: la join è sul testo, quindi non sbagliano nulla, ma
+            # restano lì a crescere a ogni rinomina.
+            self._conn.execute(
+                "DELETE FROM vettori WHERE testo NOT IN (SELECT testo FROM fatti)")
             self._conn.commit()
         return len(fatti)
 
@@ -452,6 +484,10 @@ class IndiceMemoria:
                 "                   THEN excluded.progetto ELSE fatti.progetto END",
                 (pezzo, testo, 1 if importante else 0, origine_riga,
                  creata_riga, scade, usi_riga, progetto))
+            # Il vettore si scrive con la riga, non dopo: un indice in cui
+            # il testo c'è e il vettore no è un indice che risponde a metà,
+            # e la metà che manca è quella nuova.
+            self._salva_vettore(pezzo)
 
     # -- contratto comune --------------------------------------------------
 
@@ -687,10 +723,151 @@ class IndiceMemoria:
 
     # -- quello che il file non sa fare ------------------------------------
 
+    # -- strato semantico --------------------------------------------------
+
+    def _salva_vettore(self, testo: str) -> None:
+        """Il vettore di un testo, se non c'è già per questo modello.
+
+        Il vettore dipende solo da testo e modello: se c'è già, è quello
+        giusto. Per questo una ricostruzione dell'indice non ricalcola
+        niente — e con un modello HTTP non lo ripaga.
+        """
+        gia = self._conn.execute(
+            "SELECT 1 FROM vettori WHERE testo = ? AND modello = ?",
+            (testo, self._embedder.nome)).fetchone()
+        if gia is not None:
+            return
+        v = self._embedder.embed([testo])[0]
+        self._conn.execute(
+            "INSERT OR REPLACE INTO vettori (testo, modello, dim, dato)"
+            " VALUES (?, ?, ?, ?)",
+            (testo, self._embedder.nome, len(v), v.tobytes()))
+
+    def _assicura_vettori(self) -> None:
+        """Calcola i vettori mancanti e butta quelli di altri modelli.
+
+        Il controllo è "ogni fatto ha il suo vettore?", non un confronto
+        di conteggi: con la chiave sul testo, un fatto aggiunto e uno
+        tolto lasciano lo stesso numero di righe, e il confronto dei
+        conteggi direbbe che va tutto bene mentre uno dei due non ha più
+        il vettore.
+
+        Si calcolano solo i mancanti: il vettore è derivato dal testo, e
+        il testo non cambia quando cambia il file. Con l'embedder locale
+        sarebbe solo lento; con un modello HTTP sarebbe denaro speso a
+        ogni ricostruzione dell'indice.
+        """
+        with self._lock:
+            mancanti = self._conn.execute(
+                "SELECT COUNT(*) c FROM fatti f"
+                " LEFT JOIN vettori v ON v.testo = f.testo AND v.modello = ?"
+                " WHERE v.testo IS NULL",
+                (self._embedder.nome,)).fetchone()["c"]
+            if not mancanti:
+                return
+            self._conn.execute("DELETE FROM vettori WHERE modello <> ?",
+                               (self._embedder.nome,))
+            for riga in self._conn.execute("SELECT testo FROM fatti"):
+                self._salva_vettore(riga["testo"])
+            self._conn.commit()
+
+    def _semantiche(self, q: str, limite: int,
+                    progetto: str) -> list[sqlite3.Row]:
+        """I chunk più vicini alla domanda, per coseno.
+
+        Si filtra in SQL (scadenza, progetto) e si ordina in Python: i
+        vettori stanno in BLOB e SQLite non ha un operatore di distanza
+        vettoriale senza estensioni. Per una memoria personale sono
+        qualche migliaio di prodotti scalari, non un problema; quando non
+        lo sarà, la via è un indice vettoriale, non questa funzione.
+        """
+        self._assicura_vettori()
+        vq = self._embedder.embed([q])[0]
+        if not any(vq):
+            return []
+        vettori: dict[str, array] = {}
+        for riga in self._conn.execute(
+                "SELECT testo, dato FROM vettori WHERE modello = ?",
+                (self._embedder.nome,)):
+            v = array("f")
+            v.frombytes(riga["dato"])
+            vettori[riga["testo"]] = v
+        sql = ("SELECT rowid, testo, padre, importante, origine, creata,"
+               " scade, usi, progetto FROM fatti"
+               " WHERE (scade IS NULL OR scade > ?)")
+        argomenti: list[Any] = [time.time()]
+        if progetto:
+            sql += f" AND {_filtro_progetto()}"
+            argomenti.append(progetto)
+        punteggi: list[tuple[float, sqlite3.Row]] = []
+        for riga in self._conn.execute(sql, tuple(argomenti)):
+            v = vettori.get(riga["testo"])
+            if v is not None and len(v) == len(vq):
+                punteggi.append((coseno(vq, v), riga))
+        if not punteggi:
+            return []
+        punteggi.sort(key=lambda p: p[0], reverse=True)
+        # Una soglia relativa, non assoluta: quanto vale un coseno dipende
+        # dallo spazio vettoriale e dal modello, e una soglia fissa
+        # sarebbe giusta per uno e sbagliata per l'altro. Si tengono i
+        # candidati vicini al migliore, con un minimo per non restituire
+        # rumore quando il migliore è già rumore.
+        migliore = punteggi[0][0]
+        soglia = max(0.08, migliore * 0.55)
+        return [riga for punteggio, riga in punteggi[: limite * 3]
+                if punteggio >= soglia]
+
+    @staticmethod
+    def _chiave_fatto(riga: sqlite3.Row) -> str:
+        return (riga["padre"] or "").strip() or riga["testo"]
+
+    def _unisci(self, lessicali: list[sqlite3.Row],
+                semantiche: list[sqlite3.Row]) -> list[sqlite3.Row]:
+        """Fusione a ranghi reciproci (RRF) fra le due ricerche.
+
+        Non si sommano i punteggi: BM25 e coseno non sono sulla stessa
+        scala, e normalizzarli con un massimo li rende instabili appena
+        un risultato cambia. RRF guarda solo la posizione in ciascuna
+        classifica (1/(60+rango)), che è il modo robusto di dire "va
+        bene in entrambe" senza doverli confrontare.
+
+        Un fatto che compare in entrambe sale; uno che compare solo nella
+        semantica esiste comunque, e non sparisce perché la ricerca
+        lessicale non l'ha visto.
+        """
+        if not semantiche:
+            return list(lessicali)
+        if not lessicali:
+            return list(semantiche)
+        punteggi: dict[str, float] = {}
+        prima: dict[str, sqlite3.Row] = {}
+        for lista in (lessicali, semantiche):
+            visti: set[str] = set()
+            for posizione, riga in enumerate(lista):
+                chiave = self._chiave_fatto(riga)
+                if chiave in visti:
+                    continue
+                visti.add(chiave)
+                punteggi[chiave] = punteggi.get(chiave, 0.0) + 1.0 / (60 + posizione)
+                # La riga lessicale vince come rappresentante: è quella
+                # che il ranking FTS aveva già scelto, ed è quella con il
+                # punteggio BM25 vero.
+                prima.setdefault(chiave, riga)
+        ordine = sorted(punteggi, key=lambda k: (
+            -punteggi[k], -int(prima[k]["importante"]),
+            -float(prima[k]["creata"])))
+        return [prima[k] for k in ordine]
+
     def cerca(self, query: str = "", limite: int = 10,
               conta_usi: bool = True,
-              progetto: str = "") -> list[dict[str, Any]]:
-        """Ricerca full-text con rank. FTS5, non sottostringa.
+              progetto: str = "", *, semantica: bool = True
+              ) -> list[dict[str, Any]]:
+        """Ricerca ibrida: full-text (FTS5) più vicinanza di significato.
+
+        `semantica=False` lascia solo la ricerca lessicale. Esiste per i
+        confronti e per i test — e per chi vuole diagnosticare: se un
+        fatto non esce, sapere se l'ha perso il lessico o la fusione è la
+        prima domanda utile.
 
         `conta_usi` si può spegnere per le ricerche dalla UI: consultare
         un fatto per controllarlo non vuol dire che serva, e contarlo
@@ -772,6 +949,8 @@ class IndiceMemoria:
                             "SELECT * FROM fatti WHERE scade IS NULL OR scade > ?",
                             (adesso,)).fetchall()
                             if q.lower() in r["testo"].lower()][:limite]
+            if q and semantica:
+                righe = self._unisci(righe, self._semantiche(q, limite, progetto))
             if righe and conta_usi:
                 for r in righe:
                     self._conn.execute("UPDATE fatti SET usi = usi + 1 WHERE rowid = ?",

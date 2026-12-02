@@ -366,6 +366,12 @@ SUITES = [
     # regola permanente. Ora si estrae solo dai messaggi dell'utente e
     # ogni fatto passa da una validazione meccanica.
     ("memoria-estrazione", "test_memoria_estrazione.py", True),
+    # La ricerca era solo lessicale: "come si pubblica una modifica?" non
+    # trovava "il deploy passa da GitHub Actions". Qui si prova lo strato
+    # semantico sopra l'indice FTS5 (vettori derivati, fusi a ranghi
+    # reciproci), che il file resti la verita' e che i vettori si rifanno
+    # se l'indice si perde o cambia il modello.
+    ("memoria-semantica", "test_memoria_semantica.py", True),
     # I comandi del ponte che non sono chat: livello di reasoning (dal
     # telefono non si poteva impostare), obiettivo e consiglio. Senza
     # test, un comando che risponde "non riconosciuto" sembra un typo
