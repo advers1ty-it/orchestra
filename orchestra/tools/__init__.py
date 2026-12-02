@@ -101,101 +101,67 @@ from .computer import (
 )
 
 # ---------------------------------------------------------------------------
-# ToolRegistry
+# Tool e ToolRegistry
 # ---------------------------------------------------------------------------
+# Le classi vere stanno in `types.py`: la definizione dei dati (campi di
+# `Tool`, stato e comportamento del registro) vive in un posto solo.
+#
+# Qui restano i nomi italiani che il codice usa da sempre (`registra`,
+# `attiva`, `elenco_attivi`) come adattatori di poche righe. Prima erano
+# due classi complete con lo stesso nome e due API: `policy.py` doveva
+# provare `hasattr(registro, "elenco_attivi")` per capire quale delle due
+# avesse in mano, e chi chiamava `n in registro` funzionava con una e
+# sollevava TypeError con l'altra.
+
+from ..types import Tool  # noqa: E402
+from ..types import ToolRegistry as _ToolRegistry  # noqa: E402
 
 
-class Tool:
-    """Rappresenta uno strumento disponibile per il modello."""
+class ToolRegistry(_ToolRegistry):
+    """Il registro di `types`, con i nomi italiani sopra.
 
-    def __init__(self, name: str, description: str, schema: dict, handler) -> None:
-        self.name = name
-        self.description = description
-        self.schema = schema
-        self.handler = handler
-
-
-class ToolRegistry:
-    """Registro degli strumenti attivi."""
-
-    def __init__(self) -> None:
-        self._tool: dict[str, Tool] = {}
-        self._attivi: set[str] = set()
+    Adattatori, non una seconda implementazione: `_tools`, `_active`,
+    `register`, `active`, `api_payload` e il resto vengono dalla classe
+    base. Quello che cambia sono i nomi italiani e due tolleranze:
+    `registra` sostituisce il doppione (dove `register` solleva) e
+    `attiva` accetta un nome non registrato (dove `activate` solleva).
+    """
 
     def registra(self, tool: Tool) -> None:
-        self._tool[tool.name] = tool
+        """Registra il tool, sostituendo se il nome c'e' gia', e lo attiva.
 
-    def attiva(self, nome: str) -> None:
-        self._attivi.add(nome)
+        `register` della base rifiuta il doppione (ed e' giusto: un nome
+        doppio e' quasi sempre un errore). Questa API no, e la differenza
+        e' voluta: i server MCP si riconnettono e riregistrano gli stessi
+        nomi, e la registrazione dei tool in `default_registry` deve
+        restare idempotente.
 
-    def disattiva(self, nome: str) -> None:
-        self._attivi.discard(nome)
+        Attiva anche il tool: e' lo stesso default di `register`. Chi
+        registra per tenerlo spento usa `register(..., active=False)`
+        sul nome inglese.
+        """
+        self._tools[tool.name] = tool
+        self._active.add(tool.name)
 
-    def attivo(self, nome: str) -> bool:
-        return nome in self._attivi
+    def attiva(self, *nomi: str) -> None:
+        """Attiva i nomi dati, anche se non sono (ancora) registrati.
 
-    def tool(self, nome: str) -> Tool | None:
-        return self._tool.get(nome)
+        Non solleva: `applica_profilo` attiva ogni nome di un profilo, e
+        un profilo che nomina un tool assente non deve far fallire il
+        turno. Un nome senza tool resta in `_active` e `active` lo
+        filtra, come faceva l'implementazione di prima.
+        """
+        self._active.update(nomi)
+
+    # Stesso metodo della base sotto il nome italiano: nessuna logica
+    # duplicata da tenere allineata.
+    disattiva = _ToolRegistry.deactivate
 
     def elenco_attivi(self) -> list[Tool]:
-        return [self._tool[n] for n in self._attivi if n in self._tool]
+        return self.active
 
     def nomi_attivi(self) -> list[str]:
-        return sorted(self._attivi)
-
-    # ---- alias inglesi: Session e Agent parlano questa API ----
-    def register(self, tool: Tool, *, active: bool = True) -> "ToolRegistry":
-        self.registra(tool)
-        if active:
-            self.attiva(tool.name)
-        return self
-
-    def get(self, nome: str) -> Tool | None:
-        return self.tool(nome)
-
-    def all_names(self) -> list[str]:
-        return sorted(self._tool)
-
-    def activate(self, *names: str) -> None:
-        for n in names:
-            self.attiva(n)
-
-    def deactivate(self, *names: str) -> None:
-        for n in names:
-            self.disattiva(n)
-
-    @property
-    def active(self) -> list[Tool]:
-        return [self._tool[n] for n in sorted(self._attivi) if n in self._tool]
-
-    def __contains__(self, name: str) -> bool:
-        # "n in registro" e' il modo naturale di chiedere se un tool
-        # esiste, e la classe gemella in types.py lo supporta gia'.
-        #
-        # Senza questo, due classi con lo stesso nome hanno un'API
-        # diversa: `from orchestra import ToolRegistry` (che e' quella di
-        # types.py) accetta "n in r", ma il registro che
-        # default_registry() restituisce — quello che il codice usa
-        # davvero — solleva TypeError. E il TypeError dice "not a
-        # container", che non somiglia a un difetto ma a un errore
-        # di battitura.
-        return name in self._tool
-
-    def __len__(self) -> int:
-        return len(self._tool)
-
-    def api_payload(self) -> list[dict]:
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.schema,
-                },
-            }
-            for t in self.active
-        ]
+        return sorted(self._active)
 
 
 # ---------------------------------------------------------------------------
@@ -496,14 +462,14 @@ def default_registry() -> ToolRegistry:
     """
     registry = ToolRegistry()
 
-    # Ogni tool viene registrato E attivato.
+    # Ogni tool viene registrato, e `registra` lo attiva: lo stato di
+    # partenza e' "tutti attivi".
     #
-    # `registra` da sola basta a metterlo nel registro, ma non lo attiva:
-    # l'attivazione e' un atto separato, e prima la faceva "base" (il
-    # profilo applicato qui sotto). Se togli il profilo e lasci la sola
-    # registrazione, il registro ha tutti i tool e nessuno attivo — che
-    # e' peggio del difetto che stai correggendo: il modello non trova
-    # niente, e il sintomo e' lo stesso.
+    # L'attivazione era un atto separato che faceva "base" (il profilo
+    # applicato qui sotto). Se togli il profilo e lasci la sola
+    # registrazione senza attivare, il registro ha tutti i tool e nessuno
+    # attivo — che e' peggio del difetto che stai correggendo: il modello
+    # non trova niente, e il sintomo e' lo stesso.
     #
     # Attivare qui NON significa "per sempre": un profilo scelto a mano
     # (applica_profilo) continua a poter disattivare quello che non
@@ -532,7 +498,6 @@ def default_registry() -> ToolRegistry:
                  tool_mcp(), tool_email(), tool_telegram(),
                  tool_calendario(), tool_rubrica(), tool_office()):
         registry.registra(tool)
-        registry.attiva(tool.name)
 
     # NESSUN profilo applicato qui. Prima si applicava "base", e
     # aveva due difetti:

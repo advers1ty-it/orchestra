@@ -21,6 +21,7 @@ class FallbackReason(Enum):
     AUTH_ERROR = "auth_error"               # 401/403 - don't retry, fall back
     MAX_RETRIES = "max_retries"             # retries exhausted
     UNUSABLE = "unusable"                   # provider marked unusable (e.g., harness-locked)
+    REPAIRABLE = "repairable"               # 400 tool_call_id: ripari la conversazione e riprovi
 
 
 @dataclass
@@ -84,6 +85,19 @@ class FallbackState:
 # vedi `catena_manuale` in fondo al file.
 
 
+def tool_call_id_mancante(error: Exception) -> bool:
+    """Vero per il 400 che accusa un `tool_call_id` mancante.
+
+    Il provider che risponde cosi' non sta dicendo che il modello non va:
+    sta rifiutando la NOSTRA conversazione, perche' contiene un tool
+    result senza la sua chiamata. Ritentare la stessa richiesta darebbe lo
+    stesso 400; togliere gli orfani (vedi `context.senza_tool_orfani`) e
+    riprovare lo stesso provider invece funziona.
+    """
+    return (getattr(error, "status", 0) == 400
+            and "tool_call_id" in str(error).lower())
+
+
 def should_fallback(error: Exception) -> FallbackReason | None:
     """Determine if an error should trigger fallback, and why."""
     from .providers import ProviderError
@@ -98,6 +112,11 @@ def should_fallback(error: Exception) -> FallbackReason | None:
         if error.status == 404:
             return FallbackReason.UNAVAILABLE
         if error.status == 400:
+            # Un tool result orfano: la richiesta si puo' riparare, e
+            # riprovare lo stesso provider ha senso. Non e' un motivo per
+            # saltare al prossimo modello, quindi non e' UNAVAILABLE.
+            if tool_call_id_mancante(error):
+                return FallbackReason.REPAIRABLE
             # Model not found, invalid request - try next provider
             detail = str(error).lower()
             # Check for model-related errors (handles hyphens, spaces)

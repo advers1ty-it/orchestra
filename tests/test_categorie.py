@@ -75,8 +75,10 @@ print("\n[2] I dati sul server dicono la verita'")
 import json  # noqa: E402
 import urllib.request  # noqa: E402
 
+from _porta import porta_test  # noqa: E402
+
 try:
-    porta = os.environ.get("ORCHESTRA_TEST_PORT", "8737")
+    porta = porta_test()
     with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/categorie", timeout=20) as f:
         dati = json.load(f)
     server = {c["id"]: c["tasks"] for c in dati["categorie"]}

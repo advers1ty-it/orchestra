@@ -58,7 +58,7 @@ check("nessun temporaneo lasciato in giro", avanzi == [], str(avanzi))
 
 print("\n[2] I tool scrivono con la stessa strada")
 registro = T.default_registry()
-tools = {t.name: t for t in (registro.tool(n) for n in (
+tools = {t.name: t for t in (registro.get(n) for n in (
     "write_file", "edit_file", "run_shell")) if t is not None}
 scrittura_tool = tools.get("write_file")
 check("write_file esiste", scrittura_tool is not None)

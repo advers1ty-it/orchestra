@@ -237,3 +237,10 @@ def test_beam_roundtrip_end_to_end():
     assert any(m.get("reasoning_content") for m in seconda), (
         "il ragionamento non torna nella richiesta successiva"
     )
+
+
+from _principale import principale
+
+
+if __name__ == "__main__":
+    sys.exit(principale(globals()))

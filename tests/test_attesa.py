@@ -122,6 +122,15 @@ function estrai(nome) {
 const _nodi = [];
 globalThis.log = {
   appendChild(n) { _nodi.push(n); n.parentNode = log; },
+  // `togliAttesa` stacca il nodo con `removeChild`: uno stub senza
+  // questo metodo fa morire l'esercizio su un TypeError che parla dello
+  // stub, non del codice.
+  removeChild(n) {
+    const i = _nodi.indexOf(n);
+    if (i >= 0) _nodi.splice(i, 1);
+    n.parentNode = null;
+    return n;
+  },
   scrollTop: 0,
   scrollHeight: 0,
 };
@@ -141,8 +150,23 @@ globalThis.el = function (tag, cls) {
 // JSON.parse, non con eval. Eval su una riga di codice non serve per
 // estrarre un array, e un test che esegue codice ricevuto dal
 // sorgente si sta regalando un vettore.
+// La virgola prima della chiusura e' valida in JavaScript e non in JSON:
+// si toglie prima di leggerlo, invece di pretendere che il codice eviti
+// una forma legale.
 const FRASI = JSON.parse(
-  src.match(/const FRASI_ATTESA = (\[[\s\S]*?\]);/)[1]);
+  src.match(/const FRASI_ATTESA = (\[[\s\S]*?\]);/)[1]
+    .replace(/,\s*\]$/, "]"));
+
+// Lo stato di `mostraAttesa`/`togliAttesa` in core.js vive nello scope
+// del modulo (`let attesaNodo`, `attesaGiro`, `attesaTimer`): qui si
+// estraggono solo le funzioni, quindi quello stato va sul global.
+// In modalita' non-strict i nomi liberi si risolvono li', e le
+// assegnazioni di una chiamata si vedono dalla successiva: senza,
+// `attesaNodo` dentro la funzione sarebbe sempre `undefined` e cinque
+// eventi creerebbero cinque righe.
+globalThis.attesaNodo = null;
+globalThis.attesaGiro = 0;
+globalThis.attesaTimer = 0;
 
 // new Function ha scope proprio: vede globalThis ma non le variabili
 // di questo modulo, quindi lo stub glielo si passa come argomento.
@@ -189,7 +213,9 @@ def esegui():
                              text=True, timeout=30,
                              env=dict(_os.environ, CORE_JS=CORE))
         if out.returncode != 0:
-            return None, out.stderr[-300:]
+            # Piu' righe: con 300 caratteri la coda mostrava solo lo
+            # stack di Node, non la riga che aveva fallito.
+            return None, out.stderr[-700:]
         for line in out.stdout.split("\n"):
             if line.strip().startswith("{"):
                 return json.loads(line), None

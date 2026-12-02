@@ -148,6 +148,10 @@ SUITES = [
     # La tabella delle rotte e il suo inventario: una rotta persa non si
     # vede finche' un pulsante non smette di funzionare.
     ("rotte", "test_rotte.py", True),
+    # La porta del server di test non ha un valore predefinito: senza
+    # ORCHESTRA_TEST_PORT una suite esce dicendo cosa manca, invece di
+    # parlare con la 8737 — che in locale e' l'istanza dell'utente.
+    ("porta-test", "test_porta_test.py", True),
     ("webapp", "test_webapp.py", True),
     # CSRF e forza bruta: una pagina di un altro sito non deve comandare
     # l'agente via 127.0.0.1, e il token remoto non si prova a indovinare.
@@ -408,6 +412,46 @@ SUITES = [
     # verdetto ma cosa arriva nel prompt di un seat — il brief e le
     # etichette delle opzioni, che prima non c'erano.
     ("consiglio", "test_consiglio.py", True),
+    # Suite scritte e rimaste fuori dal runner: girano offline e il 2
+    # dicembre sono risultate verdi eseguite una per una. Da qui in poi
+    # il meta-test `runner-completo` impedisce che ne restino altre fuori
+    # senza una ragione scritta.
+    ("certificati", "test_certificati.py", True),
+    ("chiavi", "test_chiavi.py", True),
+    ("compila", "test_compila.py", True),
+    ("dipendenze", "test_dipendenze.py", True),
+    ("documenti", "test_documenti.py", True),
+    ("git", "test_git.py", True),
+    ("html-integrita", "test_html_integrita.py", True),
+    ("nessun-ora", "test_nessun_ora.py", True),
+    ("prior-match", "test_prior_match.py", True),
+    ("provider-locale", "test_provider_locale.py", True),
+    ("ripiego", "test_ripiego.py", True),
+    ("routing", "test_routing.py", True),
+    ("scarica", "test_scarica.py", True),
+    ("selettore-custom", "test_selettore_custom.py", True),
+    ("tool-delega", "test_tool_delega.py", True),
+    ("tool-call-id-recovery", "test_tool_call_id_recovery.py", True),
+    ("popup-modelli", "test_popup_modelli.py", True),
+    ("iterazioni-persistenza", "test_iterazioni_persistenza.py", True),
+    ("reasoning-params", "test_reasoning_params.py", True),
+    ("cestino", "test_cestino.py", True),
+    ("menu-punteggi", "test_menu_punteggi.py", True),
+    ("attesa", "test_attesa.py", True),
+    # Le due differenze volute fra il registro di `tools` e la base:
+    # sostituzione dei doppioni e attivazione di nomi non registrati.
+    ("registro-adattatore", "test_registro_adattatore.py", True),
+    ("tool-edit-file", "test_tool_edit_file.py", True),
+    ("ttl-catalogo", "test_ttl_catalogo.py", True),
+    # Questi due erano in stile pytest: senza un main il runner leggeva
+    # un exit 0 come "verde" mentre nessuna asserzione girava.
+    ("beam-harmony", "test_beam_harmony.py", True),
+    ("reasoning-roundtrip", "test_reasoning_roundtrip.py", True),
+    # Gira contro il server di test del runner, che passa ORCHESTRA_TEST_PORT.
+    ("permesso-e2e", "test_permesso_e2e.py", True),
+    # L'inventario: ogni test_*.py o e' qui dentro o e' in ESClUSE con un
+    # motivo. Senza, il problema che questo blocco chiude ritorna.
+    ("runner-completo", "test_runner_completo.py", True),
     ("e2e", "test_e2e.py", False),
 ]
 

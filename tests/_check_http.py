@@ -12,8 +12,9 @@ import socket
 import sys
 import time
 
-import os
-HOST, PORT = "127.0.0.1", int(os.environ.get("ORCHESTRA_TEST_PORT", "8737"))
+from _porta import porta_test
+
+HOST, PORT = "127.0.0.1", porta_test()
 
 
 def raw_get(sock, path):

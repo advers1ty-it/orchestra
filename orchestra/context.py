@@ -237,12 +237,12 @@ def compact_history(
 
     kept_indices = sorted(protected | set(range(cutoff, len(rest))))
     rebuilt = [merged] + [rest[i] for i in kept_indices]
-    rebuilt = _senza_tool_orfani(rebuilt)
+    rebuilt = senza_tool_orfani(rebuilt)
     messages[:] = system + rebuilt
     return len(to_merge)
 
 
-def _senza_tool_orfani(messaggi: list[Message]) -> list[Message]:
+def senza_tool_orfani(messaggi: list[Message]) -> list[Message]:
     """Toglie i tool result che non seguono un tool_call.
 
     La compaction fonde gli assistant prima del taglio e butta i tool
@@ -251,6 +251,10 @@ def _senza_tool_orfani(messaggi: list[Message]) -> list[Message]:
     I gateway permissivi lo ingoiano, ma quelli stretti rifiutano la
     richiesta intera con 400 ("is a tool result, but it does not follow
     an assistant message with 'tool_calls'") e il turno si interrompe.
+
+    La usa anche l'agente quando il provider risponde 400 lamentando un
+    `tool_call_id` mancante: la richiesta e' malformata, non il modello,
+    e togliere gli orfani la rende di nuovo valida.
 
     Si tiene un tool result solo se il suo id e' stato chiamato da un
     assistant visto poco prima. Il resto si butta: l'assistant e' gia'

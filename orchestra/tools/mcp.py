@@ -257,7 +257,7 @@ def tool_mcp():
                         )},
         },
     }
-    from ..tools import Tool
+    from ..types import Tool
     return Tool(name="mcp", description=(
         "MCP client management: list, add and remove servers (stdio, http, "
         "sse), connect and disconnect them, list their tools, resources and "

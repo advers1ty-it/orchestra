@@ -22,7 +22,9 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASE = f"http://127.0.0.1:{os.environ.get('ORCHESTRA_TEST_PORT', '8737')}"
+from _porta import base_test  # noqa: E402
+
+BASE = base_test()
 PASS, FAIL = [], []
 
 
@@ -61,6 +63,13 @@ check("l'elenco torna con ogni risposta",
       "il primo caricamento del pannello non saprebbe cosa mostrare")
 
 print("\n[3] Il giro completo: cancella, vedi, rimetti")
+# Il cestino e' stato CONDIVISO: vive nella home del server di test, e un
+# giro interrotto (o una suite fermata a meta') lascia dentro le sue
+# voci. Le asserzioni qui sotto contano ("il cestino si svuota", "ha due
+# voci"): senza partire da zero, un residuo le fa fallire e il rosso
+# parla di un difetto che non c'e'. Si svuota prima, non dopo: cosi' il
+# test riparte anche se l'esecuzione precedente e' morta.
+post({"azione": "svuota_cestino"})
 import shutil
 import tempfile
 store = tempfile.mkdtemp(prefix="store-c-")

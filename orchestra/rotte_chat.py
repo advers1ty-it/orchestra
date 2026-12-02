@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+import uuid
 from typing import Any
 
 from . import __version__
@@ -329,8 +330,13 @@ class RotteChat:
             self._json({"error": "gate non attivo"}, 503)
             return
         from .permissions import Richiesta
+        # L'id deve essere unico per domanda. Con `time.time()` al secondo
+        # due prove ravvicinate ne generavano due con lo stesso id, e il
+        # gate — che tiene le risposte per id — applicava a una la
+        # risposta dell'altra: una domanda spariva ("nessun evento") o
+        # arrivava un 404 sulla risposta di quella gia' consumata.
         r = Richiesta(
-            id=f"prova{time.time():.0f}",
+            id=f"prova{uuid.uuid4().hex[:12]}",
             percorso=target, azione="leggere",
             dettaglio="prova manuale, nessun file viene letto",
             motivo="verifica del canale dei permessi")

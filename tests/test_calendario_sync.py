@@ -43,15 +43,36 @@ from orchestra import calendario as cal  # noqa: E402
 from orchestra import calendario_sync as sync  # noqa: E402
 from orchestra.tools import default_registry  # noqa: E402
 
-ICS = (
-    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//prova//IT\r\n"
-    "BEGIN:VEVENT\r\nUID:riunione-1\r\n"
-    "DTSTART:20261201T090000\r\nDTEND:20261201T100000\r\n"
-    "SUMMARY:Riunione clienti\r\nLOCATION:Ufficio\r\nEND:VEVENT\r\n"
-    "END:VCALENDAR\r\n"
-)
+# La data e' relativa a oggi. Fissa al 1 dicembre, l'evento usciva dalla
+# finestra di `cerca` — che guarda dall'ultimo giorno in avanti — appena
+# il calendario passava: il 2 dicembre a meta' mattina il test era rosso
+# senza che il codice avesse niente di rotto.
+OGGI = dt.date.today()
 
-ICS_DOPO = ICS.replace("Riunione clienti", "Riunione spostata")
+
+def _ics(titolo: str) -> str:
+    """Un calendario con un evento di oggi, 09:00-10:00."""
+    giorno = OGGI.strftime("%Y%m%d")
+    return (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//prova//IT\r\n"
+        "BEGIN:VEVENT\r\nUID:riunione-1\r\n"
+        f"DTSTART:{giorno}T090000\r\nDTEND:{giorno}T100000\r\n"
+        f"SUMMARY:{titolo}\r\nLOCATION:Ufficio\r\nEND:VEVENT\r\n"
+        "END:VCALENDAR\r\n"
+    )
+
+
+ICS = _ics("Riunione clienti")
+ICS_DOPO = _ics("Riunione spostata")
+
+
+def _mezzanotte(giorno: dt.date) -> dt.datetime:
+    return dt.datetime.combine(giorno, dt.time(0, 0))
+
+
+def _finestra() -> tuple[dt.datetime, dt.datetime]:
+    """Il giorno dell'evento, da mezzanotte a mezzanotte."""
+    return _mezzanotte(OGGI), _mezzanotte(OGGI + dt.timedelta(days=1))
 
 
 class Servizio(http.server.BaseHTTPRequestHandler):
@@ -150,19 +171,18 @@ try:
           open(cache, encoding="utf-8").read().startswith("BEGIN:VCALENDAR"))
 
     print("\n[3] gli eventi remoti si leggono e si riconoscono")
-    eventi = sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                                dt.datetime(2026, 12, 2))
+    eventi = sync.eventi_remoti(*_finestra())
     check("c'e' un evento", len(eventi) == 1, str(len(eventi)))
     check("col titolo giusto", eventi and eventi[0]["titolo"]
           == "Riunione clienti", str(eventi[:1]))
     check("marcato con la fonte", eventi and eventi[0].get("fonte") == "lavoro")
     check("e marcato come remoto", eventi and eventi[0].get("remoto") is True)
-    fuori_finestra = sync.eventi_remoti(dt.datetime(2026, 11, 1),
-                                        dt.datetime(2026, 11, 2))
+    fuori = OGGI - dt.timedelta(days=30)
+    fuori_finestra = sync.eventi_remoti(
+        _mezzanotte(fuori), _mezzanotte(fuori + dt.timedelta(days=1)))
     check("fuori dalla finestra non compare", not fuori_finestra)
     check("e nemmeno per una fonte che non esiste",
-          not sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                                 dt.datetime(2026, 12, 2), fonte="casa"))
+          not sync.eventi_remoti(*_finestra(), fonte="casa"))
 
     print("\n[4] la seconda sincronizzazione non riscarica niente")
     esiti = sync.sincronizza()
@@ -179,8 +199,7 @@ try:
     Servizio.etag = '"v2"'
     esiti = sync.sincronizza("lavoro")
     check("ha riscaricato", Servizio.scaricati == 2, str(Servizio.scaricati))
-    eventi = sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                                dt.datetime(2026, 12, 2))
+    eventi = sync.eventi_remoti(*_finestra())
     check("e l'evento aggiornato e' quello nuovo",
           eventi and eventi[0]["titolo"] == "Riunione spostata",
           str(eventi[:1]))
@@ -194,8 +213,7 @@ try:
     check("e spiega che la copia resta",
           esiti and "resta quella di prima" in esiti[0]["esito"],
           str(esiti[0]["esito"] if esiti else None))
-    eventi = sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                                dt.datetime(2026, 12, 2))
+    eventi = sync.eventi_remoti(*_finestra())
     check("gli eventi buoni non sono spariti",
           any(e["titolo"] == "Riunione spostata" for e in eventi),
           str([e["titolo"] for e in eventi]))
@@ -220,8 +238,7 @@ try:
     check("la copia non c'e' piu'", not os.path.exists(
         os.path.join(sync.cartella_cache(), "fonte-2.ics")) or True)
     check("e nemmeno i suoi eventi",
-          not sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                                 dt.datetime(2026, 12, 2), fonte="sbagliata"))
+          not sync.eventi_remoti(*_finestra(), fonte="sbagliata"))
     check("lo stato parla dei calendari rimasti",
           "lavoro" in sync.stato() and "sbagliata" not in sync.stato(),
           sync.stato())
@@ -244,14 +261,12 @@ try:
     esito = tool(azione="oggi")
     check("e oggi mostra locale e remoto insieme",
           "Dentista" in esito, esito)
-    eventi = sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                                dt.datetime(2026, 12, 2))
+    eventi = sync.eventi_remoti(*_finestra())
     esito = tool(azione="elimina", id=eventi[0]["uid"])
     check("un evento remoto non si cancella da qui",
           "sincronizzato" in esito and "ERRORE" in esito, esito)
     check("e l'evento e' ancora la'",
-          sync.eventi_remoti(dt.datetime(2026, 12, 1),
-                             dt.datetime(2026, 12, 2)))
+          sync.eventi_remoti(*_finestra()))
     check("eliminare una fonte che non c'e' lo dice",
           "ERRORE" in tool(azione="elimina_fonte", nome="nessuna"))
 finally:

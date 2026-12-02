@@ -240,6 +240,10 @@ s = Session(provider=ProviderMuto(), registry=default_registry(),
             config=LoopConfig(max_iterations=2))
 s._fabbrica_figlio = lambda testo: AgenteFinto(testo, 1, 0.05)
 check("la delega si attiva", s.attiva_delega())
+# `_collega_delega` la richiama a ogni cambio di provider, riconnessione
+# o bot collegato. Il tool c'e' gia', e il registro sul doppione solleva:
+# la seconda chiamata deve essere innocua, non un ValueError.
+check("riattivarla non solleva", s.attiva_delega())
 nomi = {t.name for t in s.registry.elenco_attivi()}
 check("il padre ha `delega`", "delega" in nomi, str(sorted(nomi)))
 check("e ha `delega_multi`", "delega_multi" in nomi, str(sorted(nomi)))

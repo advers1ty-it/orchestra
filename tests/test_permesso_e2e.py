@@ -20,8 +20,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 
-PORT = int(os.environ.get("ORCHESTRA_TEST_PORT", "8737"))
+from _porta import porta_test  # noqa: E402
+
+PORT = porta_test()
 BASE = f"http://127.0.0.1:{PORT}"
 PASS, FAIL = [], []
 
@@ -92,28 +95,59 @@ _n = [0]
 
 
 def cartella_pulita():
-    """Una cartella nuova ogni volta.
+    """Una cartella nuova ogni volta, e nuova davvero.
 
     Rispondere "mai" a un percorso lo mette negli negati per sempre: e'
     il comportamento giusto, ma in un test significa che la verifica
     successiva su quella stessa cartella viene negata all'istante senza
     mai fare la domanda. La prima versione di questo test si sabotava
     cosi' da sola, e falliva senza che nulla fosse rotto.
+
+    Il nome non puo' contenere il pid: Windows lo riusa, e una domanda
+    rimasta appesa in una corsa precedente viene negata dal server dopo
+    cinque minuti e salvata su disco. Alla corsa dopo, con lo stesso pid,
+    le cartelle nascevano gia' negate — nessun evento, nessuna domanda, e
+    un rosso che sembrava un guasto del canale. Il caso si e' visto
+    proprio cosi': `orch-prova-10492-4` e `-5` gia' in `permessi.json`
+    prima che quella corsa li creasse.
     """
     _n[0] += 1
     d = os.path.join(tempfile.gettempdir(),
-                     "orch-prova-%d-%d" % (os.getpid(), _n[0]))
+                     "orch-prova-%s-%d" % (uuid.uuid4().hex[:10], _n[0]))
     os.makedirs(d, exist_ok=True)
     return d
 
 
-def attendi_domanda(rid, secondi=12):
+def rispondi(rid, scelta):
+    """Risponde a una domanda, senza far esplodere la corsa su un 404.
+
+    Un 404 qui vuol dire "nessuna domanda in attesa con quell'id": e' un
+    fatto da verificare, non un'eccezione che ferma il test a meta' e
+    nasconde le sezioni successive.
+    """
+    try:
+        return post("/api/permesso", {"id": rid, "scelta": scelta})
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "errore": f"HTTP {e.code}"}
+
+
+def attendi_domanda(rid, secondi=20):
+    """Aspetta il suo evento con un polling, non con una lettura sola.
+
+    L'evento puo' arrivare dopo la POST (il thread della domanda parte
+    dopo) o dopo un keepalive: si riguarda la lista finche' non c'e',
+    invece di leggerla una volta. Se l'ascoltatore SSE e' morto lo si
+    dice subito, perche' da li' in poi nessun evento puo' piu' arrivare
+    e aspettare i venti secondi pieni non aggiunge niente.
+    """
     t0 = time.time()
     while time.time() - t0 < secondi:
-        for e in eventi:
+        for e in list(eventi):
             if (e.get("kind") == "permission_request"
                     and e["data"].get("id") == rid):
                 return e["data"]
+        if not ascoltatore.is_alive():
+            return None
         time.sleep(0.2)
     return None
 
@@ -121,7 +155,8 @@ def attendi_domanda(rid, secondi=12):
 print("\n[1] Il server e' in ascolto e l'SSE si apre")
 st = post("/api/permessi", {})
 print(f"  root: {st.get('root')}")
-threading.Thread(target=ascolta, daemon=True).start()
+ascoltatore = threading.Thread(target=ascolta, daemon=True)
+ascoltatore.start()
 check("l'SSE si apre", sse_ok.wait(timeout=15))
 time.sleep(1.0)
 
@@ -148,6 +183,10 @@ if domanda:
     check("l'evento porta un percorso", bool(domanda.get("percorso")))
     check("porta l'azione", bool(domanda.get("azione")),
           str(domanda.get("azione")))
+    # La domanda di [2] va chiusa qui: lasciandola appesa, la sezione [6]
+    # la trovava ancora in attesa e falliva per una domanda che questo
+    # test aveva aperto e mai risposto.
+    rispondi(risp.get("id"), "una_volta")
 
 print("\n[3] Le tre scelte rispondono")
 for scelta, nome in (("una_volta", "una volta"),
@@ -170,7 +209,7 @@ for scelta, nome in (("una_volta", "una volta"),
     if not ev:
         check(f"domanda '{nome}' partita", False, "nessun evento")
         continue
-    risposta = post("/api/permesso", {"id": r2.get("id"), "scelta": scelta})
+    risposta = rispondi(r2.get("id"), scelta)
     check(f"risposta '{nome}' accettata", risposta.get("ok") is True,
           str(risposta)[:100])
     time.sleep(0.8)
@@ -190,23 +229,38 @@ sospeso = post("/api/permessi", {})
 check("la domanda resta in attesa se nessuno risponde",
       r4.get("id") in (sospeso.get("in_attesa") or []),
       str(sospeso.get("in_attesa")))
-post("/api/permesso", {"id": r4.get("id"), "scelta": "mai"})
+rispondi(r4.get("id"), "mai")
 
 print("\n[5] 'Per sessione' concede e si revoca")
-r6 = post("/api/permesso/prova", {})
+# Cartella nuova anche qui, come nelle altre sezioni. Con la Documenti di
+# default questa prova dipendeva dallo stato lasciato dalla corsa
+# precedente: se era gia' concesso (o gia' negato), il gate non apriva
+# nessuna domanda e il test falliva con "nessun evento" senza che il
+# canale avesse niente di rotto.
+cartella5 = cartella_pulita()
+r6 = post("/api/permesso/prova", {"cartella": cartella5})
+check("la domanda e' partita", r6.get("in_attesa") is True,
+      str(r6.get("diagnosi")))
 ev6 = attendi_domanda(r6.get("id"))
+check("il suo evento e' arrivato", ev6 is not None,
+      "eventi: " + ", ".join(sorted({e.get("kind", "?") for e in eventi})))
 if ev6:
-    post("/api/permesso", {"id": r6["id"], "scelta": "sessione"})
+    r7 = rispondi(r6["id"], "sessione")
+    check("risposta 'per sessione' accettata", r7.get("ok") is True,
+          str(r7)[:100])
     time.sleep(0.8)
     dopo = post("/api/permessi", {})
-    check("il permesso e' stato ricordato", len(dopo.get("sessione", [])) >= 1,
-          str(dopo.get("sessione")))
-    if dopo.get("sessione"):
-        percorso = dopo["sessione"][0]["percorso"]
-        rev = post("/api/permessi", {"revoca": percorso})
-        check("il permesso si revoca", rev.get("ok") is True, str(rev)[:80])
-else:
-    check("la domanda e' arrivata", False, "nessun evento")
+    concessi = [x["percorso"] for x in (dopo.get("sessione") or [])]
+    check("il permesso e' stato ricordato", bool(concessi), str(concessi))
+    # Si revoca LA PROPRIA concessione, non la prima della lista: con le
+    # altre sezioni attive la prima era una cartella diversa, e la
+    # concessione di questa restava in piedi per la corsa successiva.
+    check("proprio su questa cartella",
+          os.path.normcase(cartella5) in [os.path.normcase(p)
+                                          for p in concessi],
+          str(concessi))
+    rev = post("/api/permessi", {"revoca": cartella5})
+    check("il permesso si revoca", rev.get("ok") is True, str(rev)[:80])
 
 print("\n[6] Niente resta appeso")
 finale = post("/api/permessi", {})

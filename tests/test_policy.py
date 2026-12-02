@@ -102,6 +102,22 @@ check("la policy non riaccende un tool spento dal profilo",
       "immagine" not in r.nomi_attivi() and "read_file" in r.nomi_attivi(),
       str(r.nomi_attivi()))
 
+# Il registro puro di `types` non ha i nomi italiani: la policy deve
+# funzionare anche su quello. Era il caso che la vecchia doppia API
+# gestiva a mano con `hasattr`, e che una semplificazione sbagliata
+# romperebbe spegnendo tutto o niente.
+from orchestra.types import Tool as _Tool, ToolRegistry as _RegistroPuro  # noqa: E402
+
+puro = _RegistroPuro()
+for _nome in ("a", "b"):
+    puro.register(_Tool(name=_nome, description=_nome,
+                        schema={"type": "object", "properties": {}},
+                        handler=lambda: "ok"))
+pol.applica_al_registro(puro, {"tools": ["a"]})
+check("la policy funziona sul registro puro di types",
+      [t.name for t in puro.active] == ["a"],
+      str([t.name for t in puro.active]))
+
 print("\n[3] Shell: programmi ammessi e sostituzioni")
 pol.attiva({"shell": ["git", "echo", "npm"]})
 check("un programma consentito passa", pol.motivo_blocco("git status") is None,

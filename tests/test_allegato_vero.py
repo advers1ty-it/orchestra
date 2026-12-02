@@ -28,7 +28,9 @@ import json
 import urllib.error
 import urllib.request
 
-BASE = f"http://127.0.0.1:{os.environ.get('ORCHESTRA_TEST_PORT', '8737')}"
+from _porta import base_test  # noqa: E402
+
+BASE = base_test()
 PASS, FAIL = [], []
 
 

@@ -6,8 +6,25 @@ interrompe e non si riprende finché non si riavvia il server.
 
 Questo test fallisce col codice attuale (bug) e passa dopo il fix.
 """
-from orchestra.providers import ProviderError, RETRYABLE_STATUS
-from orchestra.fallback import should_fallback, FallbackReason
+import os
+import sys
+import tempfile
+
+# La radice del repository, come fanno le altre suite: eseguita dal runner
+# (`python tests/test_x.py`) la suite ha in sys.path la propria cartella,
+# non la radice, e `import orchestra` non risolve.
+RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RADICE)
+
+# Il caso end-to-end costruisce un agente vero, che ricalcola il prompt
+# leggendo le skill: una cartella temporanea, cosi' la suite non tocca
+# l'installazione dell'utente.
+os.environ.setdefault("ORCHESTRA_HOME",
+                      tempfile.mkdtemp(prefix="orchestra_tcid_"))
+
+from orchestra.providers import ProviderError, RETRYABLE_STATUS  # noqa: E402
+from orchestra.fallback import should_fallback, FallbackReason  # noqa: E402
+from orchestra.agent import Agent, LoopConfig  # noqa: E402
 
 
 def test_400_tool_call_id_non_e_un_fallback():
@@ -48,3 +65,55 @@ def test_400_altro_e_fallback():
         status=400,
     )
     assert should_fallback(e) == FallbackReason.UNAVAILABLE
+
+
+def test_il_loop_ripara_e_riprova_lo_stesso_provider():
+    """Il 400 col tool_call_id non cambia modello: toglie l'orfano e riprova.
+
+    Il segnale da solo non basta: se il loop ritentasse la stessa
+    richiesta identica, il provider risponderebbe con lo stesso 400 fino
+    a esaurire i tentativi. La prova e' che al secondo tentativo l'orfano
+    non c'e' piu', e che il provider chiamato e' lo stesso.
+    """
+    from orchestra.agent import Agent
+    from orchestra.types import LLMResponse, Message, ToolRegistry
+
+    class ProviderFinto:
+        name = "finto"
+        model = "finto-1"
+
+        def __init__(self):
+            self.chiamate = 0
+            self.orfano_alla_prima = False
+
+        def chat(self, messages, tools=None, **kw):
+            self.chiamate += 1
+            if self.chiamate == 1:
+                self.orfano_alla_prima = any(
+                    m.role == "tool" and not m.tool_call_id for m in messages)
+                raise ProviderError(
+                    "finto: HTTP 400 — Missing required parameter: "
+                    "'messages[3].tool_call_id'", status=400)
+            return LLMResponse(content="riparato", model="finto-1")
+
+    prov = ProviderFinto()
+    ag = Agent(prov, ToolRegistry(), "SYS", LoopConfig(max_iterations=3))
+    # L'orfano c'e' prima della richiesta: e' esattamente il messaggio
+    # che il provider stretto rifiuta.
+    ag.state.messages.append(
+        Message(role="tool", content="orfano", tool_call_id=""))
+    ag.run("prova")
+
+    assert prov.orfano_alla_prima, (
+        "il primo tentativo doveva portare l'orfano al provider")
+    assert prov.chiamate == 2, f"tentativi: {prov.chiamate}"
+    assert not any(m.role == "tool" and not m.tool_call_id
+                   for m in ag.state.messages), "l'orfano e' rimasto"
+    assert ag.final_text() == "riparato", ag.final_text()
+
+
+from _principale import principale
+
+
+if __name__ == "__main__":
+    sys.exit(principale(globals()))

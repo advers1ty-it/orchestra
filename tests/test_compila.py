@@ -126,6 +126,9 @@ SUPERFICIE = {
         "attiva_delega", "resoconto_deleghe"],
     "orchestra.types.ToolRegistry": ["register", "activate", "deactivate",
                                      "active", "api_payload"],
+    "orchestra.tools.ToolRegistry": ["registra", "attiva", "disattiva",
+                                     "elenco_attivi", "nomi_attivi",
+                                     "register", "active"],
 }
 for nome, attesi in SUPERFICIE.items():
     try:
@@ -150,6 +153,21 @@ for nome, attesi in SUPERFICIE.items():
               not mancanti, f"mancano: {mancanti}")
     except Exception as e:  # noqa: BLE001
         check(f"{nome.split('.')[-1]} importa", False, str(e)[:70])
+
+print("\n[5] Tool e ToolRegistry: una sola definizione, in types.py")
+from orchestra import tools as _tools_mod  # noqa: E402
+from orchestra import types as _types_mod  # noqa: E402
+
+check("tools.Tool e' types.Tool", _tools_mod.Tool is _types_mod.Tool)
+check("tools.ToolRegistry eredita da types.ToolRegistry",
+      issubclass(_tools_mod.ToolRegistry, _types_mod.ToolRegistry))
+# Se la sottoclasse ridefinisse lo stato o i metodi inglesi, tornerebbe
+# la seconda implementazione che questo controllo esiste per impedire.
+ridefiniti = [n for n in ("_tools", "_active", "register", "activate",
+                          "deactivate", "active", "api_payload", "get")
+              if n in _tools_mod.ToolRegistry.__dict__]
+check("la sottoclasse aggiunge solo nomi italiani", not ridefiniti,
+      f"ridefiniti: {ridefiniti}")
 
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:

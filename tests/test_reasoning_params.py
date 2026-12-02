@@ -85,12 +85,29 @@ def test_payload_qwen_non_rompe_gli_altri():
 
 
 
-def _gateway(porta, modello):
-    """Un gateway che rifiuta `preserve_thinking` se il modello non e' Qwen."""
+def _gateway():
+    """Un gateway che rifiuta `preserve_thinking` se il modello non e' Qwen.
+
+    Risponde in SSE quando la richiesta chiede lo streaming: l'agente usa
+    `chat_stream`, e un JSON intero al posto dei chunk viene letto come
+    zero delta — la risposta risulta vuota e il turno si ferma su
+    "risposta_vuota" senza che c'entri niente il parametro da provare.
+
+    La porta la sceglie il sistema (0): due porte fisse potevano essere
+    occupate da un'altra cosa sulla macchina, e il test avrebbe detto
+    "connessione rifiutata" invece di quello che stava provando.
+    """
     viste = []
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
+
+        def _invia(self, codice, tipo, corpo: bytes) -> None:
+            self.send_response(codice)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
 
         def do_POST(self):
             corpo = json.loads(self.rfile.read(
@@ -99,22 +116,28 @@ def _gateway(porta, modello):
             if corpo.get("preserve_thinking") and "qwen" not in corpo.get("model", "").lower():
                 out = json.dumps({"error": {"message":
                     "preserve_thinking not supported for this model"}}).encode()
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(out)))
-                self.end_headers(); self.wfile.write(out)
+                self._invia(400, "application/json", out)
+                return
+            if corpo.get("stream"):
+                eventi = [
+                    {"choices": [{"delta": {"role": "assistant",
+                                             "content": "fatto"}}]},
+                    {"choices": [{"delta": {"reasoning": "ok"}}]},
+                    {"choices": [{"delta": {}, "finish_reason": "stop"}],
+                     "usage": {"prompt_tokens": 10, "completion_tokens": 5}},
+                ]
+                sse = "".join(f"data: {json.dumps(e)}\n\n" for e in eventi)
+                self._invia(200, "text/event-stream",
+                            (sse + "data: [DONE]\n\n").encode())
                 return
             msg = {"role": "assistant", "content": "fatto",
                    "reasoning_content": "ok"}
             out = json.dumps({"choices": [
                 {"message": msg, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5}}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(out)))
-            self.end_headers(); self.wfile.write(out)
+            self._invia(200, "application/json", out)
 
-    srv = HTTPServer(("127.0.0.1", porta), Handler)
+    srv = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, viste
 
@@ -128,17 +151,27 @@ def _esegui(porta, modello):
 
 def test_beam_non_prende_preserve_thinking():
     """Beam su OpenRouter: niente `preserve_thinking`, altrimenti 400."""
-    _gateway(8788, "reflection/beam-1.0-501b-a23b")
-    st = _esegui(8788, "reflection/beam-1.0-501b-a23b")
+    srv, viste = _gateway()
+    try:
+        st = _esegui(srv.server_address[1], "reflection/beam-1.0-501b-a23b")
+    finally:
+        srv.shutdown()
     assert st.stopped_because == "risposta_finale", (
         f"fermato: {st.stopped_because}"
+    )
+    assert viste, "nessuna richiesta"
+    assert not any(v.get("preserve_thinking") for v in viste), (
+        "Beam non deve ricevere preserve_thinking"
     )
 
 
 def test_qwen_prende_preserve_thinking():
     """Qwen lo prende: senza, il ragionamento si perde tra i turni."""
-    srv, viste = _gateway(8787, "qwen/qwen3.8-27b:free")
-    st = _esegui(8787, "qwen/qwen3.8-27b:free")
+    srv, viste = _gateway()
+    try:
+        st = _esegui(srv.server_address[1], "qwen/qwen3.8-27b:free")
+    finally:
+        srv.shutdown()
     assert st.stopped_because == "risposta_finale", (
         f"fermato: {st.stopped_because}"
     )
@@ -146,3 +179,10 @@ def test_qwen_prende_preserve_thinking():
     assert any(v.get("preserve_thinking") for v in viste), (
         "Qwen deve ricevere preserve_thinking"
     )
+
+
+from _principale import principale  # noqa: E402
+
+
+if __name__ == "__main__":
+    sys.exit(principale(globals()))

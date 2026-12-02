@@ -139,24 +139,17 @@ def vuota(policy: Any) -> bool:
 
 
 def attivi(registro: Any) -> list[Any]:
-    """I tool attivi, dai due registri che l'app usa.
+    """I tool attivi del registro.
 
-    `tools.ToolRegistry` ha `elenco_attivi`/`disattiva` (API italiana),
-    `types.ToolRegistry` ha `active`/`deactivate` (API inglese). La
-    sessione puo' ricevere l'uno o l'altro — i test usano il secondo —
-    e una policy che funziona solo con uno dei due e' una policy che
-    spegne tutto o niente a seconda di chi la chiama.
+    Una sola API: `tools.ToolRegistry` e' una sottoclasse di
+    `types.ToolRegistry`, quindi `active` c'e' sempre e non serve
+    indovinare con `hasattr` quale delle due classi si ha in mano.
     """
-    if hasattr(registro, "elenco_attivi"):
-        return list(registro.elenco_attivi())
-    return list(getattr(registro, "active", []) or [])
+    return list(registro.active)
 
 
 def spegni(registro: Any, nome: str) -> None:
-    if hasattr(registro, "disattiva"):
-        registro.disattiva(nome)
-    else:
-        registro.deactivate(nome)
+    registro.deactivate(nome)
 
 
 def applica_al_registro(registro: Any, policy: Any) -> dict[str, list[str]]:

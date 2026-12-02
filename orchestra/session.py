@@ -603,6 +603,18 @@ class Session:
         if self._fabbrica_figlio is None:
             return False
 
+        def _registra(tool: Tool) -> None:
+            """Registra il tool se il nome non c'e' gia'.
+
+            `attiva_delega` viene richiamata piu' volte sulla stessa
+            sessione (cambio di provider, riconnessione, ogni bot
+            collegato). Il registro e' quello di `types`, che sul
+            doppione solleva ValueError: senza questo controllo il
+            secondo giro faceva fallire il collegamento della delega.
+            """
+            if tool.name not in self.registry:
+                self.registry.register(tool)
+
         self._delegatore = Delegatore(
             self._fabbrica_figlio,
             tariffa=self._tariffa_delegato,
@@ -628,7 +640,7 @@ class Session:
                 pass
             return f.per_il_padre()
 
-        self.registry.register(Tool(
+        _registra(Tool(
             name="delega",
             description=("Affida un compito preciso e circoscritto a un "
                          "sub-agente che parte con una finestra vuota. "
@@ -701,7 +713,7 @@ class Session:
             return (resoconto_multi([str(o) for o in obiettivi], figli)
                     + "\n\n" + self._delegatore.resoconto())
 
-        self.registry.register(Tool(
+        _registra(Tool(
             name="delega_multi",
             description=("Affida PIÙ compiti indipendenti insieme a "
                          "sub-agenti, e aspetta che finiscano. Ognuno parte "

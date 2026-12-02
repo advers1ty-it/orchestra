@@ -30,7 +30,7 @@ from datetime import datetime
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .context import Summarizer, count_tokens, fit_context
+from .context import Summarizer, count_tokens, fit_context, senza_tool_orfani
 from .providers import ProviderError
 from .fallback import (
     ChainEntry, FallbackState, FallbackReason,
@@ -1953,7 +1953,23 @@ class Agent:
                         last_error = e
                         reason = should_fallback(e)
 
-                        if reason is None or not e.retryable:
+                        # 400 con `tool_call_id` mancante: non e' il modello
+                        # che non funziona, e' la conversazione che ha un
+                        # tool result senza la sua chiamata. Si tolgono gli
+                        # orfani e si riprova lo STESSO provider: cambiare
+                        # modello rimanderebbe lo stesso messaggio
+                        # malformato.
+                        riparabile = False
+                        if reason is FallbackReason.REPAIRABLE:
+                            prima = len(self.state.messages)
+                            self.state.messages[:] = senza_tool_orfani(
+                                self.state.messages)
+                            # Se non c'era niente da togliere, riprovare
+                            # manderebbe la stessa richiesta e riceverebbe
+                            # lo stesso 400: inutile, si va al fallback.
+                            riparabile = len(self.state.messages) < prima
+
+                        if reason is None or not (e.retryable or riparabile):
                             # Errore non recuperabile -> fallback immediato
                             self._emit("fallback_triggered", provider=entry.provider,
                                        reason=reason.value if reason else "non_retryable",

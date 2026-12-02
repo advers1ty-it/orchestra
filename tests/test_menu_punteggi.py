@@ -24,9 +24,12 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "orchestra", "web")
-BASE = os.environ.get(
-    "ORCHESTRA_BASE",
-    f"http://127.0.0.1:{os.environ.get('ORCHESTRA_TEST_PORT', '8737')}")
+# Eseguita dal runner, la suite ha in `sys.path` la propria cartella:
+# senza la radice, `orchestra` non si importa (lo usa [2]).
+sys.path.insert(0, ROOT)
+from _porta import base_test  # noqa: E402
+
+BASE = os.environ.get("ORCHESTRA_BASE") or base_test()
 
 PASS, FAIL = [], []
 
@@ -69,12 +72,15 @@ for campo in letti:
           f"disponibili: {sorted(esistenti)}")
 
 print("\n[2] E i punteggi ci sono davvero, non solo il campo")
+# Il catalogo si carica all'avvio del server: il test non puo' "dargli"
+# i punteggi, e prima pretendeva che la macchina ne avesse gia' misurati
+# ("qualcuno e' misurato" -> 0 su un server appena partito). La stessa
+# catena che il server usa — catalogo -> `da_catalogo` -> JSON — si
+# verifica qui sotto con una misura finta, che e' sempre disponibile.
 con = [x for x in lista if x.get("punteggio_unico")]
-check("qualcuno e' misurato", len(con) > 0, str(len(con)))
 if con:
-    primo = con[0]
-    pu = primo["punteggio_unico"]
-    check("e ha un punteggio numerico",
+    pu = con[0]["punteggio_unico"]
+    check("il misurato ha un punteggio numerico",
           isinstance(pu.get("punteggio"), (int, float)),
           str(type(pu.get("punteggio"))))
     check("e le prove", "prove" in pu, str(sorted(pu))[:120])
@@ -82,6 +88,32 @@ if con:
     # sembra un errore, sopra 100 e' sbagliato.
     v = pu["punteggio"]
     check("ed e' fra 0 e 100", 0 <= v <= 100, str(v))
+else:
+    print("     nessun modello misurato su questo server")
+    check("i non misurati hanno il campo, anche se null",
+          all("punteggio_unico" in x for x in lista))
+
+from orchestra.punteggio import da_catalogo  # noqa: E402
+
+
+class _ProfiloFinto:
+    """Quello che `da_catalogo` legge da un profilo del catalogo."""
+
+    def __init__(self, scores, livelli=None):
+        self.scores = scores
+        self.livelli = livelli or {}
+        self.frazioni = {}
+        self.task_per_cat = {}
+
+
+calcolato = da_catalogo({"finto/modello": _ProfiloFinto(
+    {"ragionamento": 0.8, "codice": 0.6}, {"ragionamento": "alto"})})
+voce = (calcolato.get("modelli") or {}).get("finto/modello") or {}
+check("una misura produce il numero unico",
+      isinstance(voce.get("punteggio"), (int, float)), str(voce)[:120])
+check("e il numero e' fra 0 e 100",
+      0 <= voce.get("punteggio", -1) <= 100, str(voce.get("punteggio")))
+check("e porta le prove", "prove" in voce, str(sorted(voce))[:120])
 
 print("\n[3] Ogni modello misurato deve poterlo mostrare")
 # Se un modello ha i punteggi per categoria ma non il punteggio unico,

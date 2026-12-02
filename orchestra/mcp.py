@@ -679,10 +679,7 @@ def get_prompt(nome: str, argomenti: dict[str, Any] | None = None,
 
 
 def registra_tool_nel_registro(registry) -> None:
-    try:
-        from .tools import Tool
-    except Exception:  # noqa: BLE001
-        from .tools.__init__ import Tool
+    from .types import Tool
     for info in list_tools():
         nome = info["prefixed"]
         schema = info.get("inputSchema") or {"type": "object", "properties": {}}
@@ -700,7 +697,6 @@ def registra_tool_nel_registro(registry) -> None:
         )
         try:
             registry.registra(tool)
-            registry.attiva(tool.name)
         except Exception:  # noqa: BLE001
             pass
 

@@ -22,7 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from orchestra.attachments import allega  # noqa: E402
 
-PORT = int(os.environ.get("ORCHESTRA_TEST_PORT", "8737"))
+from _porta import porta_test  # noqa: E402
+
+PORT = porta_test()
 PASS, FAIL = [], []
 
 

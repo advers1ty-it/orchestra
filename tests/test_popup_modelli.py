@@ -298,7 +298,9 @@ def main():
     print("\n[2] Il badge c'e' solo dove c'e' il dato")
     badge = r.get("badge") or []
     check("il modello misurato mostra il numero", badge[:1] == ["88"], str(badge[:1]))
-    check("il non misurato mostra un trattino", badge[2:3] == ["—"], str(badge[2:3]))
+    # Il bundle dice "n/d" e lo spiega nel footer ("«n/d» = non
+    # misurato"): un trattino qui non direbbe niente a chi legge.
+    check("il non misurato dice n/d", badge[2:3] == ["n/d"], str(badge[2:3]))
     check("gli altri due hanno il numero", badge[1:2] == ["62"], str(badge[1:2]))
 
     print("\n[3] Il cercatore filtra davvero")

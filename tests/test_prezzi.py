@@ -15,6 +15,8 @@ import re
 import sys
 import urllib.request
 
+from _porta import porta_test  # noqa: E402
+
 PASS, FAIL = [], []
 
 
@@ -66,7 +68,7 @@ console.log(JSON.stringify(fuori));
 
 print("[1] Il catalogo reale, non un esempio")
 try:
-    porta = os.environ.get("ORCHESTRA_TEST_PORT", "8737")
+    porta = porta_test()
     with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/models", timeout=20) as f:
         dati = json.load(f)
 except Exception as e:  # noqa: BLE001

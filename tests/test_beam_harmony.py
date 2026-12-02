@@ -168,3 +168,10 @@ def test_assistant_con_ragionamento_lo_rimanda():
     """E uno che ha ragionato lo rimanda, come Beam chiede."""
     m = Message(role="assistant", content="fatto", reasoning="pensato")
     assert m.to_api()["reasoning_content"] == "pensato"
+
+
+from _principale import principale
+
+
+if __name__ == "__main__":
+    sys.exit(principale(globals()))

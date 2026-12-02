@@ -268,9 +268,3 @@ def tool_skill_importa() -> Tool:
         },
         handler=handler,
     )
-
-
-def registra(r) -> None:
-    for t in (tool_skill_cerca(), tool_skill_leggi(),
-              tool_skill_genera(), tool_skill_importa()):
-        r.register(t)

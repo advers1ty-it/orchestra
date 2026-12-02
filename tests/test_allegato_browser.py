@@ -25,7 +25,10 @@ import urllib.request
 from urllib.parse import urlparse
 
 CDP = "http://127.0.0.1:9333"
-PORT = int(os.environ.get("ORCHESTRA_TEST_PORT", "8737"))
+
+from _porta import porta_test  # noqa: E402
+
+PORT = porta_test()
 PASS, FAIL = [], []
 
 
