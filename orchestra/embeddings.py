@@ -20,7 +20,8 @@ Due implementazioni, stesso contratto
 (radici delle parole), trigrammi di carattere e un piccolo thesaurus di
 dominio — cioè sa che `deploy`, `rilascio` e `pubblicazione` sono lo
 stesso concetto. Non è un modello linguistico: copre il vocabolario di
-un assistente tecnico italiano (CI, deploy, errori, permessi, modelli),
+un assistente tecnico italiano (CI, deploy, errori, permessi, modelli,
+    debug, performance, sicurezza, dati),
 non il linguaggio in generale. Per questo è il default: meglio un
 significato parziale che funziona offline di un significato pieno che
 richiede una chiave.
@@ -104,6 +105,25 @@ _GRUPPI: dict[str, tuple[str, ...]] = {
     "costo": ("costo", "costi", "spesa", "spendere", "budget",
               "prezzo", "credito"),
     "utente": ("utente", "utenti", "persona", "persone", "account"),
+    "debug": ("debug", "debugging", "debuggare", "debuggato", "breakpoint",
+              "breakpoints", "ispezione", "ispezionare", "tracciamento",
+              "tracciare", "logging", "stacktrace", "trace",
+              "traccia"),
+    "performance": ("performance", "prestazione", "prestazioni", "velocita",
+                    "velocizzare", "ottimizzazione", "ottimizzare",
+                    "ottimizzato", "cache", "caching", "memorizzazione",
+                    "latenza", "throughput", "scalabilita", "scalare",
+                    "bottleneck", "profilazione", "profilare"),
+    "sicurezza": ("sicurezza", "sicuro", "sicura", "protezione",
+                  "proteggere", "vulnerabilita", "vulnerabile", "attacco",
+                  "minaccia", "crittografia", "crittografare", "cifrare",
+                  "cifratura", "autenticazione", "autenticare",
+                  "firewall", "exploit", "xss", "injection",
+                  "iniezione"),
+    "dati": ("dati", "dato", "database", "tabella", "tabelle", "riga",
+             "righe", "colonna", "colonne", "record", "query", "indici",
+             "indice", "schema", "migrazione", "migrare", "backup",
+             "ripristino", "persistenza", "persistente"),
 }
 
 # Suffissi italiani più comuni, dal più lungo: servono a far cadere
@@ -145,7 +165,7 @@ def radice(parola: str) -> str:
 # Ogni gruppo ha una dimensione FISSA, non hashata: con l'hash due
 # gruppi diversi finivano nella stessa colonna (deploy e modello: 12 su
 # 64), e una domanda sulla pubblicazione dava 0,50 a un fatto sui
-# modelli. I gruppi sono quindici e statici, l'hash qui non serve.
+# modelli. I gruppi sono diciannove e statici, l'hash qui non serve.
 _INDICE_CONCETTO: dict[str, int] = {nome: i for i, nome in enumerate(_GRUPPI)}
 
 # stem -> gruppo. Si costruisce una volta, all'import.
