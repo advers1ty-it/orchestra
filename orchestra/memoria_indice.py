@@ -116,6 +116,14 @@ CREATE TABLE IF NOT EXISTS vettori (
     dim     INTEGER NOT NULL,
     dato    BLOB NOT NULL
 );
+
+-- Metadati dell'indice: mtime e size del file, per non ricostruire a
+-- ogni apertura. `memory.md` resta la verità; questo è solo un promemoria
+-- per non rileggere tutto quando il file non è cambiato.
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -191,7 +199,6 @@ class IndiceMemoria:
             self._migra_padre()
             self._conn.executescript(SCHEMA)
             self._conn.commit()
-        self._ultimo_file = 0.0
         # I vettori non si garantiscono qui: li scrive `_inserisci` con la
         # riga e, se mancano, li calcola `_semantiche` alla prima ricerca.
         # L'apertura non deve chiedere embedding per conto suo: con un
@@ -265,18 +272,63 @@ class IndiceMemoria:
         serve a evitare.
         """
         try:
-            mtime = os.path.getmtime(self.sorgente.percorso)
+            stat = os.stat(self.sorgente.percorso)
+            mtime = stat.st_mtime
+            size = stat.st_size
         except OSError:
             return
+        # Il mtime persistito (piu' la size, guardia economica contro
+        # falsi match sul solo mtime) evita di ricostruire a ogni apertura:
+        # il file non è cambiato e l'indice non è vuoto, quindi è già
+        # buono. Il controllo su `_conto_db()` conserva l'auto-riparazione:
+        # se qualcuno svuota `fatti` a mano, si ricostruisce anche quando
+        # i metadati combaciano (il difetto peggiore era proprio questo).
+        # `meta` può non esistere su un DB vecchio: in quel caso si
+        # ricostruisce e `ricostruisci()` la crea. Qui si legge soltanto.
+        try:
+            righe = self._conn.execute(
+                "SELECT key, value FROM meta "
+                "WHERE key IN ('mtime', 'size')").fetchall()
+            valori = {r[0]: r[1] for r in righe}
+            stored_mtime = float(valori.get("mtime", 0.0))
+            stored_size = int(valori.get("size", -1))
+        except (sqlite3.OperationalError, ValueError, TypeError):
+            stored_mtime = 0.0
+            stored_size = -1
         with self._lock:
-            if not forza and mtime == self._ultimo_file and self._conto_db() > 0:
+            if (not forza and stored_mtime == mtime
+                    and stored_size == size
+                    and self._conto_db() > 0):
                 return
-        self._ultimo_file = mtime
         self.ricostruisci()
 
     def _conto_db(self) -> int:
         with self._lock:
             return self._conn.execute("SELECT COUNT(*) c FROM fatti").fetchone()["c"]
+
+    def _salva_meta(self) -> None:
+        """Persiste mtime e size del file in `meta`.
+
+        Serve ai percorsi incrementali (`aggiungi`): il file è cambiato ma
+        non si ricostruisce, quindi `meta` va aggiornato a mano, altrimenti
+        il prossimo `ricostruisci_se_cambiato` crederebbe che il file non
+        sia cambiato e salterebbe una ricostruzione mai avvenuta.
+        """
+        # `meta` è già creata dallo SCHEMA in `__init__`; qui si aggiorna
+        # solo. Se manca (DB vecchio pre-migrazione) la INSERT fallisce e
+        # il prossimo `ricostruisci_se_cambiato` ricostruisce comunque.
+        try:
+            stat = os.stat(self.sorgente.percorso)
+        except OSError:
+            return
+        try:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES "
+                "('mtime', ?), ('size', ?)",
+                (repr(stat.st_mtime), str(stat.st_size)))
+            self._conn.commit()
+        except sqlite3.OperationalError:
+            pass
 
     def ricostruisci(self) -> int:
         """Butta l'indice e lo rifà dal file. Torna quanti fatti.
@@ -329,6 +381,23 @@ class IndiceMemoria:
             self._conn.execute(
                 "DELETE FROM vettori WHERE testo NOT IN (SELECT testo FROM fatti)")
             self._conn.commit()
+        # Il mtime (e la size) del file vanno persistiti qui, non solo in
+        # `ricostruisci_se_cambiato`: così anche una ricostruzione forzata
+        # (o chiamata da un altro punto) tiene `meta` allineato.
+        # `meta` si aggiorna solo se il file esiste: se manca, il prossimo
+        # `ricostruisci_se_cambiato` ricostruisce comunque (stat fallisce).
+        try:
+            stat = os.stat(self.sorgente.percorso)
+        except OSError:
+            return len(fatti)
+        try:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES "
+                "('mtime', ?), ('size', ?)",
+                (repr(stat.st_mtime), str(stat.st_size)))
+            self._conn.commit()
+        except sqlite3.OperationalError:
+            pass
         return len(fatti)
 
     def _fatti_dal_file(self) -> list[tuple[str, bool]]:
@@ -588,12 +657,10 @@ class IndiceMemoria:
                                 origine=origine, scade_giorni=scade_giorni,
                                 progetto=progetto)
                 self._conn.commit()
-            # il file è cambiato: al prossimo ricostruisci_se_cambiato il
-            # fatto c'è già e l'indice resta allineato
-            try:
-                self._ultimo_file = os.path.getmtime(self.sorgente.percorso)
-            except OSError:
-                pass
+            # il file è cambiato: si persiste il meta perché il prossimo
+            # `ricostruisci_se_cambiato` sappia che l'indice è allineato
+            # senza ricostruire
+            self._salva_meta()
         return nuovo
 
     def _riallinea_indice(self) -> None:
@@ -610,19 +677,14 @@ class IndiceMemoria:
         testo e' stato spezzato, ed e' anche il contratto del modulo: il
         file e' la verita', l'indice uno specchio.
 
-        Se la ricostruzione fallisce si azzera `_ultimo_file`: il
-        prossimo accesso riprova, invece di fidarsi di un indice che non
-        e' stato aggiornato.
+        Se la ricostruzione fallisce `meta` resta con il vecchio mtime: il
+        prossimo `ricostruisci_se_cambiato` riprova, invece di fidarsi di
+        un indice che non e' stato aggiornato.
         """
         try:
             self.ricostruisci()
         except Exception:  # noqa: BLE001 - il file e' gia' la verita'
-            self._ultimo_file = 0.0
             return
-        try:
-            self._ultimo_file = os.path.getmtime(self.sorgente.percorso)
-        except OSError:
-            self._ultimo_file = 0.0
 
     def elimina(self, fatto: str, progetto: str = "") -> bool:
         """Toglie dal file, poi riallinea l'indice dal file.
@@ -1206,10 +1268,6 @@ class IndiceMemoria:
             except Exception:
                 pass
             self.ricostruisci()
-            try:
-                self._ultimo_file = __import__("os").path.getmtime(self.sorgente.percorso)
-            except Exception:
-                pass
             # pulizia dell'indice per i scaduti, per coerenza
             try:
                 self.pulisci_scaduti()

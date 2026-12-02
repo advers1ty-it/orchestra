@@ -197,6 +197,32 @@ def main() -> None:
           str(testi(trovate3)))
     check("ma il fatto giusto esce",
           any("ristorante" in r["testo"] for r in trovate3), str(testi(trovate3)))
+    print("== una riapertura a indice caldo non ricostruisce ==")
+    ricostruzioni = {"n": 0}
+    orig_ricostruisci = indice_mod.IndiceMemoria.ricostruisci
+
+    def ricostruisci_contatore(self_):
+        ricostruzioni["n"] += 1
+        return orig_ricostruisci(self_)
+
+    indice_mod.IndiceMemoria.ricostruisci = ricostruisci_contatore
+    caldo = nuovo_indice(m)
+    check("indice caldo: nessuna ricostruzione", ricostruzioni["n"] == 0,
+          f"{ricostruzioni['n']} ricostruzioni")
+    caldo.chiudi()
+
+    # L'auto-riparazione resta: indice svuotato a mano -> ricostruzione.
+    svuotato = nuovo_indice(m)
+    svuotato._conn.execute("DELETE FROM fatti")
+    svuotato._conn.commit()
+    svuotato.chiudi()
+    ricostruzioni["n"] = 0
+    riparato = nuovo_indice(m)
+    check("indice svuotato: ricostruisce", ricostruzioni["n"] == 1,
+          f"{ricostruzioni['n']} ricostruzioni")
+    riparato.chiudi()
+    indice_mod.IndiceMemoria.ricostruisci = orig_ricostruisci
+
     ind3.chiudi()
     ind2.chiudi()
 
