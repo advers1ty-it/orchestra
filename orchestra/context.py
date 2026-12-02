@@ -121,7 +121,10 @@ class Summarizer(Protocol):
     riassunto dipende dal modello usato — con un modello piccolo si perde
     piu' informazione, e va misurato."""
 
-    def __call__(self, text: str, *, keep_hint: str) -> str: ...
+    # Il nome del primo parametro fa parte del contratto: chi riceve un
+    # `Summarizer` può chiamarlo per nome, e `summarizer_llm` lo chiama
+    # `testo`.
+    def __call__(self, testo: str, *, keep_hint: str) -> str: ...
 
 
 # --------------------------------------------------------------------------

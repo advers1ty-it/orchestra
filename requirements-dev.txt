@@ -9,3 +9,7 @@
 # può contare diversamente. Con un numero diverso il test lo dice invece di
 # dare un verde che non vale niente.
 ruff==0.17.6
+
+# mypy non blocca la CI (job `Tipi (mypy)`), ed è fissato come ruff: tra
+# versioni lo stesso codice può dare un numero diverso di errori.
+mypy==2.4.1

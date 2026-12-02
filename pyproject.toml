@@ -64,3 +64,18 @@ extend-exclude = ["tmp", "_probe", "tests/_probe_edit", "tests/_probe3",
 
 [tool.ruff.lint]
 select = ["F", "E9", "B", "S110", "BLE001"]
+
+# mypy: i tipi, dove sono già completi.
+#
+# Non blocca e non copre tutto il progetto: `orchestra/` non passa mypy
+# oggi (118 errori seguendo tutto il grafo degli import), e pretendere zero
+# su 135 moduli vorrebbe dire spegnere il controllo il primo giorno. Si
+# parte dai tre moduli con le annotazioni complete.
+#
+# `follow_imports = "silent"`: mypy segue gli import per capire i tipi, ma
+# riporta solo gli errori dei file controllati. Senza, i 118 errori di
+# `tools/` annegherebbero questi tre.
+[tool.mypy]
+python_version = "3.11"
+files = ["orchestra/types.py", "orchestra/context.py", "orchestra/rotte.py"]
+follow_imports = "silent"

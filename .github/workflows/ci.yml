@@ -6,7 +6,7 @@
 # `.env` di sviluppo e senza un server già acceso: se passa qui, passa da un
 # checkout pulito.
 #
-# Tre corsie, perché non costano la stessa cosa:
+# Quattro corsie, perché non costano la stessa cosa:
 #
 #  - `suite`   — ogni push e ogni pull request, su Ubuntu e Windows, su
 #                Python 3.11 e 3.13. Non usa chiavi vere: ogni suite di
@@ -23,6 +23,12 @@
 #                `tests/test_lint.py` confronta i rilievi di ruff con la
 #                fotografia del debito (`lint-baseline.json`): un rilievo
 #                nuovo è rosso qui, invece di arrivare all'utente.
+#  - `tipi`    — ogni push, solo Ubuntu, **non bloccante**: mypy sui tre
+#                moduli in cui le annotazioni sono già complete (`types.py`,
+#                `context.py`, `rotte.py`). Il passo può fallire senza
+#                fermare il run, così un errore nuovo si vede ma non blocca
+#                il lavoro. Quando lo zero regge, togliere quella riga è
+#                una decisione a una riga di distanza.
 #  - `notturna` — una volta al giorno, con la chiave vera, `test_e2e`, che è
 #                l'unico test che parla davvero con un provider. Non può
 #                girare su ogni push: costa soldi e dipende da un servizio
@@ -165,6 +171,34 @@ jobs:
 
       - name: Il debito non è cresciuto
         run: python tests/test_lint.py
+
+  # I tipi, in una corsia loro e non bloccante: `types.py`, `context.py`,
+  # `rotte.py` sono i moduli in cui le annotazioni ci sono già tutte. Serve
+  # a vedere il numero e a impedirgli di crescere, non a fermare il lavoro.
+  tipi:
+    name: Tipi (mypy, non bloccante)
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Dipendenze di sviluppo
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: mypy sui moduli già annotati
+        # Il passo può fallire senza far fallire il run: un errore nuovo si
+        # vede (passo rosso, log con il conteggio), ma non blocca il lavoro.
+        continue-on-error: true
+        run: python -m mypy
 
   notturna:
     name: API vera (notturna)
