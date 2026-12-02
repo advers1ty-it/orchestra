@@ -216,8 +216,13 @@ check("_root() non è la cartella del pacchetto",
       str(_root()).rstrip("\\/") != os.path.join(
           os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "orchestra"),
       str(_root()))
+# Il confronto passa da `realpath`: su Windows `tempfile` restituisce la
+# forma corta 8.3 (`C:\Users\RUNNER~1\...`) e `_root()` quella lunga
+# (`C:\Users\runneradmin\...`). Sono la stessa cartella, e il test deve
+# confrontare la cartella, non la stringa con cui ci si arriva.
 check("_root() è ORCHESTRA_ROOT",
-      os.path.normcase(str(_root())) == os.path.normcase(WORK),
+      os.path.normcase(os.path.realpath(str(_root())))
+      == os.path.normcase(os.path.realpath(WORK)),
       f"{_root()} != {WORK}")
 vedi = r.get("screenshot_view").handler(PNG)
 check("con un percorso RELATIVO l'immagine si vede",

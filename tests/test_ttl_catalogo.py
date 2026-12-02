@@ -87,7 +87,7 @@ print("\n[5] Un errore NON cancella il catalogo")
 # Se il provider non risponde e il menu si svuota, sembra che non ci
 # siano piu' modelli. Il catalogo buono resta.
 app3 = OrchestraApp.create()
-app3.catalog  # carica
+_ = app3.catalog  # carica
 buono = app3._catalog
 prima_id = id(buono)
 
@@ -113,7 +113,7 @@ finally:
 
 print("\n[6] Il cambio provider azzera l'orario")
 app4 = OrchestraApp.create()
-app4.catalog
+_ = app4.catalog
 app4._catalog_at = time.time()
 # non chiamiamo switch_provider (serve la chiave): controlliamo solo
 # che l'attributo esista e che azzerarlo sia sufficiente a far

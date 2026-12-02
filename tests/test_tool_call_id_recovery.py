@@ -75,7 +75,6 @@ def test_il_loop_ripara_e_riprova_lo_stesso_provider():
     a esaurire i tentativi. La prova e' che al secondo tentativo l'orfano
     non c'e' piu', e che il provider chiamato e' lo stesso.
     """
-    from orchestra.agent import Agent
     from orchestra.types import LLMResponse, Message, ToolRegistry
 
     class ProviderFinto:

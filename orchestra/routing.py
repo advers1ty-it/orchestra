@@ -37,7 +37,10 @@ appare tre settimane dopo e non ha una spiegazione: a quel punto
 l'unica cosa che resta è spegnere tutto e ricominciare.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:  # solo per i tipi: `Catalog` non serve a runtime, ma senza
+    from .catalog import Catalog  # l'annotazione qui sotto nomina un nome che non esiste
 
 # La categoria viene da parole nel testo. Non è un modello: è una
 # regola, e una regola che sbaglia costa poco — al massimo si

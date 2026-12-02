@@ -97,7 +97,15 @@ check("dice di non aver scritto", "DRY-RUN" in out, out)
 check("il file e' intatto", leggi() == "prima\n", leggi())
 
 print("\n[5] Il root e' un confine anche qui")
-for bad in ["../../../Windows/win.ini", "..\\..\\secrets.txt", "/etc/passwd"]:
+# La forma con la barra rovesciata vale solo su Windows. Su Linux il
+# backslash e' un carattere normale nei nomi di file: `..\..\secrets.txt`
+# e' un file DENTRO la root, non un percorso che ne esce, e pretendere che
+# il tool lo rifiuti vorrebbe dire rifiutare nomi legittimi. Il caso vero
+# qui e' la forma col separatore del sistema.
+fuori = ["../../../Windows/win.ini", "/etc/passwd"]
+if os.name == "nt":
+    fuori.append("..\\..\\secrets.txt")
+for bad in fuori:
     try:
         h(path=bad, trova="a", sostituisci="b")
         check(f"edit_file blocca {bad[:30]}", False, "ha scritto fuori dal root!")

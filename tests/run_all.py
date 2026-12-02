@@ -419,6 +419,9 @@ SUITES = [
     ("certificati", "test_certificati.py", True),
     ("chiavi", "test_chiavi.py", True),
     ("compila", "test_compila.py", True),
+    # Il debito che ruff misura non cresce: la fotografia sta in
+    # `lint-baseline.json`, e questo test è il motivo per cui vale.
+    ("lint", "test_lint.py", True),
     ("dipendenze", "test_dipendenze.py", True),
     ("documenti", "test_documenti.py", True),
     ("git", "test_git.py", True),

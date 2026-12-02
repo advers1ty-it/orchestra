@@ -19,6 +19,7 @@ sys.path.insert(0, RADICE)
 os.environ.setdefault("ORCHESTRA_HOME", tempfile.mkdtemp(prefix="orchestra_domande_"))
 
 from orchestra import domande  # noqa: E402
+from orchestra.profili import _PROFILI  # noqa: E402
 from orchestra.tools.ask_user import NESSUN_CANALE, tool_ask_user  # noqa: E402
 
 PASS, FAIL = [], []
@@ -126,7 +127,12 @@ webapp_src = "\n".join(
 core_src = (web / "core.js").read_text(encoding="utf-8")
 html_src = (web / "index.html").read_text(encoding="utf-8")
 check("il tool e' nel registro", "tool_ask_user()" in tool_src)
-check("il tool e' in ogni profilo", "\"ask_user\"" in tool_src)
+# Sugli insiemi veri, non sul testo del modulo: la domanda e' se il tool
+# c'e' in OGNI profilo, e una stringa trovata una volta sola non lo dice.
+check("il tool e' in ogni profilo",
+      bool(_PROFILI) and all("ask_user" in nomi for nomi in _PROFILI.values()),
+      ", ".join(f"{nome}: {'ask_user' in nomi}"
+                for nome, nomi in sorted(_PROFILI.items())))
 check("la rotta risposta esiste", '"/api/risposta"' in webapp_src)
 check("la webapp emette l'evento", "domanda_utente" in webapp_src)
 check("la UI ascolta l'evento", 'case "domanda_utente"' in core_src)

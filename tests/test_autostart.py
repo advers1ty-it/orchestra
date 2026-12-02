@@ -42,8 +42,12 @@ else:
     check("c'e' un -FilePath", "-FilePath" in cmd, cmd[:120])
     check("e' sys.executable", as_mod._interprete_registrato(cmd) == sys.executable,
           as_mod._interprete_registrato(cmd) + " vs " + sys.executable)
+    # `-3` va cercato come ARGOMENTO (tra apici), non come sottostringa:
+    # un interprete installato in `...\cpython-3.13\python.exe` contiene
+    # "-3" nel percorso, e il controllo diventava rosso su una macchina
+    # dove il comando era giusto.
     check("non passa dal launcher py",
-          "FilePath 'py'" not in cmd and "-3" not in cmd, cmd[:120])
+          "FilePath 'py'" not in cmd and "'-3" not in cmd, cmd[:120])
     check("porta con se' la cartella di Orchestra", "-WorkingDirectory" in cmd,
           cmd[:200])
     check("la cartella e' quella dell'installazione", radice in cmd, radice)

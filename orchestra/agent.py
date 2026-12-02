@@ -1317,7 +1317,7 @@ class Agent:
         # scelto nella UI poteva restare scavalcato per sempre.
         self._fallback_state = None
 
-        for self.state.iterations in range(1, self.config.max_iterations + 1):
+        for self.state.iterations in range(1, self.config.max_iterations + 1):  # noqa: B020 - l'indice del giro e' anche lo stato che la UI legge
             if should_continue and not should_continue(self.state):
                 self.state.stopped_because = "canceled_da_should_continue"
                 return self.state

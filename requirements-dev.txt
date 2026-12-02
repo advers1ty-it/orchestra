@@ -1,0 +1,11 @@
+# Strumenti di sviluppo. Non servono per usare Orchestra: servono per
+# controllarla. La CI li installa prima di lanciare `tests/test_lint.py`;
+# chi lavora in locale li installa con:
+#
+#     python -m pip install -r requirements-dev.txt
+#
+# Ruff è fissato alla versione esatta e non a un `>=`: la fotografia del
+# debito (`lint-baseline.json`) è un conteggio, e un'altra versione di ruff
+# può contare diversamente. Con un numero diverso il test lo dice invece di
+# dare un verde che non vale niente.
+ruff==0.17.6

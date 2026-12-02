@@ -70,6 +70,10 @@ _SINTOMI_NON_AVVENUTO = (
     "IL PROVIDER NON HA RISPOSTO",
     # una sonda su un endpoint di terzi che non risponde piu'
     "LA SONDA NON E' PIU' DISPONIBILE",
+    # il controllo del debito non ha lo strumento, o ce l'ha di un'altra
+    # versione: i conteggi non sarebbero confrontabili con la fotografia
+    "RUFF NON DISPONIBILE",
+    "RUFF NON ALLINEATO",
 )
 
 

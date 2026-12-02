@@ -255,10 +255,16 @@ if ev6:
     # Si revoca LA PROPRIA concessione, non la prima della lista: con le
     # altre sezioni attive la prima era una cartella diversa, e la
     # concessione di questa restava in piedi per la corsa successiva.
+    # Confronto su `realpath`: il server restituisce il percorso canonico,
+    # mentre `cartella5` nasce da `tempfile`, che su Windows restituisce la
+    # forma corta 8.3 (`C:\Users\RUNNER~1\...`). Stessa cartella, stringhe
+    # diverse: si confronta la cartella.
+    def _stessa(a, b):
+        return (os.path.normcase(os.path.realpath(a))
+                == os.path.normcase(os.path.realpath(b)))
+
     check("proprio su questa cartella",
-          os.path.normcase(cartella5) in [os.path.normcase(p)
-                                          for p in concessi],
-          str(concessi))
+          any(_stessa(cartella5, p) for p in concessi), str(concessi))
     rev = post("/api/permessi", {"revoca": cartella5})
     check("il permesso si revoca", rev.get("ok") is True, str(rev)[:80])
 

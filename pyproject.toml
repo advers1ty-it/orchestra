@@ -36,3 +36,31 @@ orchestra = [
     "council_data/brains/*/*.md",
     "council_data/roster.json",
 ]
+
+# Ruff: il controllo che tiene fermo il debito.
+#
+# Perché c'è: fino al 2 dicembre 2026 il debito misurato dall'audit non si
+# vedeva da nessuna parte — 505 `except Exception`, 260 `except: pass`, 394
+# `noqa`, nessun linter. Il runner è ora verde su tutte le suite che possono
+# girare, e questo è il momento in cui un controllo in più non nasconde
+# regressioni: le mostra.
+#
+# Solo regole che trovano difetti, non di stile: `F` (pyflakes), `E9`
+# (errori di sintassi), `B` (bugbear), più i due codici delle eccezioni
+# cieche che il progetto dichiara di voler gestire — `BLE001` (`except
+# Exception`) e `S110` (`try/except/pass`). Una regola di formattazione qui
+# produrrebbe solo rumore.
+#
+# La fotografia del debito esistente sta in `lint-baseline.json` e la
+# controlla `tests/test_lint.py`: i rilievi non devono crescere. Un rilievo
+# nuovo si corregge, oppure si esenta con `# noqa: CODICE  # perché` — e il
+# perché è obbligatorio.
+[tool.ruff]
+target-version = "py311"
+# Restano fuori solo le cartelle che non sono sorgente: quelle già in
+# .gitignore le salta ruff da solo.
+extend-exclude = ["tmp", "_probe", "tests/_probe_edit", "tests/_probe3",
+                  "tests/_probe5"]
+
+[tool.ruff.lint]
+select = ["F", "E9", "B", "S110", "BLE001"]

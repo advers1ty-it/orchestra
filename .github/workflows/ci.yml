@@ -6,12 +6,23 @@
 # `.env` di sviluppo e senza un server già acceso: se passa qui, passa da un
 # checkout pulito.
 #
-# Due corsie, perché non costano la stessa cosa:
+# Tre corsie, perché non costano la stessa cosa:
 #
-#  - `suite`   — ogni push e ogni pull request, su Ubuntu e Windows. Non usa
-#                chiavi vere: ogni suite di questa corsia parla con provider
-#                finti. Windows c'è perché è la piattaforma di sviluppo e
-#                diversi percorsi (shell, permessi, autostart) cambiano lì.
+#  - `suite`   — ogni push e ogni pull request, su Ubuntu e Windows, su
+#                Python 3.11 e 3.13. Non usa chiavi vere: ogni suite di
+#                questa corsia parla con provider finti. Windows c'è perché
+#                è la piattaforma di sviluppo e diversi percorsi (shell,
+#                permessi, autostart) cambiano lì. Le due versioni stanno
+#                qui perché `requires-python` promette ">=3.11" e il README
+#                "3.11+": una promessa verificata su una sola versione non è
+#                verificata. La stessa matrice include la 3.14 non bloccante
+#                (vedi `continue-on-error`): è quella che l'installer Windows
+#                scarica oggi, e se si rompe voglio saperlo prima dell'utente
+#                — ma non può fermare una release da sola.
+#  - `lint`    — ogni push e ogni pull request, solo Ubuntu, due secondi.
+#                `tests/test_lint.py` confronta i rilievi di ruff con la
+#                fotografia del debito (`lint-baseline.json`): un rilievo
+#                nuovo è rosso qui, invece di arrivare all'utente.
 #  - `notturna` — una volta al giorno, con la chiave vera, `test_e2e`, che è
 #                l'unico test che parla davvero con un provider. Non può
 #                girare su ogni push: costa soldi e dipende da un servizio
@@ -49,31 +60,58 @@ permissions:
 
 jobs:
   suite:
-    name: Suite (${{ matrix.os }})
+    name: Suite (${{ matrix.os }}, Python ${{ matrix.python }})
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # La 3.14 non blocca: se è lei a rompersi, il job è rosso e si vede, ma
+    # la corsia resta verde perché il progetto non ha ancora promesso di
+    # supportarla. È il modo di scoprire in anticipo cosa cambierà, senza
+    # trasformare una novità in un blocco per chi lavora.
+    continue-on-error: ${{ matrix.sperimentale == true }}
     strategy:
       # Un sistema rotto non deve nascondere l'altro: se Ubuntu fallisce,
-      # voglio lo stesso sapere se Windows è verde.
+      # voglio lo stesso sapere se Windows è verde. Vale anche per le
+      # versioni di Python.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          # Le due versioni che il progetto dichiara: 3.11 è il minimo di
+          # `requires-python`, 3.13 è la penultima — quella che un utente
+          # trova installando Python oggi.
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.11"
+          - os: ubuntu-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.13"
+          # Quella che l'installer Windows scarica adesso, non bloccante.
+          - os: ubuntu-latest
+            python: "3.14"
+            sperimentale: true
+          - os: windows-latest
+            python: "3.14"
+            sperimentale: true
     env:
       PYTHONUNBUFFERED: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Python 3.11
+      - name: Python ${{ matrix.python }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
 
       - name: Dipendenze
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          # Ruff serve a `test_lint.py`: senza, quella suite sarebbe
+          # dichiarata NON AVVENUTA invece di controllare il debito.
+          python -m pip install -r requirements-dev.txt
 
       # La suite ha bisogno di un'app configurata: senza configurazione il
       # server di test risponde 503 e le suite HTTP fallirebbero per un
@@ -100,6 +138,33 @@ jobs:
 
       - name: Suite
         run: python tests/run_all.py
+
+  # Il controllo del debito, in una corsia sua: ruff impiega due secondi e
+  # non ha bisogno né di un server né di un `.env`. Così un rilievo nuovo si
+  # vede subito, senza aspettare mezz'ora di test — e il verdetto arriva da
+  # un job che non può essere verde per caso: se `test_lint.py` non ha lo
+  # strumento giusto lo dichiara, non finge di aver controllato.
+  lint:
+    name: Debito (ruff)
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ruff (la versione della fotografia)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Il debito non è cresciuto
+        run: python tests/test_lint.py
 
   notturna:
     name: API vera (notturna)

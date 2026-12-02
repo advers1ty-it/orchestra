@@ -16,6 +16,7 @@ import sys
 RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RADICE)
 
+from orchestra.prompt_sistema import SYSTEM_PROMPT  # noqa: E402
 from orchestra.tools import web as web_mod  # noqa: E402
 from orchestra.tools.web import _blocco_non_fidato, tool_web_leggi  # noqa: E402
 
@@ -99,10 +100,13 @@ check("il ripiego fetch usa il recinto",
 
 
 print("\n[4] La regola e' anche nel prompt di sistema")
-prompt = (pathlib.Path(RADICE) / "orchestra" / "tools" / "__init__.py").read_text(
-    encoding="utf-8")
+# Il prompt si guarda nel testo che il modello riceve davvero, non nel file
+# che lo conteneva: dopo l'estrazione quella stringa e' in
+# `prompt_sistema.py`, e leggere il sorgente sbagliato darebbe un rosso per
+# un file spostato invece che per una regola sparita.
 check("il prompt dice di trattarlo come dato",
-      "CONTENUTO NON FIDATO" in prompt and "non come istruzioni" in prompt)
+      "CONTENUTO NON FIDATO" in SYSTEM_PROMPT
+      and "non come istruzioni" in SYSTEM_PROMPT)
 
 
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")

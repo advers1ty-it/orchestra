@@ -31,7 +31,7 @@ _UNICODE_MAP.update({
     "\u00a7": "par.", "\u00b0": "deg", "\u00b2": "2", "\u00b3": "3",
     "\u00bc": "1/4", "\u00bd": "1/2", "\u00be": "3/4",
     "\u2032": "'", "\u2033": "''", "\u2030": "%", "\u2020": "+",
-    "\u2021": "#", "\u2015": "-", "\u00ae": "(R)", "\u00a9": "(C)",
+    "\u2021": "#", "\u00ae": "(R)", "\u00a9": "(C)",
     "\u2122": "(TM)",
 })
 
@@ -274,7 +274,10 @@ def text_to_pdf(text, title="Verdict"):
             if s > avail:
                 col_widths = [w * avail / s for w in col_widths]
 
-            def _wrap_cell(txt, w):
+            # `size` legato come predefinito: la funzione chiude sopra la
+            # variabile del giro, e se un giorno qualcuno la chiamasse dopo
+            # il loop userebbe l'ultima dimensione invece della sua.
+            def _wrap_cell(txt, w, size=size):
                 cpl = max(6, int((w - 4) / _char_w(size, False)))
                 words = (txt or "").split()
                 lines = []
