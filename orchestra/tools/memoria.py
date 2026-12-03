@@ -20,6 +20,7 @@ stretto: se sforano, escono dal prompt e restano trovabili per ricerca.
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from ..memoria import _accetta_progetto
@@ -187,12 +188,14 @@ def tool_memoria() -> Tool:
         # lento che muto.
         cerca_indice = getattr(m, "cerca", None)
         if callable(cerca_indice):
-            try:
+            # L'indice puo' fallire in modi che non si enumerano —
+            # sqlite, embedder, file dei vettori — e il ripiego sul
+            # file deve restare raggiungibile. Non e' un `except` muto:
+            # `righe` non sopravvive fuori da qui.
+            with contextlib.suppress(Exception):
                 righe = cerca_indice(q, limite=limite, progetto=progetto)
                 if righe:
                     return "\n".join(f"- {r['testo']}" for r in righe[:limite])
-            except Exception:
-                pass
         # L'indice non ha trovato niente: si prova sul file, e NON si
         # dice subito "non trovato". L'FTS cerca tutte le parole insieme
         # (AND), mentre il filtro sul file riprova anche con una parola
@@ -410,7 +413,8 @@ def tool_memoria() -> Tool:
                 return ottimizza(dry_run=dry_run, giorni_grazia=giorni_grazia,
                                  progetto=progetto, unisci=unisci)
             return (f"Azione non riconosciuta: {azione}. "
-                    f"Puoi fare: cerca, aggiungi, elimina, modifica, elenca, ottimizza.")
+                    f"Puoi fare: cerca, aggiungi, elimina, modifica, elenca, "
+                    f"feedback, ottimizza.")
         except Exception as e:
             # Un errore qui non deve far cadere il turno: l'agente deve
             # poter dire "non riesco a cercare" e continuare.
@@ -425,7 +429,8 @@ def tool_memoria() -> Tool:
             "the user says to remember something or takes a decision that "
             "will still hold tomorrow. With priorita='alta' the fact is "
             "repeated in every conversation: use it only for the very few "
-            "things that must always be true."
+            "things that must always be true. 'feedback' tells whether a "
+            "fact helped, so the next searches rank it better."
         ),
         schema={
             "type": "object",
@@ -505,6 +510,14 @@ def tool_memoria() -> Tool:
                     "description": (
                         "When true, merges similar facts (needs a "
                         "provider)."
+                    ),
+                },
+                "utile": {
+                    "type": "boolean",
+                    "description": (
+                        "Only for azione='feedback': true (default) marks "
+                        "the fact as useful, false as not useful, so it "
+                        "ranks lower next time."
                     ),
                 },
             },

@@ -72,7 +72,12 @@ def _percorso_memoria() -> str:
     return percorso("memory.md")
 
 
-PERCORSO_MEMORIA = _percorso_memoria()
+# Il percorso non si calcola qui: `cartella_dati()` puo' rifiutare una
+# `ORCHESTRA_HOME` dentro la radice di un repository, e un rifiuto
+# durante `import orchestra` e' un traceback al primo comando invece di
+# un messaggio leggibile. Si calcola al primo uso, in `Memoria.__init__`:
+# la stessa strada di `storico()` e `budget()`, che non toccano il disco
+# finche' qualcuno non li apre davvero.
 
 # Quanto può essere lunga la memoria prima di essere tagliata. Non è un
 # limite artistico: sopra una certa dimensione la memoria ruba spazio al
@@ -461,7 +466,7 @@ class Memoria:
     """
 
     def __init__(self, percorso: str | None = None) -> None:
-        self.percorso = percorso or PERCORSO_MEMORIA
+        self.percorso = percorso or _percorso_memoria()
         self._lock = threading.RLock()
         self._ultima_lettura = 0.0
         self._cache = ""

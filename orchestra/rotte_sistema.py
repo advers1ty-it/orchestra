@@ -155,6 +155,8 @@ class RotteSistema:
             "motori": sorted(NO_KEY_PROVIDERS),
             "provider": self.app.env.get("ORCHESTRA_PROVIDER", ""),
             "model": self.app.env.get("ORCHESTRA_MODEL", ""),
+            # Vuoto = i figli della delega usano il modello del padre.
+            "model_figlio": self.app.env.get("ORCHESTRA_MODEL_FIGLIO", ""),
             "reasoning": self.app.env.get("ORCHESTRA_REASONING", ""),
             "tool_profile": (getattr(self.app.session.agent.config,
                                 "tool_profile", None)

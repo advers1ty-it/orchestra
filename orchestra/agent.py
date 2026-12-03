@@ -19,6 +19,7 @@ Invarianti che ci siamo dati, da mantenere nei refactor:
 from __future__ import annotations
 
 import copy
+import inspect
 
 import json
 import os
@@ -41,7 +42,8 @@ from . import piano as piano_mod
 from . import parallelo as parallelo_mod
 from . import redazione
 from .types import (
-    LLMResponse, Message, ToolCall, ToolRegistry, ToolResult, new_id,
+    LLMResponse, Message, ToolCall, ToolRegistry, ToolResult,
+    testo_e_errore, new_id,
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -117,6 +119,11 @@ class LoopConfig:
     # e' impallato", e l'unica uscita era premere stop. Il tetto serve a
     # questo, non a risparmiare token: a contare le chiamate c'e' gia'
     # `max_iterations`.
+    #
+    # Il controllo cade fra un giro e l'altro, mai dentro un tool: un
+    # comando gia' partito non viene interrotto a meta' (i tool che
+    # lanciano processi hanno un timeout proprio), quindi il turno puo'
+    # superare il tetto di un tool lento. E' un limite, non una promessa.
     max_secondi_turno: float = 900.0
 
 
@@ -588,6 +595,26 @@ class Agent:
                     text = text[: self.config.tool_timeout_chars]
                 return text, True, [], []
 
+            # Gli argomenti si legano alla firma PRIMA di eseguire: un
+            # TypeError che arriva dopo e' un guasto del tool, non un errore
+            # del modello. Chiamarlo "ERRORE DI ARGOMENTI" faceva cambiare
+            # al modello i parametri giusti mentre il guasto restava
+            # nascosto, e contava come colpa del modello.
+            try:
+                inspect.signature(tool.handler).bind(**args)
+            except (TypeError, ValueError) as e:
+                attesi = ""
+                try:
+                    attesi = ", ".join(
+                        str(p) for p in
+                        inspect.signature(tool.handler).parameters
+                        if p != "self")
+                except (TypeError, ValueError):
+                    pass
+                dettaglio = f" Accetta: {attesi}." if attesi else ""
+                return (f"ERRORE DI ARGOMENTI per '{name}': {e}."
+                        f"{dettaglio}"), False, [], []
+
             result = tool.handler(**args)
             if hasattr(result, "__await__"):
                 import asyncio
@@ -601,38 +628,24 @@ class Agent:
                 # cambia), e il testo da solo non la riproduce. Metterla in
                 # cache darebbe al modello lo schermo di cinque minuti fa.
                 cachevole = not immagini and not anteprime
+                ok = bool(result.ok)
             else:
                 text = (result if isinstance(result, str)
                         else json.dumps(result, default=str))
                 immagini = []
                 anteprime = []
                 cachevole = True
+                ok = True
+            # Un errore riportato come TESTO e' un fallimento, non un
+            # risultato: senza questa riga "ERRORE: percorso fuori dalla
+            # root" contava come ok, il breaker non lo vedeva, la card
+            # nella chat mostrava "ok" verde e `tool_errors` non lo
+            # contava. La stessa famiglia del figlio fermo a zero passi.
+            ok = ok and not testo_e_errore(text)
             # Si cachea solo il successo: un errore transitorio inchiodato
             # per 5 minuti sarebbe peggio che ricalcolarlo.
-            if cachevole:
+            if cachevole and ok:
                 cache.metti(name, args, text)
-        except TypeError as e:
-            # quasi sempre argomenti sbagliati: lo riportiamo con
-            # precisione. È un errore del modello, quindi conta verso
-            # il breaker.
-            #
-            # Il nome del parametro atteso è la parte che serve: senza,
-            # il modello riceve "unexpected keyword argument 'file_path'"
-            # e un nome interno di Python, e non ha modo di capire che
-            # il parametro giusto e' un altro. Su un benchmark la
-            # differenza e' visibile: tre chiamate con il nome del
-            # parametro sbagliato sembrano tre strumenti rotti.
-            attesi = ""
-            try:
-                import inspect
-                attesi = ", ".join(
-                    str(p) for p in inspect.signature(tool.handler).parameters
-                    if p not in ("self",))
-            except (TypeError, ValueError):
-                pass
-            dettaglio = f" Accetta: {attesi}." if attesi else ""
-            return (f"ERRORE DI ARGOMENTI per '{name}': {e}."
-                    f"{dettaglio}"), False, [], []
         except Exception as e:
             self._emit(
                 "tool_error",
@@ -649,7 +662,7 @@ class Agent:
                 + f"\n\n[TRONCATO: {len(text)} caratteri totali, mostro i primi "
                 f"{self.config.tool_timeout_chars}]"
             )
-        return text, True, immagini, anteprime
+        return text, ok, immagini, anteprime
 
     # -- il loop -----------------------------------------------------------
 
@@ -1245,12 +1258,9 @@ class Agent:
         # Il ponte per la modifica: `immagine` non vede i messaggi, quindi
         # le immagini appena allegate restano raggiungibili da li'. Senza,
         # "modifica la foto che ti ho mandato" non avrebbe una foto.
-        try:
-            from .attachments import registra_immagini
+        from .attachments import registra_immagini
 
-            registra_immagini(immagini)
-        except Exception:  # noqa: BLE001 - non deve fermare un turno
-            pass
+        registra_immagini(immagini)
 
         msg = Message(role="user", content=testo, images=immagini)
         self.state.messages.append(msg)
@@ -1296,11 +1306,9 @@ class Agent:
         # appartiene a questo turno, e la vista delle modifiche parte da
         # questo istante. Non azzera i backup, quindi l'undo continua a
         # funzionare anche su cio' che e' stato scritto prima.
-        try:
-            from . import checkpoint as checkpoint_mod
-            checkpoint_mod.nuovo_turno()
-        except Exception:  # noqa: BLE001 - un diff mancante non ferma il turno
-            pass
+        from . import checkpoint as checkpoint_mod
+
+        checkpoint_mod.nuovo_turno()
 
         if self._budget_state:
             self._budget_state.reset_task()

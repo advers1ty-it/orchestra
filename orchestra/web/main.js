@@ -755,8 +755,16 @@ async function apriTraccia(id, btn) {
     for (const e of (t.eventi || [])) {
       const li = document.createElement("li");
       const tipo = e.tipo;
+      // Gli eventi del figlio della delega portano il suo obiettivo:
+      // nella traccia stanno insieme a quelli del padre, e senza
+      // etichetta non si sa piu' chi ha fatto cosa.
+      const figlio = e.dati && e.dati.figlio ? String(e.dati.figlio) : "";
       let riga = tipo;
-      if (tipo === "tool_start") {
+      if (tipo === "delega") {
+        riga = `delega ${e.dati.esito || "?"}` +
+          (e.dati.passi != null ? ` · ${e.dati.passi} passi` : "") +
+          (e.dati.motivo ? `: ${String(e.dati.motivo).slice(0, 160)}` : "");
+      } else if (tipo === "tool_start") {
         const args = e.dati.args ? JSON.stringify(e.dati.args) : "";
         riga = `tool → ${e.dati.name}${args ? " " + args.slice(0, 120) : ""}`;
       } else if (tipo === "tool_end") {
@@ -774,6 +782,7 @@ async function apriTraccia(id, btn) {
       } else if (tipo === "compaction") {
         riga = `compattazione ${e.dati.tokens_before}→${e.dati.tokens_after}`;
       }
+      if (figlio) riga = `figlio \u2039${figlio}\u203a · ${riga}`;
       // Il payload grezzo e' la ragione per cui si apre una traccia: "quale argomento ha passato" e "cosa e' tornato"
       // non stanno nella riga.
       const dettaglio = document.createElement("details");

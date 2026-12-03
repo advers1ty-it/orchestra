@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 # pannello le espone come menu a tendina. Se comparissero anche nella
 # lista delle chiavi, ci sarebbero due modi per cambiarle e divergerebbero
 # senza che nessuno se ne accorga.
-SOLO_SCRIVIBILI = ("ORCHESTRA_PROVIDER", "ORCHESTRA_MODEL", "ORCHESTRA_REASONING", "ORCHESTRA_BUDGET", "ORCHESTRA_MAX_ITERS", "ORCHESTRA_CONTEXT_LIMIT", "ORCHESTRA_ROUTING", "ORCHESTRA_FALLBACK", "ORCHESTRA_FALLBACK_MODELS")
+SOLO_SCRIVIBILI = ("ORCHESTRA_PROVIDER", "ORCHESTRA_MODEL", "ORCHESTRA_REASONING", "ORCHESTRA_BUDGET", "ORCHESTRA_MAX_ITERS", "ORCHESTRA_CONTEXT_LIMIT", "ORCHESTRA_ROUTING", "ORCHESTRA_FALLBACK", "ORCHESTRA_FALLBACK_MODELS", "ORCHESTRA_MODEL_FIGLIO")
 
 # Impostazioni che hanno gia' il loro campo in un'altra sezione del
 # pannello. Stanno qui e non nel frontend perche' questa e' l'unica lista
@@ -73,6 +73,7 @@ WRITABLE: dict[str, str] = {
     "NOUS_API_KEY": "Nous Research (token manuale)",
     "ORCHESTRA_PROVIDER": "Provider predefinito",
     "ORCHESTRA_MODEL": "Modello predefinito",
+    "ORCHESTRA_MODEL_FIGLIO": "Modello dei figli (delega)",
     "ORCHESTRA_REASONING": "Livello reasoning",
     "ORCHESTRA_BUDGET": "Budget (JSON)",
     "ORCHESTRA_MAX_ITERS": "Max iterazioni loop",

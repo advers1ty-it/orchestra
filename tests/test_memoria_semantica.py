@@ -24,6 +24,7 @@ Niente rete: l'embedder è quello locale, deterministico.
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
 import tempfile
 from array import array
@@ -222,6 +223,31 @@ def main() -> None:
           f"{ricostruzioni['n']} ricostruzioni")
     riparato.chiudi()
     indice_mod.IndiceMemoria.ricostruisci = orig_ricostruisci
+
+    print("== indice con lo schema vecchio dei vettori ==")
+    # Il difetto: `CREATE TABLE IF NOT EXISTS` non tocca una tabella che
+    # c'e' gia'. Un `memoria.db` nato prima che `vettori` avesse
+    # `testo` restava cosi', `_salva_vettore` moriva su "no such
+    # column: testo" e la memoria ripiegava sul file per sempre — 11 s a
+    # ogni messaggio, in silenzio. L'indice e' derivato: si butta e si
+    # rifa' invece di lasciare la memoria senza indice.
+    cartella_vecchia = tempfile.mkdtemp(prefix="orch-sem-vecchi-")
+    percorso_vecchio = os.path.join(cartella_vecchia, "indice.db")
+    conn = sqlite3.connect(percorso_vecchio)
+    conn.execute("CREATE TABLE vettori (parola TEXT PRIMARY KEY, "
+                 "valore BLOB)")
+    conn.execute("INSERT INTO vettori VALUES ('vecchio', x'00')")
+    conn.commit()
+    conn.close()
+    vecchio = indice_mod.IndiceMemoria(sorgente=m, percorso=percorso_vecchio)
+    colonne_vecchie = {r["name"] for r in vecchio._conn.execute(
+        "PRAGMA table_info(vettori)").fetchall()}
+    righe_vecchie = vecchio._conn.execute(
+        "SELECT COUNT(*) c FROM vettori").fetchone()["c"]
+    check("tabella vettori vecchia -> rifatta col testo",
+          "testo" in colonne_vecchie and righe_vecchie > 0,
+          f"colonne={sorted(colonne_vecchie)}, righe={righe_vecchie}")
+    vecchio.chiudi()
 
     ind3.chiudi()
     ind2.chiudi()

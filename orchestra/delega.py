@@ -35,15 +35,17 @@ sapere e che cosa può ignorare. Non gli passiamo la conversazione.
 
 LA SCELTA DEL MODELLO
 
-La fabbrica del figlio sceglie il modello: usa l'instradamento quando ha
-misurazioni per il compito (un lavoro stretto e meccanico spesso è
-meglio su un modello piccolo), altrimenti eredita il modello del padre
-(o `ORCHESTRA_MODEL` nel goal). Un figlio nuovo non ha un modello
-"com'è", e partire con `model=""` fa fallire ogni chiamata.
+Il figlio usa il modello del padre: stesso servizio, stesso lavoro. Un
+modello scelto dall'instradamento poteva non essere servibile da quel
+provider e fermava la delega a zero passi. In Opzioni si può scegliere
+un modello diverso per i figli (`ORCHESTRA_MODEL_FIGLIO`); vuoto vuol
+dire "come il padre". Un figlio nuovo non ha un modello "com'è", e
+partire con `model=""` fa fallire ogni chiamata.
 """
 
 PROFONDITA_MAX = 1
 
+import contextlib
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait as _attendi
@@ -108,11 +110,35 @@ class Figlio:
             # raggiunto, non una costante.
             return (f"[il figlio ha finito i {self.passi} passi senza "
                     f"rispondere, non e' un risultato]\n{self.testo}")
-        return (f"[il figlio e' andato in errore: {self.motivo}, "
-                f"non e' un risultato]\n{self.testo}")
+        # Zero passi non e' "ha lavorato poco": e' il figlio che non e'
+        # MAI partito — l'eccezione e' arrivata costruendolo o alla prima
+        # chiamata al modello, e `run()` e' uscito prima del primo giro.
+        # Il padre deve guardare la configurazione, non il compito.
+        if not self.passi:
+            return (f"[il figlio non e' mai partito: {self.motivo}, "
+                    f"non e' un risultato]\n{self.testo}")
+        return (f"[il figlio e' andato in errore dopo {self.passi} "
+                f"passi: {self.motivo}, non e' un risultato]\n{self.testo}")
 
     def __repr__(self) -> str:
         return f"<Figlio {self.esito} su {self.passi} passi>"
+
+
+def _motivo_errore(errore: BaseException) -> str:
+    """Il motivo di un errore, SEMPRE leggibile.
+
+    `str(e)` da solo puo' essere vuoto — `TimeoutError()`, un `KeyError`
+    senza argomenti, un `ProviderError` costruito con il solo status — e
+    il padre legge "il figlio e' andato in errore: , non e' un risultato":
+    un guasto vero e un messaggio che non dice niente. Il tipo almeno
+    c'e' sempre, e distingue un timeout da un 404 da un errore di rete.
+
+    La stessa forma la usa gia' `delega_multi` (`{type(e).__name__}: {e}`):
+    due forme per la stessa cosa erano due posti dove sbagliarla.
+    """
+    testo = str(errore).strip()
+    nome = type(errore).__name__
+    return f"{nome}: {testo}" if testo else nome
 
 
 def _risposta_finale(stato: Any) -> str:
@@ -146,6 +172,8 @@ def _ultimo_progresso(stato: Any) -> str:
     (e l'utente) vede DOVE il figlio si e' incagliato invece di un muto
     "non ha risposto".
     """
+    from .types import testo_e_errore
+
     messaggi = getattr(stato, "messages", None) or []
     ultimo_tool = ""
     for m in reversed(messaggi):
@@ -157,7 +185,7 @@ def _ultimo_progresso(stato: Any) -> str:
             # diagnosi è rumore, non informazione
             if len(contenuto) > 200:
                 contenuto = contenuto[:200] + "…"
-            esito = "errore" if contenuto.startswith("ERRORE") else "ok"
+            esito = "errore" if testo_e_errore(contenuto) else "ok"
             ultimo_tool = f"ultimo tool `{nome}` ({esito}): {contenuto}"
             break
         if ruolo == "assistant":
@@ -197,6 +225,19 @@ def _costo(stato: Any, tariffa: Any = None) -> float | None:
         return None
 
 
+def modello_figlio(env: dict[str, str] | None, modello_padre: str) -> str:
+    """Il modello del figlio: quello scelto in Opzioni, o quello del padre.
+
+    Vuoto (il default) vuol dire "come il padre". Prima lo sceglieva
+    l'instradamento, e un modello diverso — magari non servibile dal
+    provider del padre — fermava la delega a zero passi. La scelta si
+    legge qui, alla nascita del figlio, cosi' vale subito senza
+    riavviare.
+    """
+    scelto = str((env or {}).get("ORCHESTRA_MODEL_FIGLIO", "") or "").strip()
+    return scelto or str(modello_padre or "").strip()
+
+
 class Delegatore:
     """Costruisce i figli e tiene conto di quanto costano.
 
@@ -211,11 +252,19 @@ class Delegatore:
                  *, tariffa: Callable[[int], float] | None = None,
                  profondita: int = 0, max_figli: int = 6,
                  on_modello_usato: Callable[[str], None] | None = None,
+                 on_evento_figlio: Callable[[str, dict[str, Any]], None]
+                 | None = None,
                  max_paralleli: int = 3,
                  timeout_multi: float = 240.0):
         self._fabbrica = fabbrica          # obiettivo -> Agent
         self._tariffa = tariffa
         self.on_modello_usato = on_modello_usato
+        # Dove mandare gli eventi del figlio oltre al suo `on_event`: la
+        # traccia del turno del padre. La traccia ascolta l'`on_event` del
+        # padre e basta, quindi gli eventi del figlio (tool, fallback,
+        # retry) vivevano solo nel bridge: su disco niente, e un figlio
+        # fermo a zero passi non lasciava nulla da riaprire.
+        self.on_evento_figlio = on_evento_figlio
         self.profondita = profondita
         self.max_figli = max_figli
         self.max_paralleli = max(1, int(max_paralleli))
@@ -300,10 +349,9 @@ class Delegatore:
 
         try:
             figlio = self._fabbrica(testo)
-            # Il modello vero e' quello del provider costruito: la fabbrica
-            # puo' aver ripiegato sul modello del padre quando il routing
-            # non aveva misure. Attribuire il costo a un modello "previsto"
-            # renderebbe il resoconto una congettura.
+            # Il modello vero e' quello del provider costruito (il padre,
+            # o quello scelto per i figli). Attribuire il costo a un
+            # modello "previsto" renderebbe il resoconto una congettura.
             try:
                 modello_vero = str(getattr(
                     getattr(figlio, "provider", None), "model", "") or "")
@@ -314,12 +362,13 @@ class Delegatore:
             if on_creato is not None:
                 try:
                     on_creato(figlio)
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001, S110 - la traccia non ferma il figlio
                     pass
+            self._collega_traccia(figlio, obiettivo)
             stato = figlio.run(testo)
         except Exception as e:  # noqa: BLE001
-            f = Figlio("errore", "", modello=modello, motivo=str(e),
-                       id=id_delega)
+            f = Figlio("errore", "", modello=modello,
+                       motivo=_motivo_errore(e), id=id_delega)
             self._registra(obiettivo, f)
             return f
 
@@ -332,10 +381,10 @@ class Delegatore:
         # chiamandolo in fondo gli si passava il modello della delega
         # precedente — la prima delega costava sempre "non noto".
         if modello and self.on_modello_usato is not None:
-            try:
+            # La callback e' di chi chiama: un suo errore non deve far
+            # cadere la delega che il lavoro l'ha gia' fatto.
+            with contextlib.suppress(Exception):
                 self.on_modello_usato(modello)
-            except Exception:  # noqa: BLE001
-                pass
 
         costo = _costo(stato, self._tariffa)
 
@@ -375,6 +424,38 @@ class Delegatore:
                    motivo=motivo, costo=costo, id=id_delega)
         self._registra(obiettivo, f)
         return f
+
+    def _collega_traccia(self, figlio: Any, obiettivo: str) -> None:
+        """Manda gli eventi del figlio anche a chi li registra su disco.
+
+        Il figlio ha gia' un `on_event` (il bridge del padre, o la scheda
+        del goal): qui non lo si sostituisce, lo si AVVOLGE. Prima del
+        ritorno si chiama quello originale, cosi' lo streaming live resta
+        identico e cambia solo quello che viene ricordato.
+
+        Il tag `figlio` porta l'obiettivo troncato: gli eventi finiscono
+        nella stessa lista di quelli del padre, e senza etichetta non si
+        sa piu' chi ha fatto cosa — con `delega_multi` nemmeno quale dei
+        quattro.
+        """
+        if self.on_evento_figlio is None:
+            return
+        precedente = getattr(figlio, "on_event", None)
+        etichetta = (obiettivo or "").strip()[:80]
+
+        def evento(kind: str, data: dict[str, Any] | None) -> None:
+            try:
+                self.on_evento_figlio(
+                    kind, {"figlio": etichetta, **(data or {})})
+            except Exception:  # noqa: BLE001, S110 - la traccia non ferma il figlio
+                pass
+            if precedente is not None:
+                precedente(kind, data)
+
+        try:
+            figlio.on_event = evento
+        except Exception:  # noqa: BLE001, S110 - un figlio senza on_event va bene
+            pass
 
     def delega_multi(self, obiettivi: list[str], contesto: str = "",
                      *, timeout: float | None = None,
@@ -481,11 +562,9 @@ class Delegatore:
                 # il thread resta vivo e continua a spendere: meglio
                 # scriverlo nel motivo che fingere che sia finito.
                 if ag is not None and hasattr(ag, "request_cancel"):
-                    try:
-                        ag.request_cancel()
-                        fermato = True
-                    except Exception:  # noqa: BLE001
-                        pass
+                    # `request_cancel` alza un flag: non solleva.
+                    ag.request_cancel()
+                    fermato = True
             motivo = (f"non e' partito: la coda ha superato "
                       f"{timeout:.0f}s" if in_coda else
                       f"non ha finito entro {timeout:.0f}s" +
@@ -544,10 +623,9 @@ def riattiva_delega(reg: Any) -> None:
     perché un tool spento non è un errore, è un tool che non c'è.
     """
     for nome in ("delega", "delega_multi"):
-        try:
-            reg.attiva(nome)
-        except Exception:  # noqa: BLE001
-            pass
+        # `attiva` non solleva per un nome assente: il profilo che
+        # nomina un tool non registrato non deve fallire il turno.
+        reg.attiva(nome)
 
 
 def resoconto_multi(obiettivi: list[str], figli: list[Figlio]) -> str:

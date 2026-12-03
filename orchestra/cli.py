@@ -18,6 +18,7 @@ from typing import Any
 
 from . import __version__
 from .agent import Agent, LoopConfig, valore_da_env
+from .dati import CartellaVietata
 from .providers import ambiente, KNOWN_PROVIDERS, NO_KEY_PROVIDERS, base_url_for, ProviderError, build_provider, load_env
 from .tools import SYSTEM_PROMPT, default_registry
 
@@ -263,6 +264,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 from . import nous_auth
                 tok, _ = nous_auth.get_nous_credentials(env)
                 present = bool(tok)
+            except CartellaVietata:
+                raise
             except Exception:
                 present = False
         # stampiamo solo se presente, mai il valore
@@ -307,6 +310,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 from . import nous_auth
                 token, _ = nous_auth.get_nous_credentials(env)
                 has_key = bool(token)
+            except CartellaVietata:
+                raise
             except Exception:
                 has_key = False
         else:
@@ -1173,7 +1178,13 @@ def main(argv: list[str] | None = None) -> int:
     u.set_defaults(func=cmd_update)
 
     args = p.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except CartellaVietata as e:
+        # Un rifiuto non e' un guasto: si stampa il motivo e si esce,
+        # senza un traceback che seppellisca l'unica riga che conta.
+        print(f"{C['r']}rifiuto: {e}{C['x']}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -41,23 +41,20 @@ from .agent import Agent, AgentState, LoopConfig
 # che la nuova orchestra/tools/ (cartella package), Python sceglie il file
 # e ignora la cartella, rompendo gli import da orchestra.tools.memoria etc.
 # Rimuove il file obsoleto se la cartella package esiste già.
+import contextlib
 import os as _os
 _tools_dir = _os.path.join(_os.path.dirname(__file__), "tools")
 _tools_file = _tools_dir + ".py"
 if _os.path.isdir(_tools_dir) and _os.path.isfile(_tools_file):
-    try:
+    with contextlib.suppress(OSError):
         _os.remove(_tools_file)
-    except Exception:
-        pass
 
 # Se la cartella orchestra/tools/ esiste ma manca __init__.py (es. aggiornamento
 # parziale da GitHub), la crea vuota così Python la riconosce come package.
 _tools_init = _os.path.join(_tools_dir, "__init__.py")
 if _os.path.isdir(_tools_dir) and not _os.path.isfile(_tools_init):
-    try:
+    with contextlib.suppress(OSError):
         open(_tools_init, "w", encoding="utf-8").close()
-    except Exception:
-        pass
 
 from .tools import SYSTEM_PROMPT, default_registry
 
@@ -78,8 +75,10 @@ __all__ = [
 # e senza questo file l'elenco delle installazioni sarebbe un elenco di
 # codici: chi ha tre copie di Orchestra non potrebbe scegliere quale
 # salvare.
-try:
+with contextlib.suppress(ImportError, OSError, RuntimeError):
+    # Registrare l'installazione non ferma l'import. Sono le sole
+    # eccezioni che quella strada sa sollevare: import, scrittura su
+    # disco, rifiuto della cartella dentro un repository. Un OSError
+    # in piu' resta inghiottito, un errore di programmazione no.
     from .dati import registra_installazione
     registra_installazione()
-except Exception:
-    pass

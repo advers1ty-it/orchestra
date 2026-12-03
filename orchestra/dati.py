@@ -96,6 +96,15 @@ def _radice_git(cartella: str) -> str | None:
         p = padre
 
 
+class CartellaVietata(RuntimeError):
+    """ORCHESTRA_HOME punta dove i dati finirebbero in un commit.
+
+    E' un `RuntimeError` perche' chi chiama gia' se lo aspetta cosi': il
+    nome serve alla CLI per distinguere questo rifiuto da un errore di
+    programmazione e stamparlo senza traceback.
+    """
+
+
 def _proteggi_cartella_dati(cartella: str) -> None:
     """Impedisce che i dati di Orchestra finiscano in un repository.
 
@@ -122,7 +131,7 @@ def _proteggi_cartella_dati(cartella: str) -> None:
         if os.environ.get("ORCHESTRA_HOME_FORZA") == "1":
             _PROTETTE.add(base)
             return
-        raise RuntimeError(
+        raise CartellaVietata(
             "ORCHESTRA_HOME punta alla radice di un repository git "
             f"({repo}). I dati di Orchestra (permessi, storico, chiavi, "
             "backup) finirebbero nel progetto e potrebbero essere "

@@ -306,6 +306,14 @@ class Session:
         # consigli di una chat finirebbero per citare i file di un'altra.
         self._riepilogo: dict[str, Any] = {}
 
+        # Il registratore della traccia del turno IN CORSO. Lo tiene la
+        # sessione perche' chi deve registrare non sempre e' l'agente:
+        # gli eventi del figlio della delega e l'esito delle deleghe
+        # passano dal bridge, non dall'`on_event` del padre, e senza un
+        # punto comune restavano solo live — su disco niente. None =
+        # nessun turno in corso (o traccia gia' salvata).
+        self._traccia_turno: Any = None
+
         # Il progetto su cui si sta lavorando. Ogni fatto che nasce da
         # un turno porta questa etichetta, ed e' quello che permette
         # di chiedere alla memoria "cosa serve per QUESTO progetto"
@@ -585,6 +593,26 @@ class Session:
                 0, Message(role="system", content=prompt)
             )
 
+    def _traccia_evento(self, tipo: str, dati: dict[str, Any] | None = None) -> None:
+        """Scrive un evento nella traccia del turno, se c'e' un turno.
+
+        La traccia avvolge solo `agent.on_event` del padre. Tutto quello
+        che parla al bridge per conto suo — gli eventi del figlio della
+        delega, e la riga `delega` col suo esito — non ci passava, e
+        dopo un figlio fermo a zero passi non restava niente da
+        guardare: il caso in cui la traccia serve di piu'.
+
+        Non solleva e non blocca: la traccia e' diagnosi, non risultato,
+        e un suo errore non deve fermare il turno che la sta scrivendo.
+        """
+        reg = getattr(self, "_traccia_turno", None)
+        if reg is None:
+            return
+        try:
+            reg.registra(tipo, dati or {})
+        except Exception:  # noqa: BLE001
+            pass
+
     # -- esecuzione --------------------------------------------------------
 
     def attiva_delega(self) -> bool:
@@ -621,23 +649,34 @@ class Session:
             self._fabbrica_figlio,
             tariffa=self._tariffa_delegato,
             on_modello_usato=self._ricorda_modello_delegato,
+            # Gli eventi del figlio finiscono anche nella traccia del
+            # turno di QUESTA sessione: e' l'unica che sa quale turno sta
+            # girando, e il tool `delega` gira dentro quel turno.
+            on_evento_figlio=self._traccia_evento,
         )
 
         def _delega(obiettivo: str, contesto: str = "") -> str:
             if self._delegatore is None:
                 return "[delega non attiva]"
             f = self._delegatore.delega(obiettivo, contesto)
+            evento = {
+                "obiettivo": obiettivo[:160],
+                "esito": f.esito,
+                "passi": f.passi,
+                "modello": f.modello,
+                "costo": f.costo,
+                # Il motivo viaggia anche nella traccia. Senza, un figlio
+                # fermo a zero passi lasciava scritto solo "errore": il
+                # perche' si vedeva nel testo del turno e non nel punto
+                # in cui lo si cerca il giorno dopo.
+                "motivo": f.motivo,
+            }
             # l'evento va al padre, non al figlio: e' cosi' che nella
             # chat si vede che un figlio sta lavorando invece che il
             # padre sembrare fermo
+            self._traccia_evento("delega", evento)
             try:
-                self.bridge.emit("delega", {
-                    "obiettivo": obiettivo[:160],
-                    "esito": f.esito,
-                    "passi": f.passi,
-                    "modello": f.modello,
-                    "costo": f.costo,
-                })
+                self.bridge.emit("delega", evento)
             except Exception:
                 pass
             return f.per_il_padre()
@@ -697,18 +736,22 @@ class Session:
             figli = self._delegatore.delega_multi(
                 [str(o) for o in obiettivi], contesto, timeout=timeout)
             for n, (obiettivo, f) in enumerate(zip(obiettivi, figli), 1):
+                evento = {
+                    "obiettivo": str(obiettivo)[:160],
+                    "esito": f.esito,
+                    "passi": f.passi,
+                    "modello": f.modello,
+                    "costo": f.costo,
+                    "indice": n,
+                    "totale": len(figli),
+                    # Anche qui: quale dei quattro e' morto, e perche'.
+                    "motivo": f.motivo,
+                }
                 # l'evento va al padre: è così che nella chat si vede che
                 # un figlio sta lavorando invece che il padre sembrare fermo
+                self._traccia_evento("delega", evento)
                 try:
-                    self.bridge.emit("delega", {
-                        "obiettivo": str(obiettivo)[:160],
-                        "esito": f.esito,
-                        "passi": f.passi,
-                        "modello": f.modello,
-                        "costo": f.costo,
-                        "indice": n,
-                        "totale": len(figli),
-                    })
+                    self.bridge.emit("delega", evento)
                 except Exception:
                     pass
             from .delega import resoconto_multi
@@ -1266,6 +1309,9 @@ class Session:
         # fino a lì resta, ed è spesso la parte che conta.
         from .traccia import RegistratoreTurno
         reg = RegistratoreTurno(sessione_id=getattr(self, "_sessione_id", None))
+        # Il registratore lo vede anche chi non passa dall'agente: la
+        # riga `delega` e gli eventi del figlio (vedi `_traccia_evento`).
+        self._traccia_turno = reg
         emit_originale = self.agent.on_event
         def emit_con_traccia(kind, data):
             reg.registra(kind, data)
@@ -1290,6 +1336,11 @@ class Session:
             # interno di `_esegui_turno`, in ogni caso (successo, annulla,
             # eccezione). Duplicarlo qui sarebbe lavoro speso due volte.
             traccia_id = reg.salva()
+            # Dopo il salvataggio non c'e' piu' niente da registrare: un
+            # figlio che finisce in ritardo (delega scaduta e poi
+            # conclusa) scriverebbe in un registratore gia' chiuso, e
+            # lasciarlo appeso terrebbe in vita un turno finito.
+            self._traccia_turno = None
             # Riepilogo di fine turno: esito, file toccati, token, costo.
             # Si emette DOPO la traccia, così porta il suo id e si può
             # aprire il dettaglio da lì. Un errore nel riepilogo non deve

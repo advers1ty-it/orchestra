@@ -23,6 +23,7 @@ document.addEventListener("keydown", (e) => {
 // Servizio e modello: due menu, non due righe di chiavi.
 const optProvider = $("opt-provider");
 const optModel = $("opt-model");
+const optModelFiglio = $("opt-model-figlio");
 const optReasoning = $("opt-reasoning");
 const optToolProfile = $("opt-tool-profile");
 const optMaxIters = $("opt-max-iters");
@@ -163,9 +164,14 @@ function disegnaProvider(d) {
       }
     }
 
-async function caricaModelli(prov, preseleziona) {
+async function caricaModelli(prov, preseleziona, figlio) {
   optModel.replaceChildren();
-  if (!prov) { optModel.disabled = true; return; }
+  if (optModelFiglio) optModelFiglio.replaceChildren();
+  if (!prov) {
+    optModel.disabled = true;
+    if (optModelFiglio) optModelFiglio.disabled = true;
+    return;
+  }
   optModel.disabled = true;
   optModel.appendChild(new Option("carico…", ""));
   try {
@@ -175,6 +181,10 @@ async function caricaModelli(prov, preseleziona) {
     if (!r.ok) {
       optModel.appendChild(new Option(d.error || "errore", ""));
       optModel.disabled = true;
+      if (optModelFiglio) {
+        optModelFiglio.replaceChildren(new Option("come il padre", ""));
+        optModelFiglio.disabled = true;
+      }
       return;
     }
     // i gratuiti per primi: sono quelli che si possono usare subito
@@ -194,9 +204,27 @@ async function caricaModelli(prov, preseleziona) {
       const primo = lista.find((m) => m.free) || lista[0];
       optModel.value = primo.id;
     }
+    // Il menu dei figli ha la stessa lista, piu' la voce vuota che vuol
+    // dire "come il padre". Una scelta salvata che questo servizio non
+    // offre resta vuota: meglio ereditare il padre che nascere con un
+    // modello che non esiste qui.
+    if (optModelFiglio) {
+      optModelFiglio.replaceChildren(new Option("come il padre", ""));
+      for (const m of lista) {
+        optModelFiglio.appendChild(new Option(
+          m.short + " · " + (m.free ? "free" : "a pagamento"), m.id));
+      }
+      optModelFiglio.value = (figlio && lista.some((m) => m.id === figlio))
+        ? figlio : "";
+      optModelFiglio.disabled = false;
+    }
   } catch (e) {
     optModel.replaceChildren();
     optModel.appendChild(new Option("connessione fallita", ""));
+    if (optModelFiglio) {
+      optModelFiglio.replaceChildren(new Option("come il padre", ""));
+      optModelFiglio.disabled = true;
+    }
   }
 }
 
@@ -433,6 +461,34 @@ on(optBudgetReset, "click", async () => {
 
 // Lo stesso gesto, nella chat.
 on($("provider-pick"), "change", (e) => cambiaServizio(e.target.value));
+
+on(optModelFiglio, "change", async () => {
+  // Vuoto e' una scelta valida: "come il padre".
+  const m = optModelFiglio.value;
+  optMsg.textContent = "cambio modello dei figli…";
+  try {
+    const r = await fetch("/api/modello-figlio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: m }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      await caricaOpzioni();
+      optMsg.textContent = d.error || ("errore " + r.status);
+      optMsg.className = "small rosso";
+      return;
+    }
+    optMsg.textContent = d.avviso || (m
+      ? "i figli useranno " + m
+      : "i figli useranno il modello del padre");
+    optMsg.className = d.avviso ? "small giallo" : "small verde";
+    await caricaOpzioni();
+  } catch (e) {
+    optMsg.textContent = "cambio fallito: " + e;
+    optMsg.className = "small rosso";
+  }
+});
 
 on(optModel, "change", async () => {
   const m = optModel.value;

@@ -72,4 +72,3 @@ print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)
 sys.exit(1 if FAIL else 0)
-PY

@@ -143,9 +143,9 @@ print("\n[8] Profilo di uso: quante deleghe sono state utili")
 check("due su tre utili", d8.resoconto().startswith("3 deleghe, 2 utili"))
 
 print("\n[9] Il modello dichiarato e' quello vero del figlio")
-# La fabbrica puo' costruire il figlio con un altro modello (per esempio
-# quello del padre, quando il routing non ha misure). Il resoconto deve
-# attribuire il costo a chi ha lavorato, cioe' al provider costruito.
+# Il modello vero e' quello del provider costruito, che la fabbrica puo'
+# aver scelto diverso dal previsto (il figlio usa quello del padre). Il
+# resoconto deve attribuire il costo a chi ha lavorato.
 class ProviderVero:
     model = "modello-vero"
 

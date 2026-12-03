@@ -111,6 +111,7 @@ ATTESE = frozenset({
     "POST /api/memoria/modifica",
     "POST /api/memoria/ottimizza",
     "POST /api/model",
+    "POST /api/modello-figlio",
     "GET /api/modelli",
     "GET /api/models",
     "GET /api/nous/auth/disconnect",

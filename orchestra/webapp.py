@@ -1194,6 +1194,31 @@ class OrchestraApp:
             pass
         return True
 
+    def imposta_modello_figlio(self, model_id: str) -> str:
+        """Il modello dei figli della delega: vuoto = quello del padre.
+
+        Non tocca la sessione: la fabbrica lo legge quando il figlio
+        nasce, quindi la scelta vale dal figlio successivo, senza
+        riavviare. Valida contro il catalogo come `switch_model`: una
+        select che accetta tutto costruisce un client che fallisce solo
+        alla prima chiamata, con un errore che sembra di rete.
+
+        Ritorna "" se la scelta e' anche su disco, altrimenti il motivo
+        per cui non lo e'.
+        """
+        from . import keys as keys_mod
+
+        model_id = (model_id or "").strip()
+        cat = self.catalog
+        if model_id and cat is not None and getattr(cat, "models", None) \
+                and model_id not in cat.models:
+            raise ValueError(
+                f"modello sconosciuto: {model_id}. "
+                f"Disponibili: {', '.join(sorted(cat.models)[:5])}…")
+        self.env["ORCHESTRA_MODEL_FIGLIO"] = model_id
+        return keys_mod.scrivi_o_avviso(ENV_PATH, "ORCHESTRA_MODEL_FIGLIO",
+                                        model_id)
+
     def switch_model(self, model_id: str, *, provider: str | None = None,
                      agente_principale: bool = False,
                      scelta_utente: bool = False) -> None:
@@ -4309,33 +4334,23 @@ class OrchestraApp:
                     percorso = _pr.percorso_di(progetto)
                 except Exception:  # noqa: BLE001
                     percorso = ""
-            # Il routing sceglie per compito. Quando non ha misure
-            # sufficienti restituisce None, che qui vuol dire "lascia il
-            # modello com'e'" — ma il figlio e' nuovo e non ha un "com'e'".
-            # Senza il ripiego sul modello del padre il provider nasce con
-            # `model=""`; per Nous, che non ha un default in
-            # KNOWN_PROVIDERS, ogni chiamata parte con `"model": ""` e
-            # fallisce. E' il motivo per cui la delega falliva quasi sempre
-            # appena il catalogo non aveva punteggi per la categoria.
-            modello = ""
-            if app.catalog is not None and getattr(app.catalog, "models", None):
-                try:
-                    from .routing import instrada as _instrada
-                    scelta = _instrada(app.catalog, obiettivo)
-                    modello = scelta.modello or ""
-                except Exception:
-                    modello = ""
-            if not modello:
-                modello = str(getattr(
-                    getattr(getattr(sess, "agent", None), "provider", None),
-                    "model", "") or "")
-            if not modello:
-                modello = str(env_chiavi.get("ORCHESTRA_MODEL", "") or "")
+            # Il figlio usa lo STESSO modello del padre. Prima lo sceglieva
+            # l'instradamento, e un modello diverso — magari non servibile
+            # dal provider del padre — fermava la delega a zero passi. Solo
+            # un modello scelto in Opzioni per i figli vince su quello del
+            # padre; il ripiego su ORCHESTRA_MODEL resta perche' per Nous il
+            # padre puo' avere `model=""` e ogni chiamata fallirebbe.
+            from .delega import modello_figlio as _modello_figlio
+            modello_padre = (
+                str(getattr(getattr(getattr(sess, "agent", None),
+                                     "provider", None), "model", "") or "")
+                or str(env_chiavi.get("ORCHESTRA_MODEL", "") or ""))
+            modello = _modello_figlio(self.env, modello_padre)
             if not modello:
                 raise RuntimeError(
-                    "delega: nessun modello per il figlio. Il routing non "
-                    "ha scelto e il padre non ne dichiara uno; imposta "
-                    "ORCHESTRA_MODEL o scegli un modello nella sessione.")
+                    "delega: nessun modello per il figlio. Il padre non ne "
+                    "dichiara uno; imposta ORCHESTRA_MODEL o scegli un "
+                    "modello nella sessione.")
 
             from .agent import Agent, LoopConfig, parametri_da_env
             # Il tetto dei passi è quello del PADRE, non un numero fisso.
@@ -4381,12 +4396,15 @@ class OrchestraApp:
                 on_event=lambda kind, data: sess.bridge.emit(
                     "figlio", {"tipo": kind, **(data or {})}),
             )
-            # Stessa catena manuale del padre: se il modello del figlio
-            # cade, i ripieghi sono quelli scelti in Opzioni → Modello,
-            # non una tabella di servizi che l'utente puo' non avere. Il
-            # primario resta il SUO modello (routing o forzato).
+            # Stessa catena manuale del padre: se il suo modello cade, i
+            # ripieghi sono quelli scelti in Opzioni → Modello, non una
+            # tabella di servizi che l'utente puo' non avere. Il modello
+            # del padre chiude la catena: se quello scelto per i figli non
+            # e' servibile, senza di lui il primo errore non ritentabile
+            # fermerebbe tutti i figli a zero passi.
             from .fallback import catena_per_agente
-            figlio.fallback_chain = catena_per_agente(figlio, self.env)
+            figlio.fallback_chain = catena_per_agente(figlio, self.env,
+                ripiego_sicuro=(nome_provider, modello_padre))
             # Il figlio sa su quale progetto lavora: e' lui che mette
             # il blocco del progetto nel prompt e che etichetta i
             # suoi fatti. Senza, il padre lavora sul sito del

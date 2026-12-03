@@ -323,7 +323,7 @@ finally:
     fallback_mod.catena_per_agente = originale_catena
     AgentFinto.mode = "ok"
 
-print("\n[5] Delega nel goal: senza routing eredita il modello del padre")
+print("\n[5] Delega nel goal: eredita il modello del padre, niente catalogo")
 from orchestra import catalog as catalog_mod  # noqa: E402
 from orchestra import routing as routing_mod  # noqa: E402
 
@@ -358,9 +358,13 @@ class AgenteDelega:
 
 class CatalogoDelega:
     models = {"qualcosa": object()}
+    letture = []
 
     @classmethod
     def fetch(cls, nome):
+        # Sentinella: il figlio non ha piu' bisogno del catalogo. La
+        # lettura era una chiamata di rete all'avvio solo per instradare.
+        cls.letture.append(nome)
         return cls()
 
 
@@ -384,9 +388,10 @@ def build_provider_delega(nome, model="", env=None):
 
 
 def instrada_delega(catalogo, obiettivo):
+    # Sentinella: il figlio non passa piu' dal routing. Se qualcuno ce lo
+    # rimettesse, questo contatore lo direbbe invece di lasciar passare
+    # un modello che il provider del padre non sa servire.
     routing_chiamate.append(obiettivo)
-    # Nessuna misura per il compito: il routing non sceglie. Il figlio
-    # deve comunque partire, col modello del padre.
     return SimpleNamespace(modello=None)
 
 
@@ -412,8 +417,22 @@ try:
     check("senza scelta del routing il figlio parte col modello del padre",
           provider_costruiti == ["padre/modello"], str(provider_costruiti))
     check("il figlio risponde al padre", "fatto" in uscita, uscita[:80])
-    check("il routing gira una volta sola", len(routing_chiamate) == 1,
+    check("il figlio non passa piu' dal routing", not routing_chiamate,
           str(routing_chiamate))
+    check("e il catalogo non viene letto per sceglierlo",
+          not CatalogoDelega.letture, str(CatalogoDelega.letture))
+
+    # La scelta esplicita in Opzioni: vince sul modello del padre.
+    provider_costruiti.clear()
+    reg2 = RegistroDelega()
+    attiva2 = G._attacca_delega(
+        reg2, {"ORCHESTRA_PROVIDER": "nous",
+               "ORCHESTRA_MODEL": "padre/modello",
+               "ORCHESTRA_MODEL_FIGLIO": "figlio/scelto"}, 5)
+    reg2.tools["delega"].handler("compito")
+    check("un modello scelto per i figli vince su quello del padre",
+          attiva2 is True and provider_costruiti == ["figlio/scelto"],
+          str(provider_costruiti))
     check("il figlio manda al goal il suo tool_start",
           any(k == "tool_start" and d.get("figlio") is True
               and str(d.get("id", "")).startswith("figlio:")

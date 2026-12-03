@@ -53,9 +53,9 @@ if not app.delega_attiva:
 
 deleg = app.session._delegatore
 
-# Il modello lo sceglie la fabbrica del figlio: routing se ha misure,
-# altrimenti il modello del padre. Il test usa quello che la sessione
-# ha davvero, senza forzare un secondo percorso di scelta.
+# Il modello lo sceglie la fabbrica del figlio: quello del padre, o quello
+# impostato per i figli in Opzioni. Il test usa quello che la sessione ha
+# davvero, senza forzare un secondo percorso di scelta.
 
 # --------------------------------------------------------------------------
 print("\n[1] Un figlio che sa fare il compito")

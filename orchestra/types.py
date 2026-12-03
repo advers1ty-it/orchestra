@@ -40,6 +40,19 @@ def _args_validi(arguments: str) -> str:
     return arguments if isinstance(data, dict) else "{}"
 
 
+# I prefissi con cui i tool riportano un errore come TESTO invece di
+# sollevarlo. La convenzione c'era gia' (`delega._ultimo_progresso` la usava);
+# da qui e' una sola, e `Agent._execute_tool` la applica al risultato. Senza,
+# un "ERRORE: percorso fuori dalla root" contava come riuscito: il circuit
+# breaker non lo vedeva, `tool_errors` non lo contava e la chat mostrava "ok".
+PREFISSI_ERRORE = ("ERRORE", "TIMEOUT", "Errore ")
+
+
+def testo_e_errore(testo: str) -> bool:
+    """True se il testo di un tool riporta un errore, non un risultato."""
+    return str(testo or "").lstrip().startswith(PREFISSI_ERRORE)
+
+
 @dataclass
 class ToolCall:
     """Una richiesta di esecuzione tool emessa dal modello."""
@@ -207,6 +220,10 @@ class ToolResult:
     # strumento di far VEDERE un risultato all'utente senza spendere i
     # token della visione per rimandarlo indietro al modello.
     anteprime: list[str] = field(default_factory=list)
+    # L'esito: False vuol dire che il testo e' un errore, non un risultato.
+    # Prima il ciclo leggeva solo "l'handler ha restituito qualcosa", e un
+    # tool che scriveva "ERRORE: file non trovato" contava come riuscito.
+    ok: bool = True
 
 
 @dataclass

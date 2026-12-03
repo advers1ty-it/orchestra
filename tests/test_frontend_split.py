@@ -178,7 +178,7 @@ const IDS = ["log","main","input","btn-send","btn-cancel","btn-reset","dot","sta
              "bench-free","bench-allfree","bench-models","bench-none","bench-run","bench-status","bench-log","bench-out","bench-close",
              "btn-capacita","capacita","capacita-close","cap-filtro","cap-lista","cap-msg",
              "btn-opzioni","opzioni","opzioni-close","opzioni-deps","opzioni-nota","opt-context-note","opt-max-iters",
-             "opt-model","opt-provider","opt-provider-msg","opt-reasoning","opt-tool-profile","provider-note","provider-pick",
+             "opt-model","opt-model-figlio","opt-provider","opt-provider-msg","opt-reasoning","opt-tool-profile","provider-note","provider-pick",
              "reasoning-pick","routing-cat","routing-go","routing-out","routing-top","scope-note","scope-note-btn","scope-pick",
              "prova-model","prova-out","prova-prompt","prova-run",
              "prior-copertura","prior-go","prior-out",
@@ -254,7 +254,7 @@ globalThis.Option = function (text, value) {
   return o;
 };
 const REG = {};
-const SELECT_IDS = new Set(["model-pick","bench-sample","bench-cat","bench-count","provider-pick","opt-provider","opt-model","opt-tool-profile","opt-reasoning","reasoning-pick","routing-cat","scope-pick"]);
+const SELECT_IDS = new Set(["model-pick","bench-sample","bench-cat","bench-count","provider-pick","opt-provider","opt-model","opt-model-figlio","opt-tool-profile","opt-reasoning","reasoning-pick","routing-cat","scope-pick"]);
 const INPUT_IDS = new Set(["bench-free","bench-allfree","file-input"]);
 IDS.forEach(function (id) {
   if (INPUT_IDS.has(id)) {

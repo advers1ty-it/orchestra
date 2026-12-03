@@ -140,7 +140,7 @@ def tool_immagine() -> Tool:
                 dimensione: str = "", risoluzione: str = "",
                 nome_file: str = "", zone=None, maschera: str = "",
                 morbido: int = 0, elenco_modelli: bool = False,
-                immagine: str = "", operazioni: Any = None,
+                operazioni: Any = None,
                 formato: str = "", qualita: int = 95) -> ToolResult:
         scelta = (azione or "").strip().lower()
         if not scelta:
@@ -157,9 +157,7 @@ def tool_immagine() -> Tool:
                            maschera=maschera, zone=zone, morbido=morbido,
                            risoluzione=risoluzione, elenco_modelli=elenco_modelli)
         if scelta in ("modifica", "monta", "incolla", "edit", "componi"):
-            # `riferimento` e `immagine` sono la stessa domanda ("quale
-            # immagine?"): chi arriva da `genera` usa il primo nome.
-            return _monta(immagine=(immagine or riferimento), operazioni=operazioni,
+            return _monta(immagine=riferimento, operazioni=operazioni,
                           nome_file=nome_file, formato=formato, qualita=qualita)
         return ToolResult(
             text=("ERRORE: serve `azione`. Usa \"genera\" per inventare o "

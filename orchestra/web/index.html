@@ -319,6 +319,13 @@
                       <label>Modello
                         <select id="opt-model" disabled></select>
                       </label>
+                      <!-- I figli della delega: vuoto = stesso modello del
+                           padre. Un modello diverso puo' non reggere i
+                           tool, quindi la scelta e' esplicita e non
+                           automatica. -->
+                      <label>Modello dei figli (delega)
+                        <select id="opt-model-figlio" disabled></select>
+                      </label>
                       <label>Profilo strumenti
                         <select id="opt-tool-profile">
                           <option value="">pieno (tutti)</option>

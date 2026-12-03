@@ -39,6 +39,7 @@ COSA AGGIUNGE, RISPETTO AL SOLO FILE
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from array import array
@@ -199,6 +200,7 @@ class IndiceMemoria:
             self._migra_progetto()
             self._migra_padre()
             self._migra_utili()
+            self._migra_vettori()
             self._conn.executescript(SCHEMA)
             self._conn.commit()
         # I vettori non si garantiscono qui: li scrive `_inserisci` con la
@@ -220,14 +222,12 @@ class IndiceMemoria:
         Percio' si guarda se la colonna c'e' e, se non c'e', si
         aggiunge. Idempotente: la seconda volta non fa niente.
         """
-        try:
+        with contextlib.suppress(sqlite3.Error):  # un DB vecchio non ferma l'apertura
             righe = self._conn.execute("PRAGMA table_info(fatti)").fetchall()
             colonne = {r["name"] for r in righe}
             if "progetto" not in colonne:
                 self._conn.execute(
                     "ALTER TABLE fatti ADD COLUMN progetto TEXT NOT NULL DEFAULT ''")
-        except Exception:  # noqa: BLE001
-            pass
 
     def _migra_padre(self) -> None:
         """Aggiunge `padre` a un indice nato prima di lui.
@@ -238,7 +238,7 @@ class IndiceMemoria:
         un padre ricostruibile qui: si mettono come padre di se stesse,
         e la prima ricostruzione dal file scrive quello vero.
         """
-        try:
+        with contextlib.suppress(sqlite3.Error):  # un DB vecchio non ferma l'apertura
             colonne = {r["name"] for r in
                        self._conn.execute("PRAGMA table_info(fatti)").fetchall()}
             if "padre" not in colonne:
@@ -250,8 +250,28 @@ class IndiceMemoria:
             self._conn.execute(
                 "UPDATE fatti SET padre = testo WHERE padre = ''")
             self._conn.commit()
-        except Exception:  # noqa: BLE001
-            pass
+
+    def _migra_vettori(self) -> None:
+        """Butta una tabella `vettori` con la forma vecchia.
+
+        `CREATE TABLE IF NOT EXISTS` non tocca una tabella che c'e' gia':
+        un `memoria.db` nato prima che `vettori` avesse `testo` resta
+        cosi', e ogni `_salva_vettore` muore su "no such column:
+        testo". Il sintomo vero era la memoria che perdeva l'indice per
+        sempre e ripiegava sul file: 11 s a ogni messaggio. L'indice
+        semantico e' derivato dal testo, quindi si butta e lo rifa' lo
+        SCHEMA — non si perde niente che il file non abbia gia'.
+        """
+        try:
+            righe = self._conn.execute("PRAGMA table_info(vettori)").fetchall()
+        except sqlite3.OperationalError:
+            return
+        colonne = {r["name"] for r in righe}
+        if not colonne or {"testo", "modello", "dim", "dato"}.issubset(colonne):
+            return
+        with self._lock:
+            self._conn.execute("DROP TABLE IF EXISTS vettori")
+            self._conn.commit()
 
     def _migra_utili(self) -> None:
         """Aggiunge la colonna `utili` a un indice nato prima di lei.
@@ -260,15 +280,13 @@ class IndiceMemoria:
         da `usi` che conta solo le ricerche. Serve al ranking semantico:
         un fatto che ha aiutato una volta sale nelle ricerche future.
         """
-        try:
+        with contextlib.suppress(sqlite3.Error):  # un DB vecchio non ferma l'apertura
             colonne = {r["name"] for r in
                        self._conn.execute("PRAGMA table_info(fatti)").fetchall()}
             if "utili" not in colonne:
                 self._conn.execute(
                     "ALTER TABLE fatti ADD COLUMN utili INTEGER NOT NULL DEFAULT 0")
             self._conn.commit()
-        except Exception:  # noqa: BLE001
-            pass
 
     def chiudi(self) -> None:
         with self._lock:

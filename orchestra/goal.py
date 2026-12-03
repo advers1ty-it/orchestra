@@ -1336,19 +1336,12 @@ def _attacca_delega(reg: Any,
         return False
 
     nome_provider = env.get("ORCHESTRA_PROVIDER", "openrouter")
-    env_chiavi = env
 
-    # Il catalogo serve al figlio per scegliere il modello. Se non ce la
-    # fa, il figlio eredita il modello del goal: il default del provider
-    # non basta, perche' Nous non ne ha uno e il figlio partirebbe con
-    # `model=""`.
-    _cat = None
-    try:
-        from .catalog import Catalog
-        from .tools import default_registry
-        _cat = Catalog.fetch(nome_provider)
-    except Exception:
-        _cat = None
+    # Niente catalogo e niente instradamento: il figlio usa il modello del
+    # goal, o quello scelto in Opzioni per i figli. L'instradamento qui era
+    # anche una chiamata di rete all'avvio del goal, e sceglieva un modello
+    # che poi poteva non reggere i tool (delega ferma a zero passi).
+    from .tools import default_registry
 
     passi_padre = max(1, int(max_iterations or 1))
     passi_figlio = max(1, min(passi_padre, 50))
@@ -1359,20 +1352,13 @@ def _attacca_delega(reg: Any,
     figli_ns = count(1)
 
     def fabbrica(obiettivo: str):
-        modello = modello_forzato.get("id") or ""
-        if not modello and _cat is not None:
-            try:
-                from .routing import instrada as _instrada
-                scelta = _instrada(_cat, obiettivo)
-                modello = scelta.modello or ""
-            except Exception:
-                modello = ""
-        if not modello:
-            modello = str(env.get("ORCHESTRA_MODEL", "") or "")
+        from .delega import modello_figlio as _modello_figlio
+        modello = (modello_forzato.get("id")
+                   or _modello_figlio(env, env.get("ORCHESTRA_MODEL", "")))
         if not modello:
             raise RuntimeError(
-                "delega: nessun modello per il figlio. Il routing non ha "
-                "scelto e il goal non dichiara ORCHESTRA_MODEL.")
+                "delega: nessun modello per il figlio. Il goal non dichiara "
+                "ORCHESTRA_MODEL.")
         namespace = f"f{next(figli_ns)}"
 
         def evento_figlio(kind: str, data: dict[str, Any] | None) -> None:
@@ -1395,7 +1381,7 @@ def _attacca_delega(reg: Any,
             on_event(kind, dati)
 
         figlio = Agent(
-            build_provider(nome_provider, model=modello, env=env_chiavi),
+            build_provider(nome_provider, model=modello, env=env),
             default_registry(),
             PROMPT_FIGLIO,
             LoopConfig(max_iterations=passi_figlio,
@@ -1405,10 +1391,15 @@ def _attacca_delega(reg: Any,
         )
         # Anche il figlio della delega: se il suo modello cade, i
         # ripieghi sono quelli scelti, non la tabella di servizi
-        # altrui. Il primario resta il SUO modello, deciso dal
-        # routing o dal recupero.
+        # altrui. Il primario resta il SUO modello (il padre, o quello
+        # scelto in Opzioni); il modello del goal resta l'ultima risorsa,
+        # perche' uno non servibile lo fermerebbe a ZERO passi prima
+        # ancora che il padre lo veda.
         from .fallback import catena_per_agente
-        figlio.fallback_chain = catena_per_agente(figlio, env)
+        figlio.fallback_chain = catena_per_agente(
+            figlio, env,
+            ripiego_sicuro=(nome_provider,
+                            str(env.get("ORCHESTRA_MODEL", "") or "")))
         return figlio
 
     try:

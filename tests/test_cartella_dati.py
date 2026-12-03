@@ -86,6 +86,41 @@ try:
     check("e non tocca il .gitignore del progetto",
           not os.path.exists(os.path.join(repo, ".gitignore")))
 
+    print("\n[5] Il rifiuto arriva al primo uso dei dati, non all'import")
+    os.environ["ORCHESTRA_HOME"] = repo
+    os.environ.pop("ORCHESTRA_HOME_FORZA", None)
+    dati._PROTETTE.clear()
+    radice_codice = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ambiente = dict(os.environ)
+    # Un provider locale e un modello finto: il rifiuto deve arrivare
+    # PRIMA di qualsiasi chiamata di rete, o la prova dipenderebbe da
+    # cosa risponde un server.
+    ambiente["ORCHESTRA_PROVIDER"] = "ollama"
+    ambiente["ORCHESTRA_MODEL"] = "finto"
+    importato = subprocess.run(
+        [sys.executable, "-c", "import orchestra"], cwd=radice_codice,
+        capture_output=True, text=True, env=ambiente)
+    check("import orchestra non fallisce", importato.returncode == 0,
+          (importato.stderr or "")[-300:])
+    check("e non stampa un traceback",
+          "Traceback" not in (importato.stderr or ""))
+
+    # Il confronto e' "prima e dopo", non "la cartella e' vuota":
+    # `repo/dati` esiste dalla prova [1], e quello resta.
+    prima = sorted(os.listdir(repo))
+    avvio = subprocess.run(
+        [sys.executable, "-m", "orchestra.cli", "run", "ciao"],
+        cwd=radice_codice, capture_output=True, text=True, env=ambiente)
+    errore = (avvio.stderr or "")
+    check("il primo uso dei dati rifiuta", avvio.returncode == 2,
+          f"exit {avvio.returncode}: {errore[-300:]}")
+    check("con un messaggio, non un traceback",
+          "ORCHESTRA_HOME" in errore and "Traceback" not in errore,
+          errore[-300:])
+    check("e il rifiuto non aggiunge file nel repository",
+          sorted(os.listdir(repo)) == prima,
+          f"prima {prima}, dopo {sorted(os.listdir(repo))}")
+
     print("\n[4] Fuori da un repository non si scrive niente")
     os.environ.pop("ORCHESTRA_HOME_FORZA", None)
     fuori = tempfile.mkdtemp(prefix="dati-fuori-")

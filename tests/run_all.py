@@ -160,6 +160,14 @@ SUITES = [
     ("webapp-csrf", "test_webapp_csrf.py", True),
     ("webapp-remoto", "test_webapp_remoto.py", True),
     ("webapp-modelli", "test_webapp_models.py", True),
+    # Il modello dei figli della delega: vuoto = quello del padre, e un
+    # menu in Opzioni per sceglierne uno diverso (servibile dal catalogo).
+    ("modello-figlio", "test_modello_figlio.py", True),
+    # Il contratto dei tool: schema, firma, profili e liste. La sonda
+    # dell'audit ha trovato in pochi secondi due scostamenti che
+    # nessun test confrontava: un tool nuovo non deve divergere in
+    # silenzio, e un ERRORE come testo non e' un successo.
+    ("tool-contratto", "test_tool_contratto.py", True),
     # Ogni import deve risolvere su un file tracciato: _guard.py ha
     # dimostrato che un file ignorato rompe solo le installazioni.
     ("file-tracciati", "test_file_tracciati.py", True),

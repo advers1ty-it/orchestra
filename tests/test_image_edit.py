@@ -257,7 +257,7 @@ check("e i due gesti",
       str(tool.schema["properties"]["azione"]))
 # La root del test e' TMP: i percorsi si risolvono li'.
 os.environ["ORCHESTRA_ROOT"] = TMP
-esito = tool.handler(azione="modifica", immagine="non-esiste.png",
+esito = tool.handler(azione="modifica", riferimento="non-esiste.png",
                      operazioni=[{"tipo": "ridimensiona", "larghezza": 100}])
 check("un percorso mancante e' un errore leggibile",
       "ERRORE" in esito.text and "non trovo" in esito.text.lower(), esito.text[:160])
@@ -268,7 +268,7 @@ check("un percorso mancante e' un errore leggibile",
 # a TMP, o il test sporcherebbe il repository con `immagini/`.
 mod_edit._root_progetto = lambda: Path(TMP)
 Path(TMP, "foto.jpg").write_bytes(JPEG)
-esito2 = tool.handler(azione="modifica", immagine="foto.jpg", operazioni=[
+esito2 = tool.handler(azione="modifica", riferimento="foto.jpg", operazioni=[
     {"tipo": "testo", "testo": "DISPONIBILE", "x": "50%", "y": "50%",
      "dimensione": 40, "ancora": "mm"},
 ], nome_file="da-tool")

@@ -203,7 +203,9 @@ def catena_manuale(provider: str, model: str, ripieghi,
     return catena
 
 
-def catena_per_agente(agente, env) -> list[ChainEntry]:
+def catena_per_agente(agente, env, *,
+                      ripiego_sicuro: tuple[str, str] | None = None
+                      ) -> list[ChainEntry]:
     """La catena manuale di un agente gia' costruito.
 
     Un solo posto che legge la configurazione e un solo posto che la
@@ -211,9 +213,30 @@ def catena_per_agente(agente, env) -> list[ChainEntry]:
     provider dell'agente e' l'unica verita' su servizio e modello (il
     percorso di cambio modello lo assegna prima di ricostruire la
     catena), quindi non si passa un nome che potrebbe essere vecchio.
+
+    `ripiego_sicuro` e' l'ULTIMA risorsa, e serve al figlio della
+    delega: il provider/modello che il padre sta gia' usando in questo
+    turno. Di solito il figlio nasce gia' con quel modello, e la voce
+    viene scartata come duplicato; serve quando in Opzioni ne e' stato
+    scelto uno diverso e quel modello non e' servibile (404 di un
+    modello ritirato, 400 di un modello che non regge i tool): senza,
+    il primo errore non ritentabile ferma i figli a ZERO passi.
+    Il modello del padre non e' un servizio in piu' che l'utente non
+    ha: e' quello che sta rispondendo nel resto della chat, e ripiegarci
+    sopra e' tornare al lavoro che si stava gia' facendo.
+
+    Sta dopo i ripieghi scelti a mano, e non li sostituisce: la scelta
+    dell'utente resta quella che vale prima.
     """
     attivo, ripieghi = config_da_env(env)
     prov = getattr(agente, "provider", None)
-    return catena_manuale(getattr(prov, "name", "") or "",
-                          getattr(prov, "model", "") or "",
-                          ripieghi, attivo=attivo)
+    catena = catena_manuale(getattr(prov, "name", "") or "",
+                            getattr(prov, "model", "") or "",
+                            ripieghi, attivo=attivo)
+    if ripiego_sicuro:
+        p, m = ripiego_sicuro
+        if (p and m
+                and not any(e.provider == p and e.model == m
+                            for e in catena)):
+            catena.append(ChainEntry(p, m))
+    return catena

@@ -422,7 +422,8 @@ async function caricaOpzioni() {
     // provider e modello: due menu in alto, non due righe di chiavi
     disegnaProvider(d);
     // Preseleziona il modello vero, non il primo free, o il menu sembra non cambiato.
-    caricaModelli(d.provider || optProvider.value, d.model || null);
+    caricaModelli(d.provider || optProvider.value, d.model || null,
+                  d.model_figlio || "");
 
     // i motori locali arrivano in una richiesta separata: sono una domanda di rete a localhost e possono costare un
     // timeout.

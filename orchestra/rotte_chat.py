@@ -296,6 +296,24 @@ class RotteChat:
                                   f"prossimo avvio: {avviso}")
         self._json(risposta)
 
+    @rotta("POST", "/api/modello-figlio")
+    def _r_post_modello_figlio(self, path: str, body: dict[str, Any],
+                               s: Any) -> None:
+        # Vuoto e' una scelta, non un errore: "come il padre". Il modello
+        # del figlio si legge alla nascita del figlio, quindi qui non si
+        # tocca la sessione e la scelta vale dal figlio successivo.
+        model_id = (body.get("model") or "").strip()
+        try:
+            avviso = self.app.imposta_modello_figlio(model_id)
+        except Exception as e:  # noqa: BLE001 - catalogo o scrittura
+            self._json({"error": f"{type(e).__name__}: {e}"}, 400)
+            return
+        risposta = {"ok": True, "model_figlio": model_id}
+        if avviso:
+            risposta["avviso"] = ("Scelta applicata, ma non salvata per il "
+                                  f"prossimo avvio: {avviso}")
+        self._json(risposta)
+
     @rotta("POST", "/api/permesso/prova")
     def _r_post_permesso_prova(self, path: str, body: dict[str, Any],
                                s: Any) -> None:
