@@ -453,14 +453,45 @@ function tieniRagionamentoInFondo() {
   scrollDown();
 }
 
+// Il nome con cui l'agente firma le risposte: quello scelto dall'utente
+// (identita' o bot attivo), non un nome fisso. Vuoto = "orchestra", che
+// resta il default per chi non ha configurato niente.
+let nomeAgente = "orchestra";
+
+function aggiornaNomeAgente(nome) {
+  const nuovo = String(nome == null ? "" : nome).trim() || "orchestra";
+  if (nuovo === nomeAgente) return;
+  nomeAgente = nuovo;
+  // Le risposte gia' disegnate non si ricostruiscono da sole: senza
+  // questo, rinominare l'agente lascia "orchestra" sulla conversazione
+  // aperta finche' non la si ricarica.
+  log.querySelectorAll(".msg.assistant .role").forEach((n) => {
+    const s = n.querySelector(".role-nome");
+    s.textContent = nuovo;
+    s.title = nuovo;
+  });
+}
+
+// L'etichetta sta su una riga sola: il nome lo sceglie l'utente e puo'
+// essere lungo fino a 40 caratteri, che su uno schermo stretto non ci
+// stanno. Il testo va in uno <span> perche' un testo nudo dentro un flex
+// non si puo' troncare con i puntini: lo stile va sull'elemento.
+function etichettaRuolo(testo) {
+  const r = el("div", "role");
+  const s = el("span", "role-nome", testo);
+  s.title = testo;
+  r.appendChild(s);
+  return r;
+}
+
 function addText(role, text, markdown) {
   const m = el("div", "msg " + role);
   m.setAttribute("data-role", role);
   // L'etichetta e' in italiano: "user" e "assistant" erano parole del
   // protocollo mostrate all'utente, non della sua lingua.
   const etichetta = role === "user" ? "tu"
-    : role === "assistant" ? "orchestra" : role;
-  m.appendChild(el("div", "role", etichetta));
+    : role === "assistant" ? nomeAgente : role;
+  m.appendChild(etichettaRuolo(etichetta));
   const corpo = el("div", "body");
   if (markdown) {
     // Il modello parla markdown: senza rendering si vedono gli asterischi crudi.
@@ -820,6 +851,7 @@ function avviaPollingFallback() {
       const j = await r.json();
       // Applica lo snapshot solo se e' cambiato (evita flicker).
       const snap = j.snapshot || j;
+      if (snap && "agente" in snap) aggiornaNomeAgente(snap.agente);
       if (snap && snap.messages) {
         // Mentre il turno è in corso non ricostruire il DOM: evita flicker e salti.
         // Si aggiornano solo busy e stats; il sync completo arriva a fine turno.
@@ -949,6 +981,9 @@ function handle(kind, d) {
       ready = true;
       renderStats(d);
       loadModels();
+      // "agente" e' il nome della sessione attiva: con un bot e' il suo,
+      // senza e' l'identita' scelta in Opzioni.
+      if ("agente" in d) aggiornaNomeAgente(d.agente);
       // Snapshot di un'altra chat: va ricostruito subito, o il clic cambia solo la riga.
       const cambiaSessione = ("sessione_id" in d) &&
         d.sessione_id !== sessioneSnapshot;

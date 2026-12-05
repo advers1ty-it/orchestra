@@ -274,6 +274,7 @@ class Session:
         system_prompt: str,
         config: LoopConfig | None = None,
         summarize: Any = None,
+        nome: str = "",
     ) -> None:
         self.bridge = EventBridge()
         self._lock = threading.RLock()
@@ -370,6 +371,15 @@ class Session:
         # senza non si puo' riaprire "la conversazione di Grok": si puo'
         # solo riaprire l'ultima di tutte.
         self.bot: str = ""
+        # Il nome con cui l'agente firma le sue risposte in chat: quello
+        # del bot attivo o quello scelto dall'utente nelle Opzioni. Vuoto
+        # = "orchestra", cioe' il default, che resta per chi non ha
+        # configurato nessuna identita'.
+        #
+        # Non si ricava da `bot` qui dentro: il bot e' l'identita' che
+        # possiede la sessione, questo e' l'etichetta da mostrare, e per
+        # l'agente principale (nessun bot) viene dall'identita'.
+        self.nome: str = (nome or "").strip()
         # Quanti passaggi di bot ci sono sopra questo turno. 0 = turno
         # nato dall'utente; 1 = turno chiesto da un altro bot. Il tetto e'
         # 1: un bot puo' chiedere, il bot che riceve non puo' richiedere.
@@ -504,6 +514,10 @@ class Session:
                 "messages": messaggi,
                 "routing": bool(self._routing_attivo),
                 "bot": self.bot,
+                # Come si chiama l'agente in chat: la UI firma le
+                # risposte col nome scelto dall'utente, non con
+                # "orchestra" per tutti.
+                "agente": self.nome,
                 # La UI deve poter mostrare il toggle acceso dopo un
                 # refresh: senza, il piano resta attivo e il bottone
                 # dice il contrario.

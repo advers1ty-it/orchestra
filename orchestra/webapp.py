@@ -1853,6 +1853,10 @@ class OrchestraApp:
                                                           reasoning_level=_testo("ORCHESTRA_REASONING"),
                                                           tool_profile=_testo("ORCHESTRA_TOOL_PROFILE")),
                     summarize=summarizer_llm(_provider),
+                    # L'etichetta delle risposte in chat: il nome del bot
+                    # se c'e', altrimenti quello dell'identita' scelta in
+                    # Opzioni. Vuoto = "orchestra".
+                    nome=nome_bot,
                 )
         # Anche alla nascita la catena e' quella scelta a mano: senza
         # questo, riavviare il server rimetterebbe i ripieghi automatici
@@ -2370,6 +2374,10 @@ class OrchestraApp:
         else:
             target = getattr(self, "_sessione_principale", None)
         if target is not None:
+            # Il nome firma le risposte in chat: si aggiorna qui, o la
+            # conversazione aperta continuerebbe a mostrare "orchestra"
+            # finche' non la si riapre.
+            target.nome = dati["nome"]
             nuovo = identita_mod.componi_prompt(
                 _prompt_base(), dati["nome"], dati["persona"])
             try:

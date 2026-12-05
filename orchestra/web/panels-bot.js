@@ -398,6 +398,10 @@ async function salvaIdentita() {
     const d = await r.json();
     if (d.error) { identitaNota(d.error, true); return; }
     nomePrincipale = (d.nome || "").trim() || "agente principale";
+    // La chat firma le risposte col nome dell'agente: si aggiorna subito,
+    // o resta quello di prima finche' non arriva un altro snapshot (che
+    // su una conversazione lunga costa un payload intero).
+    if (typeof aggiornaNomeAgente === "function") aggiornaNomeAgente(d.agente);
     identitaNota("identità salvata");
     // Il menu in testa e la nota di attivazione leggono dai bot: si ricarica anche quello, altrimenti il nome nuovo
     // resta invisibile finche' non si riapre la pagina.

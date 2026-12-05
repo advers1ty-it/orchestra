@@ -93,7 +93,12 @@ class RotteProgetti:
         except (OSError, ValueError) as e:
             self._json({"error": f"identita' non salvata: {e}"}, 400)
             return
-        self._json({"ok": True, **dati})
+        # Nome con cui firmare le risposte della conversazione ATTIVA:
+        # e' quello della sessione, non l'identita' appena salvata — con
+        # un bot attivo la chat resta del bot. Il client lo usa per
+        # aggiornare l'etichetta subito, senza aspettare uno snapshot.
+        self._json({"ok": True, **dati,
+                    "agente": getattr(s, "nome", "") or ""})
 
     @rotta("POST", "/api/bots/crea")
     def _r_post_bots_crea(self, path: str, body: dict[str, Any],

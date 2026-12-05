@@ -94,6 +94,10 @@ originale_build = webapp.build_provider
 webapp.build_provider = lambda *a, **k: ProviderFinto()
 try:
     sess = webapp.OrchestraApp._make_session("finto", "finto-1")
+    # Con un bot il nome da mostrare e' il suo, non l'identita'
+    # dell'agente principale: arriva gia' alla nascita della sessione.
+    sess_bot = webapp.OrchestraApp._make_session(
+        "finto", "finto-1", nome_bot="Grok")
 finally:
     webapp.build_provider = originale_build
 prompt = sess.agent.system_prompt
@@ -101,6 +105,14 @@ check("la sessione nuova ha il nome", "Gigi" in prompt, prompt[:120])
 check("e la persona", "persona salvata" in prompt)
 check("ma parte dalle regole di Orchestra", prompt.startswith(SYSTEM_PROMPT),
       prompt[:80])
+# Il nome non serve solo al prompt: e' anche la firma delle risposte in
+# chat, che senza viaggerebbe nello snapshot.
+check("la sessione nasce col nome da mostrare in chat",
+      sess.snapshot()["agente"] == "Gigi", str(sess.snapshot().get("agente")))
+check("un bot firma col proprio nome",
+      sess_bot.snapshot()["agente"] == "Grok"
+      and "compito preciso" in sess_bot.agent.system_prompt,
+      sess_bot.agent.system_prompt[:120])
 
 print("\n[4] Salvare a caldo non duplica e non perde la conversazione")
 app = webapp.OrchestraApp.__new__(webapp.OrchestraApp)
@@ -138,16 +150,23 @@ check("il blocco non si duplica a ogni salvataggio",
       app.session.agent.system_prompt[-300:])
 check("il file riflette l'ultimo salvataggio",
       idt.carica() == {"nome": "Nuovo", "persona": SENTINELLA}, str(idt.carica()))
+check("la chat aperta usa subito il nome nuovo",
+      app.session.snapshot()["agente"] == "Nuovo",
+      str(app.session.snapshot().get("agente")))
 app.salva_identita("", "")
 check("svuotare l'identita' toglie il blocco dal prompt",
       "Sei «" not in app.session.agent.system_prompt
       and SENTINELLA not in app.session.agent.system_prompt,
       app.session.agent.system_prompt[-200:])
+check("e riporta la firma al nome di default",
+      app.session.snapshot()["agente"] == "",
+      str(app.session.snapshot().get("agente")))
 
 print("\n[5] Con un bot attivo si aggiorna il principale, non il bot")
 app2 = webapp.OrchestraApp.__new__(webapp.OrchestraApp)
 principale = sessione("PRINCIPALE")
 bot_sess = sessione("BOT")
+bot_sess.nome = "Grok"
 app2._bot_attivo_id = 7
 app2._sessione_principale = principale
 app2.session = bot_sess
@@ -159,6 +178,11 @@ check("il principale conservato viene aggiornato",
       "Capo" in principale.agent.system_prompt
       and "calmo" in principale.agent.system_prompt,
       principale.agent.system_prompt[-120:])
+# La firma della chat segue la sessione ATTIVA: con un bot davanti, la
+# risposta e' del bot, non dell'agente principale appena rinominato.
+check("a chat aperta il nome che cambia e' quello giusto",
+      principale.nome == "Capo" and bot_sess.nome == "Grok",
+      f"{principale.nome!r} / {bot_sess.nome!r}")
 
 print("\n[6] Le rotte HTTP")
 app_http = webapp.OrchestraApp.__new__(webapp.OrchestraApp)
@@ -219,6 +243,8 @@ try:
           and d.get("persona") == "via http", f"{stato} {d}")
     check("POST aggiorna la sessione viva",
           "HttpCapo" in app_http.session.agent.system_prompt)
+    check("POST dice il nome da mostrare in chat",
+          d.get("agente") == "HttpCapo", str(d))
 
     stato, d = richiesta("/api/identita")
     check("GET rilegge il salvataggio",

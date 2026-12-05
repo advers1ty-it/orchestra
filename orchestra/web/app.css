@@ -195,7 +195,9 @@ header select:disabled, header .mp-btn:disabled {
   .logo {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  /* Niente gap: la parola e' testo + <span> per i due colori, e il gap del
+     flex finiva anche in mezzo alla parola ("Orches  tra"). La distanza
+     dall'icona e' un margine sull'icona, che non tocca il testo. */
   font-size: 15.5px;
   font-weight: 650;
   letter-spacing: .15px;
@@ -447,6 +449,16 @@ header select:disabled, header .mp-btn:disabled {
   background: currentColor;
   opacity: .9;
   flex-shrink: 0;
+}
+.msg .role-nome {
+  /* Il nome dell'agente lo sceglie l'utente e arriva a 40 caratteri: su uno
+     schermo stretto andava a capo e il puntino restava orfano sulla riga
+     sotto. Una riga sola, troncata con i puntini; il nome intero sta nel
+     title. min-width:0 serve al flex per lasciarla stringere. */
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .msg .body {
   font-size: 14.5px;
@@ -2735,6 +2747,7 @@ input {
   content: "";
   width: 22px;
   height: 22px;
+  margin-right: 8px;
   background: url("/icon.svg") center / contain no-repeat;
   filter: drop-shadow(0 2px 6px rgba(59, 91, 192, .35));
   flex-shrink: 0;
