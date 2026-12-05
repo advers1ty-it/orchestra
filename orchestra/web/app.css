@@ -1081,9 +1081,14 @@ a.gratis-come:hover { text-decoration: underline; }
   inset: 0;
   z-index: 200;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  /* Centratura con `margin: auto` sul riquadro, non con `align-items`.
+     Un elemento centrato che e' piu' alto della finestra esce dallo
+     schermo da sopra E da sotto, e la parte che esce non si raggiunge
+     nemmeno scorrendo: e' quello che succedeva con un piano lungo, con
+     i pulsanti sotto il bordo. Il margine automatico, quando lo spazio
+     non basta, diventa zero e la modale parte dall'alto. */
   padding: 24px;
+  overflow-y: auto;
   background: rgba(4, 6, 10, .8);
 }
 .permesso.hidden { display: none; }
@@ -1093,8 +1098,28 @@ a.gratis-come:hover { text-decoration: underline; }
   padding: 22px 24px;
   max-width: 560px;
   width: 100%;
+  margin: auto;
+  /* Il riquadro non cresce oltre la finestra: a scorrere e' il testo
+     lungo (un piano puo' essere di quaranta righe), e i pulsanti
+     restano dove sono. */
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  /* Se anche i soli pezzi fissi non entrano (una finestra bassa, una
+     nota lunga nella conferma MCP), il riquadro scorre: meglio il titolo
+     che se ne va che i pulsanti fuori dallo schermo. */
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   border-radius: 16px;
   box-shadow: 0 26px 80px rgba(0, 0, 0, .6);
+}
+/* Titolo, pulsanti, campo di risposta e nota restano fermi: scorre solo
+   il corpo della domanda. */
+.permesso-box > * { flex: 0 0 auto; }
+.permesso-box > .permesso-percorso {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 .permesso-percorso {
   font: 12.5px var(--mono); margin: 12px 0 6px; padding: 9px 11px;
@@ -2675,7 +2700,10 @@ input[type="number"]:focus {
 .progetti-modal-head .ghost { background: transparent; border: none; color: var(--muted); font-size: 18px; cursor: pointer; }
 .progetti-modal-body { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .progetti-modal-col { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.progetti-modal-col:first-child { flex: 1 1 60%; border-right: 1px solid var(--border); }
+/* La colonna scorre solo quando i pezzi fissi non entrano (una finestra
+   bassa): la lista ha gia' il suo scorrimento, ma i campi e «Registra»
+   sotto di lei venivano tagliati via da `overflow: hidden`. */
+.progetti-modal-col:first-child { flex: 1 1 60%; border-right: 1px solid var(--border); overflow-y: auto; }
 .progetti-modal-col:last-child { flex: 1 1 40%; overflow-y: auto; }
 .progetti-modal-titolo-col {
   font-size: 11px;

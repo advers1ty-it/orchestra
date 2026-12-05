@@ -607,24 +607,40 @@ class OrchestraApp:
         return gate
 
     def _canale_agente(self, kind: str, dati: dict[str, Any]) -> None:
-        """Porta un permesso o una domanda a chi sta lavorando, e al telefono.
+        """Porta un permesso o una domanda a chi sta lavorando.
 
-        Due destinazioni, e sono due perche' sono due le cose che possono
-        mancare. La finestra e' quella della sessione che ha emesso: con i
-        bot, `self.session` e' sempre l'agente principale, e mandare la'
-        la domanda di un bot la mostrava nel posto sbagliato (e non la
-        mostrava nel suo). La chat Telegram e' quella del bot che possiede
-        la sessione: senza, chi e' lontano dal computer non ha modo di
-        rispondere, e il turno aspetta cinque minuti per niente.
+        La finestra e' quella della sessione che ha emesso: con i bot,
+        `self.session` e' sempre l'agente principale, e mandare li' la
+        domanda di un bot la mostrava nel posto sbagliato (e non la
+        mostrava nel suo).
+
+        Il telefono non e' una seconda destinazione fissa: riceve solo le
+        domande nate da un messaggio scritto su Telegram. Prima andavano
+        sempre anche li', cosi' chi lavorava dalla finestra vedeva la
+        richiesta di permesso suonare sul telefono, dove non aveva chiesto
+        niente. E chi scrive dal telefono la riceve lo stesso, nella chat
+        del bot che possiede la sessione: senza, aspetterebbe un "no" per
+        scadenza. Fuori da un turno (la prova del canale, un lavoro in un
+        thread suo) si considera la finestra: e' li' che si e' premuto il
+        pulsante.
         """
         from .session import sessione_corrente
 
-        sess = sessione_corrente() or self.session
+        sess = sessione_corrente()
+        if sess is None:
+            # Fuori da un turno la domanda e' stata chiesta dalla finestra:
+            # la prova del canale, un lavoro in un thread suo.
+            sess = self.session
+            da_telegram = False
+        else:
+            da_telegram = bool(getattr(sess, "da_telegram", False))
         if sess is not None:
             try:
                 sess.bridge.emit(kind, dati)
             except Exception:  # noqa: BLE001 - un canale rotto non ferma il tool
                 pass
+        if not da_telegram:
+            return
         try:
             bot_id = int(getattr(sess, "bot_id", 0) or 0)
         except (TypeError, ValueError):

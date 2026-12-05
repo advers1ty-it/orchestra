@@ -54,6 +54,28 @@ def sessione_corrente() -> "Session | None":
     return getattr(_CORRENTE, "sess", None)
 
 
+def origine_turno(canale: str = "") -> bool:
+    """Se il turno che sta per partire e' nato su Telegram.
+
+    `canale` e' quello che passa il ponte quando riceve un messaggio: pieno
+    vuol dire "dal telefono", vuoto "dalla finestra". Un turno pero' puo'
+    nascere DENTRO un altro (un bot che chiede a un bot, `bot_chiedi`): li'
+    il canale non c'e', e l'origine si eredita dal padre. Senza, una
+    richiesta di permesso nata da un messaggio scritto su Telegram finirebbe
+    in una finestra che nessuno sta guardando, e il turno aspetterebbe
+    cinque minuti per un "no".
+
+    Il nome del canale non si legge: serve solo sapere se c'e'. Il testo per
+    il prompt (`agent.canale`) resta un'altra cosa e puo' essere vuoto anche
+    qui — il turno figlio non scrive su Telegram, risponde al bot che l'ha
+    chiamato.
+    """
+    if (canale or "").strip():
+        return True
+    padre = sessione_corrente()
+    return bool(padre is not None and getattr(padre, "da_telegram", False))
+
+
 class EventBridge:
     """Diffusione di eventi thread-safe, con seq numerico per riprendere.
 
@@ -358,6 +380,13 @@ class Session:
         # principale. Serve a chi deve decidere quale chat Telegram deve
         # ricevere una domanda nata qui dentro.
         self.bot_id: int = 0
+        # Se il turno in corso e' nato su Telegram. Lo legge chi emette una
+        # domanda: un permesso chiesto durante un turno nato nella finestra
+        # non deve comparire sul telefono, e uno nato su Telegram si'
+        # (altrimenti chi e' lontano dal computer aspetta un "no" per
+        # scadenza). Una sessione esegue un turno alla volta, quindi non
+        # c'e' il caso di due turni che se lo contendono.
+        self.da_telegram: bool = False
         # La policy del bot (tool e shell ammessi). Vuota = nessun
         # limite oltre al profilo: e' il caso dell'agente principale.
         self._policy: dict[str, list[str]] = {}
@@ -1276,6 +1305,10 @@ class Session:
             # quindi non c'e' il caso in cui due turni se lo contendono.
             # Vuoto = finestra: e' chi chiama dal ponte a dire il contrario.
             self.agent.canale = (canale or "").strip()
+            # Per il recapito di permessi e domande: il ponte Telegram lo
+            # dice passando `canale`, chi non lo passa sta scrivendo dalla
+            # finestra, e un turno figlio eredita l'origine del padre.
+            self.da_telegram = origine_turno(canale)
             # La root isolata si lega al turno QUI, sotto lo stesso lock
             # che lo fa partire. Impostarla prima di `send` aprirebbe
             # una corsa con un turno dell'utente: se quello vincesse,

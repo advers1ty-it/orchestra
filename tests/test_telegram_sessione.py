@@ -709,7 +709,7 @@ check("se il catalogo non risponde lo dice, e non finge zero modelli",
       "Non riesco a leggere" in risposta, cp(risposta))
 
 
-print("\n[15] il canale: la domanda va a chi sta lavorando, e al suo telefono")
+print("\n[15] il canale: la domanda va a chi sta lavorando, al telefono solo se ha scritto da li'")
 
 
 class BridgeFinto:
@@ -721,8 +721,9 @@ class BridgeFinto:
 
 
 class SessCanale:
-    def __init__(self, bot_id):
+    def __init__(self, bot_id, da_telegram=False):
         self.bot_id = bot_id
+        self.da_telegram = da_telegram
         self.bridge = BridgeFinto()
 
 
@@ -741,7 +742,7 @@ app1 = webapp.OrchestraApp.__new__(webapp.OrchestraApp)
 app1.session = SessCanale(0)
 visti = []
 app1._telegram_ponti = {3: PonteCanale(visti)}
-sess3 = SessCanale(3)
+sess3 = SessCanale(3, True)
 session_mod._CORRENTE.sess = sess3
 app1._canale_agente("permission_request", {"id": "p9"})
 session_mod._CORRENTE.sess = None
@@ -752,13 +753,42 @@ check("la domanda va nel bridge della sessione al lavoro, non in quello principa
 check("e alla chat Telegram di quella sessione, non di un'altra",
       visti == [("permission_request", {"id": "p9"})], str(visti))
 
-# Senza una sessione al lavoro si torna al comportamento di prima.
+# Un turno nato nella finestra non deve suonare sul telefono, anche se
+# quel bot ha una chat collegata pronta a ricevere.
 visti.clear()
+sess_web = SessCanale(3, False)
+session_mod._CORRENTE.sess = sess_web
+app1._canale_agente("permission_request", {"id": "p10"})
+session_mod._CORRENTE.sess = None
+check("una richiesta nata nella finestra resta nella finestra",
+      [e[0] for e in sess_web.bridge.eventi] == ["permission_request"]
+      and visti == [], str((sess_web.bridge.eventi, visti)))
+
+# Fuori da un turno (la prova del canale, un lavoro in un thread suo) la
+# domanda va alla finestra principale: e' li' che si e' premuto il pulsante.
 app1._canale_agente("domanda_utente", {"id": "d9"})
-check("fuori da un turno la domanda va all'agente principale",
-      [e[0] for e in app1.session.bridge.eventi] == ["domanda_utente"],
-      str(app1.session.bridge.eventi))
-check("e non a un bot che non c'entra", visti == [], str(visti))
+check("fuori da un turno la domanda va alla finestra, non al telefono",
+      [e[0] for e in app1.session.bridge.eventi] == ["domanda_utente"]
+      and visti == [], str((app1.session.bridge.eventi, visti)))
+
+# L'origine si eredita: un bot che chiede a un bot dentro un turno nato su
+# Telegram non deve far sparire la domanda dalla chat.
+class PadreOrigine:
+    def __init__(self, da_telegram):
+        self.da_telegram = da_telegram
+
+
+check("il canale del ponte basta da solo",
+      session_mod.origine_turno("Telegram (chat «io»)") is True)
+check("senza canale e senza padre si resta nella finestra",
+      session_mod.origine_turno("") is False)
+session_mod._CORRENTE.sess = PadreOrigine(True)
+check("un turno figlio eredita l'origine dal padre",
+      session_mod.origine_turno("") is True)
+session_mod._CORRENTE.sess = PadreOrigine(False)
+check("da un padre nato nella finestra non si diventa Telegram",
+      session_mod.origine_turno("") is False)
+session_mod._CORRENTE.sess = None
 
 print("\n[16] toccare un permesso in chat: decide quello giusto, una volta sola")
 
