@@ -94,6 +94,8 @@ def _on_event(kind: str, data: dict[str, Any]) -> None:
         print(f"{C['dim']}  [{mark}] {data['name']}: {preview}{C['x']}")
     elif kind == "tool_error":
         print(f"{C['r']}  [eccezione] {data['tool']}: {data['error']}{C['x']}")
+    elif kind == "compaction_start":
+        print(f"{C['y']}  [contesto] sto compattando ({data.get('tokens', 0)} token)...{C['x']}")
     elif kind == "compaction":
         r = data
         print(

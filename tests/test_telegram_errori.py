@@ -122,6 +122,40 @@ check("l'evento error finisce nello stato",
 check("il turno risulta finito", stato.get("finito") is True)
 check("lo stato ha sempre il campo errore", "errore" in stato)
 
+# La compattazione si annuncia come un'azione: dal telefono il turno
+# sembra fermo proprio mentre il contesto viene riassunto.
+visti_azione: list = []
+sess_comp = sessione([messaggio("assistant", PRIMA)])
+app._telegram_segui(
+    sess_comp,
+    [{"kind": "compaction_start",
+      "data": {"tokens": 145_000, "limit": 60_000}}],
+    lambda testo, azione=None: visti_azione.append(azione),
+    {"id": 1})
+check("la compattazione si annuncia su Telegram, e dice che riprende",
+      any("compatt" in (a or "") and "riprendo" in (a or "")
+          for a in visti_azione), str(visti_azione))
+
+# Sopra soglia senza niente da potare: chiude la riga di sopra. Sotto
+# soglia l'evento arriva a ogni giro, e li' deve tacere.
+visti_attempt: list = []
+app._telegram_segui(
+    sess_comp,
+    [{"kind": "compaction_attempt",
+      "data": {"tokens": 145_000, "limit": 60_000, "sopra_soglia": True}}],
+    lambda testo, azione=None: visti_attempt.append(azione), {"id": 1})
+check("sopra soglia senza niente da potare si dice anche su Telegram",
+      any("niente da potare" in (a or "") and "145k" in (a or "")
+          for a in visti_attempt), str(visti_attempt))
+visti_attempt.clear()
+app._telegram_segui(
+    sess_comp,
+    [{"kind": "compaction_attempt",
+      "data": {"tokens": 45_000, "limit": 60_000, "sopra_soglia": False}}],
+    lambda testo, azione=None: visti_attempt.append(azione), {"id": 1})
+check("sotto soglia non aggiunge righe",
+      not any(visti_attempt), str(visti_attempt))
+
 # ---------------------------------------------------------------------------
 print("\n[3] Il 429 delle richieste gratuite si spiega")
 

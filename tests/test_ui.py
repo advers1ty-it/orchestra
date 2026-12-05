@@ -426,7 +426,15 @@ try {
   // error e note
   handle("error", {message:"boom"});
   handle("retry", {attempt:1, error:"429"});
+  handle("compaction_start", {tokens:145000, limit:60000});
+  out.notaAvvio = log.children[log.children.length - 1].textContent;
   handle("compaction", {tokens_before:100, tokens_after:40, tools_pruned:3, history_merged:1});
+  // Sotto soglia l'evento arriva a ogni giro: in chat non deve dire niente.
+  const nodiPrima = log.children.length;
+  handle("compaction_attempt", {tokens:45000, limit:60000, sopra_soglia:false});
+  out.attemptSottoSoglia = log.children.length - nodiPrima;
+  handle("compaction_attempt", {tokens:145000, limit:60000, sopra_soglia:true});
+  out.notaAttempt = log.children[log.children.length - 1].textContent;
   handle("cancel_requested", {});
   out.nodesAfterAll = log.all() - 1;  // -1: il nodo log stesso
 
@@ -832,6 +840,15 @@ check("turno completo in ordine",
       res.get("ordineCompleto") == "tool -> tool",
       str(res.get("ordineCompleto")))
 check("gli eventi aggiungono nodi", res.get("nodesAfterAll", 0) > 8, str(res.get("nodesAfterAll")))
+check("sopra soglia senza niente da potare: la chat lo dice",
+      "niente da potare" in str(res.get("notaAttempt", "")),
+      str(res.get("notaAttempt"))[:140])
+check("sotto soglia l'evento non aggiunge righe",
+      res.get("attemptSottoSoglia") == 0, str(res.get("attemptSottoSoglia")))
+check("la compattazione si annuncia mentre parte",
+      "sto compattando" in str(res.get("notaAvvio", ""))
+      and "145k" in str(res.get("notaAvvio", "")),
+      str(res.get("notaAvvio"))[:120])
 check("reset svuota il log", res.get("afterReset") == 0, str(res.get("afterReset")))
 check("snapshot ricostruisce 2 messaggi", res.get("snapshotMsgs") == 2, str(res.get("snapshotMsgs")))
 check("snapshot scarta i messaggi vuoti", res.get("snapshotEmpty") == 0, str(res.get("snapshotEmpty")))

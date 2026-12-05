@@ -155,6 +155,20 @@ check("una conversazione corta non si tocca",
       fit_context(conversazione(giri=2), limit=TETTO_PRATICO,
                   keep_recent=8)["history_merged"] == 0)
 
+print("\n[3b] L'avviso parte prima del lavoro, non dopo")
+# Il riassunto e' una chiamata al modello e puo' durare: chi guarda deve
+# sapere che si sta compattando, o la finestra sembra piantata.
+avvisi: list[int] = []
+fit_context(conversazione(), limit=TETTO_PRATICO, keep_recent=8,
+            avvisa=avvisi.append)
+check("sopra soglia avvisa una volta, coi token attuali",
+      len(avvisi) == 1 and avvisi[0] > TETTO_PRATICO, str(avvisi))
+avvisi.clear()
+fit_context(conversazione(), limit=786_432, keep_recent=8,
+            avvisa=avvisi.append)
+check("sotto soglia non avvisa: non c'e' niente da fare",
+      not avvisi, str(avvisi))
+
 print("\n[4] Compattare piu' volte non accumula riepiloghi")
 msgs3 = conversazione()
 for giro in range(3):

@@ -349,6 +349,7 @@ def fit_context(
     limit: int,
     keep_recent: int = 8,
     summarize: Summarizer | None = None,
+    avvisa: Callable[[int], None] | None = None,
 ) -> dict[str, int]:
     """Porta il contesto sotto `limit` eseguendo le fasi in ordine di costo.
 
@@ -356,13 +357,21 @@ def fit_context(
     non per indovinare: se `tools_pruned` e' sempre 0 la finestra e' semplicemente
     larga; se `history_merged` scatta a ogni turno il riassunto sta lavorando
     troppo e forse il problema e' a monte.
+
+    `avvisa` riceve i token attuali appena si sa che c'e' da lavorare, cioe'
+    prima della potatura e del riassunto: chi chiama lo usa per dire che sta
+    compattando. Senza, il riassunto (una chiamata al modello, quindi
+    lenta) passa per una finestra piantata.
     """
     report = {"tokens_before": 0, "tokens_after": 0, "tools_pruned": 0, "history_merged": 0}
     report["tokens_before"] = count_tokens(messages)
 
     # le fasi sono additive: la seconda deve poter salvare quello che la
     # prima non ha toccato
-    if count_tokens(messages) > limit:
+    # Il conteggio fatto qui sopra basta: rifarlo darebbe lo stesso numero.
+    if report["tokens_before"] > limit:
+        if avvisa is not None:
+            avvisa(report["tokens_before"])
         report["tools_pruned"] = compact_tools(
             messages, keep_recent=keep_recent
         )

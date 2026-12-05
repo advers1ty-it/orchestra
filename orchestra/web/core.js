@@ -1132,6 +1132,22 @@ function handle(kind, d) {
       togliAttesa();
       addNote(`errore tool ${d.tool}: ${d.error}`);
       break;
+    // Il riassunto e' una chiamata al modello e puo' durare: senza questa
+    // riga la chat resta muta per decine di secondi e sembra piantata.
+    case "compaction_start":
+      addNote(`contesto pieno (${Math.round((d.tokens || 0) / 1000)}k token): ` +
+              "sto compattando, riprendo appena ho finito");
+      break;
+    // Sopra soglia ma niente da potare: chiude il discorso aperto da
+    // `compaction_start`, che altrimenti resta senza risposta. Sotto
+    // soglia tace: li' l'evento arriva a ogni giro ed era rumore.
+    case "compaction_attempt":
+      if (d.sopra_soglia) {
+        addNote(`contesto sopra il limite (${Math.round((d.tokens || 0) / 1000)}k ` +
+                `su ${Math.round((d.limit || 0) / 1000)}k token) ma niente da potare: ` +
+                "continuo cosi'.");
+      }
+      break;
     case "compaction":
       addNote(`contesto compattato: ${d.tokens_before} → ${d.tokens_after} token ` +
               `(potati ${d.tools_pruned} tool, fusi ${d.history_merged} turni)`);
@@ -1147,9 +1163,6 @@ function handle(kind, d) {
                 `lavoro piu' piccolo.`);
       }
       break;
-    // Niente nota quando non c'e' nulla da potare: era rumore a ogni turno ("sotto soglia... sta lavorando") e si
-    // confondeva con un vero avanzamento.
-
     case "gira_a_vuoto":
       addNote(`fermato: ripeteva \`${d.tool}\` con gli stessi argomenti, sempre lo stesso errore. ` +
               `Chiudo col lavoro fatto invece di girare a vuoto.`);

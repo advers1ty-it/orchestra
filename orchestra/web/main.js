@@ -779,6 +779,8 @@ async function apriTraccia(id, btn) {
         riga = `GIRA A VUOTO su ${e.dati.tool}`;
       } else if (tipo === "fallback_triggered") {
         riga = `fallback → ${e.dati.model || e.dati.provider}`;
+      } else if (tipo === "compaction_start") {
+        riga = `compattazione in corso (${e.dati.tokens} token)`;
       } else if (tipo === "compaction") {
         riga = `compattazione ${e.dati.tokens_before}→${e.dati.tokens_after}`;
       }

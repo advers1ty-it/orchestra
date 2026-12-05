@@ -497,6 +497,10 @@ class Agent:
             limit=self.config.context_limit,
             keep_recent=self.config.keep_recent,
             summarize=self.summarize,
+            # La potatura vera, e soprattutto il riassunto, possono durare
+            # decine di secondi: chi guarda deve sapere che si sta
+            # compattando, non che si e' piantato.
+            avvisa=lambda token: self._emit("compaction_start", tokens=token),
         )
         if report["tools_pruned"] or report["history_merged"]:
             self.state.compactions += 1

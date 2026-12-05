@@ -312,6 +312,13 @@ check("compaction emette l'evento", any(k == "compaction" for k, _ in EVENTS),
       str({k for k, _ in EVENTS}))
 check("compaction: evento col suo dizionario",
       any(k == "compaction" and "tokens_before" in d for k, d in EVENTS))
+# L'avviso di inizio: senza, il turno sembra fermo mentre riassume.
+tipiK = [k for k, _ in EVENTS]
+check("compaction_start arriva prima di compaction, coi token",
+      "compaction_start" in tipiK and "compaction" in tipiK
+      and tipiK.index("compaction_start") < tipiK.index("compaction")
+      and any(k == "compaction_start" and d.get("tokens", 0) > 0
+              for k, d in EVENTS), str(tipiK[:12]))
 
 # ------------------------------------------------------------ RICERCA E COSTI
 print("\n[9] Ricerca nel progetto, risposte troncate, costo vero")

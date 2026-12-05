@@ -2874,6 +2874,25 @@ class OrchestraApp:
                 nome_tool = str(dati.get("name") or "?")
                 stato["tool"].append(nome_tool)
                 azione = self._telegram_azione(nome_tool, dati.get("args"))
+            elif tipo == "compaction_start":
+                # Il riassunto e' una chiamata al modello e puo' durare
+                # decine di secondi: senza questa riga, dal telefono il
+                # turno sembra fermo proprio mentre sta lavorando.
+                azione = ("contesto pieno: sto compattando, riprendo "
+                          "appena ho finito")
+            elif tipo == "compaction_attempt":
+                # Sopra soglia non c'era niente da potare: chiude la riga
+                # "sto compattando", che altrimenti resta senza seguito.
+                # Sotto soglia l'evento arriva a ogni giro: silenzio.
+                if dati.get("sopra_soglia"):
+                    try:
+                        mila = round(int(dati.get("tokens") or 0) / 1000)
+                        tetto = round(int(dati.get("limit") or 0) / 1000)
+                        dettaglio = f" ({mila}k su {tetto}k token)"
+                    except (TypeError, ValueError):
+                        dettaglio = ""
+                    azione = ("contesto sopra il limite" + dettaglio
+                              + " ma niente da potare: continuo cosi'")
             elif tipo == "thinking":
                 try:
                     stato["giro"] = int(dati.get("iteration") or 0)
