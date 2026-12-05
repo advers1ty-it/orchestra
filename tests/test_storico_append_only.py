@@ -101,13 +101,35 @@ originali = [
     Message(role="assistant", content="risposta tre " + "f" * 220),
 ]
 s.agent.state.messages.extend(originali)
+# Un'azione in mezzo e un output enorme: la compaction li pota o li butta,
+# ma la vista della chat deve continuare a mostrarli come sono stati
+# scambiati (l'output enorme tagliato: il registro e' la vista, non la
+# copia di servizio del contesto).
+s.agent.state.messages.append(Message(
+    role="tool", content="risultato del comando " + "g" * 300,
+    name="run_shell", tool_call_id="call-uno"))
+s.agent.state.messages.append(Message(
+    role="tool", content="dump " + "x" * 20_000,
+    name="run_shell", tool_call_id="call-due"))
 s.agent._maybe_compact()
 compactati = [m.content for m in s.agent.state.messages]
 check("la compaction ha davvero compattato",
       any(c.startswith(RIEPILOGO_TAG) for c in compactati), str(compactati)[:160])
-check("il registro grezzo tiene tutti i turni",
-      len(s.agent.state.messaggi_grezzi) == 6,
-      str(len(s.agent.state.messaggi_grezzi)))
+# La cronologia a schermo non e' il contesto del modello: dopo la
+# compaction `state.messages` ha il riepilogo e due turni, e disegnare
+# quello faceva sembrare cancellata una conversazione intera.
+vista = s.snapshot()["messages"]
+coppie = [(m["role"], m["content"]) for m in vista]
+check("la vista mostra la conversazione intera, azioni comprese",
+      [r for r, _ in coppie].count("assistant") == 3
+      and ("tool", "risultato del comando " + "g" * 300) in coppie,
+      str([r for r, _ in coppie]))
+check("un output enorme resta nel contesto ma nella vista e' tagliato",
+      max(len(c or "") for r, c in coppie if r == "tool") < 9_000,
+      str(max(len(c or "") for r, c in coppie if r == "tool")))
+check("il riepilogo sintetico non compare nella vista",
+      all(not (c or "").startswith(RIEPILOGO_TAG) for _, c in coppie),
+      str(coppie)[:200])
 
 s._salva_su_disco()
 sid_comp = s._sessione_id

@@ -1329,6 +1329,12 @@ class OrchestraApp:
         env = ambiente(ENV_PATH)
         prov = build_provider(provider_name, model=model_id, env=env)
         self.session.agent.provider = prov
+        # Il riassunto della compaction segue il modello, non il provider
+        # di nascita della sessione: senza, dopo un cambio continuava a
+        # chiamare il servizio vecchio e, se non rispondeva, ripiegava in
+        # silenzio sul troncamento — il modello nuovo perdeva memoria dei
+        # turni fusi senza che niente lo dicesse.
+        self.session.aggiorna_riassuntore(prov)
         if bot is not None:
             # Il modello scelto qui e' QUELLO DEL BOT: scriverlo in .env
             # cambierebbe il default di ogni altra identita', e il bot

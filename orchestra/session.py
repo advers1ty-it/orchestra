@@ -428,11 +428,25 @@ class Session:
         perché i token li paga chi li MANDA al modello, non chi li
         mostra nel browser. Nasconderli risparmierebbe zero e toglierebbe
         la storia di cosa ha fatto.
+
+        E si legge dal registro grezzo, non da `state.messages`: dopo una
+        compattazione quello e' il contesto del modello (riepilogo, primo
+        obiettivo, ultimi turni), non la conversazione. Disegnando quello,
+        una chat lunga sembrava cancellarsi da sola a fine turno — la UI
+        ricostruisce la cronologia dallo snapshot ogni volta che il numero
+        di messaggi cambia, e dopo la compaction ne trovava dieci.
         """
         with self._lock:
             st: AgentState = self.agent.state
+            # Registrare qui i messaggi nuovi costa niente (l'elenco e'
+            # gia' scorso) e tiene la vista allineata a quello che l'utente
+            # ha davvero scambiato, anche a turno in corso. Non si protegge
+            # con un try: se fallisse, il ripiego sarebbe `state.messages`,
+            # cioe' proprio la lista compattata che qui non va mostrata.
+            self.agent.preserva_grezzi()
+            sorgente = st.messaggi_grezzi or st.messages
             messaggi = []
-            for m in st.messages:
+            for m in sorgente:
                 # Le coppie assistant/tool sintetiche (nudge, verifica,
                 # steer, gira-a-vuoto) servono al modello, non all'utente:
                 # sono role="tool" con un id inventato, e per poterle
@@ -1713,7 +1727,7 @@ class Session:
             self.agent.preserva_grezzi()
         except Exception:  # noqa: BLE001 - si ripiega sullo stato attuale
             pass
-        grezzi = getattr(st, "messaggi_grezzi", None) or st.messages
+        grezzi = st.messaggi_grezzi or st.messages
         messaggi = [
             {"uid": getattr(m, "uid", ""), "ruolo": m.role,
              "contenuto": m.content, "nome": m.name,
@@ -2059,6 +2073,25 @@ class Session:
             return False
         self.bridge.emit("model_changed", {"model": model_id})
         return True
+
+    def aggiorna_riassuntore(self, provider: Any) -> None:
+        """Lega il riassunto della compaction al provider in uso.
+
+        Il riassuntore nasce con la sessione e resta legato al provider di
+        allora. Dopo un cambio modello continuava a chiamare il servizio
+        vecchio: se quello non rispondeva piu' (modello ritirato, chiave
+        scaduta, servizio diverso) la compaction ripiegava in silenzio sul
+        troncamento testa/coda, e il modello nuovo si ritrovava senza
+        memoria dei turni fusi — la cronologia era nello storico, ma per
+        lui non c'era mai stata.
+        """
+        from .context import summarizer_llm
+
+        if self.agent.summarize is None:
+            # Sessione senza riassunto (si compatta col troncamento): non
+            # e' un difetto, e' una scelta di chi l'ha creata.
+            return
+        self.agent.summarize = summarizer_llm(provider)
 
     def imposta_piano(self, attivo: bool) -> bool:
         """Accende o spegne la modalita' piano, a sessione ferma.

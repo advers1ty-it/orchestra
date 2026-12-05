@@ -56,6 +56,13 @@ ENV_PATH = os.path.join(HERE, ".env")
 MAX_FILE_RECENTI = 8
 MAX_CARATTERI_FILE_RECENTI = 600
 
+# Quanto di un risultato tool entra nel registro della vista. Un solo `cat`
+# di un file grande sono centinaia di migliaia di caratteri, e ogni snapshot
+# li manderebbe al browser: nel riquadro del tool se ne legge comunque una
+# parte, e il testo intero resta nel contesto del modello finche' la
+# compaction non lo pota.
+MAX_CARATTERI_TOOL_VISTA = 8_000
+
 # Quanti piani entrano nel blocco, e quanto puo' essere lunga la nota del
 # progetto. Il blocco si paga a ogni turno: una nota da 5.000 caratteri
 # non e' contesto, e' un secondo prompt.
@@ -439,26 +446,48 @@ class Agent:
             self._emit("contenuto", testo=testo)
 
     def preserva_grezzi(self) -> None:
-        """Copia nel registro i messaggi visibili non ancora archiviati.
+        """Copia nel registro i messaggi scambiati non ancora archiviati.
 
         Va chiamata PRIMA della compaction e di nuovo prima del salvataggio:
         la compaction fonde e sostituisce i turni, quindi dopo non basta
         piu' leggere `state.messages`. I riepiloghi sintetici non entrano
         nel registro: sono un'ottimizzazione del contesto, non un messaggio
         che l'utente ha scambiato.
+
+        Ci entrano anche le chiamate e i risultati dei tool, che lo storico
+        non salva: senza, la cronologia che si ricostruisce dalla vista
+        resterebbe fatta di soli testi, e le azioni sparirebbero dallo
+        schermo mentre il modello le ha ancora (o le ha gia' potate).
+        I risultati piu' lunghi si troncano: il registro e' la vista, non
+        la copia di servizio del contesto.
         """
         from .context import RIEPILOGO_TAG
 
         grezzi = self.state.messaggi_grezzi
         noti = {m.uid for m in grezzi}
         for m in self.state.messages:
-            if m.role not in ("user", "assistant"):
+            if m.role == "system":
                 continue
             if (m.content or "").startswith(RIEPILOGO_TAG):
                 continue
             if m.uid in noti:
                 continue
-            grezzi.append(copy.deepcopy(m))
+            copia = copy.deepcopy(m)
+            # Le immagini di un tool pesano (uno screenshot e' un megabyte
+            # di base64) e nella vista non si disegnano: tenerle qui
+            # vorrebbe dire conservare ogni screenshot della sessione per
+            # niente, mentre i tool li ha gia' lo stato del turno.
+            if getattr(copia, "images", None):
+                copia.images = []
+            # Troncare qui (e non nel testo del modello) limita anche la
+            # memoria: la stringa intera la tiene solo `state.messages`, e
+            # quando la compaction la pota si libera davvero.
+            lungo = len(copia.content or "")
+            if copia.role == "tool" and lungo > MAX_CARATTERI_TOOL_VISTA:
+                copia.content = (copia.content[:MAX_CARATTERI_TOOL_VISTA]
+                                 + f"\n… [{lungo - MAX_CARATTERI_TOOL_VISTA}"
+                                   " caratteri non mostrati]")
+            grezzi.append(copia)
             noti.add(m.uid)
 
     def _maybe_compact(self) -> None:
