@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import urllib.request
+from decimal import ROUND_HALF_UP, Decimal
 
 from _porta import porta_test  # noqa: E402
 
@@ -104,6 +105,23 @@ check("il catalogo c'e'", len(modelli) >= MINIMO, f"{len(modelli)} modelli")
 tmp = os.path.join(os.environ.get("TEMP", "."), "_cat.json")
 with open(tmp, "w", encoding="utf-8") as f:
     json.dump(modelli, f)
+def arrotonda_come_js(valore: float, cifre: int) -> float:
+    """Arrotonda come `toFixed`: la meta' va per eccesso, non al pari.
+
+    `f"{0.125:.2f}"` in Python da' 0.12 (meta' al pari); `(0.125).toFixed(2)`
+    in JS da' 0.13. Su un prezzo che cade esattamente sulla meta' — e con i
+    listini veri capita: `gpt-5.6-cyber` costa 0.0000125 per token, cioe'
+    0.125 per 10k — il test diceva che il codice sbagliava mentre sbagliava
+    la sua aspettativa, e la CI andava rossa senza un difetto da correggere.
+
+    Il `Decimal` nasce dal valore binario, non dalla sua scrittura (`repr`):
+    `toFixed` arrotonda quel numero, e su 0.0135 le due cose non coincidono
+    (0.01, come nel browser).
+    """
+    quanto = Decimal(1).scaleb(-cifre)
+    return float(Decimal(valore).quantize(quanto, rounding=ROUND_HALF_UP))
+
+
 def numero(testo: str) -> float:
     r"""Il primo numero di una stringa etichettata.
 
@@ -177,9 +195,9 @@ for r, m in zip(risultati, modelli):
     # il test menteva sul codice senza accorgersene. Qui la regola e'
     # scritta per esteso, quindi se il codice cambia il test lo dice.
     if atteso >= 0.01:
-        arrotondato = float(f"{atteso:.2f}")
+        arrotondato = arrotonda_come_js(atteso, 2)
     elif atteso >= 0.0001:
-        arrotondato = float(f"{atteso:.5f}")
+        arrotondato = arrotonda_come_js(atteso, 5)
     else:
         arrotondato = float(f"{atteso:.1e}")
     if abs(n - arrotondato) > 1e-9:
@@ -187,6 +205,12 @@ for r, m in zip(risultati, modelli):
     elif abs(n - atteso) > max(1e-9, atteso * 0.02):
         arrotondati.append((r["short"], r["costo"], round(atteso, 6)))
 check("il costo per 10k segue il prezzo", not sbagliati, str(sbagliati[:3]))
+# L'aspettativa deve arrotondare come il codice, non come Python: senza,
+# un prezzo che cade sulla meta' fa rosso il test invece del codice.
+check("l'aspettativa arrotonda come toFixed, non al pari",
+      arrotonda_come_js(0.125, 2) == 0.13
+      and arrotonda_come_js(0.0135, 2) == 0.01,
+      f"{arrotonda_come_js(0.125, 2)} / {arrotonda_come_js(0.0135, 2)}")
 # Non un fallimento: e' un'informazione. Se la lista crescesse, vuol dire
 # che la formattazione sta perdendo informazione che serve a decidere.
 if arrotondati:
