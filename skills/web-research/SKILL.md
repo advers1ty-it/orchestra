@@ -39,6 +39,17 @@ If the install fails (no network, no permissions), say so
 and keep working local-only: search is optional, the rest
 is not.
 
+## If free engines are blocked
+
+`web_cerca` tries the free engines in order first. If all are
+blocked or empty, it tries the configured fallback. Configure
+it in `orchestra/.env` with `ORCHESTRA_WEB_FALLBACK`
+(`searxng`, `brave`, `tavily` or `serper`),
+`ORCHESTRA_WEB_FALLBACK_URL` (SearXNG or custom endpoint) and
+`ORCHESTRA_WEB_FALLBACK_KEY` (Brave, Tavily, Serper). If the
+answer names a missing fallback setting, tell the user which
+variable is missing instead of retrying the same query.
+
 ## Rules
 
 - Cite real URLs you opened, never from memory: an invented

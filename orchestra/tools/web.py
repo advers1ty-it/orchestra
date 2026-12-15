@@ -40,14 +40,17 @@ ha bisogno di nient'altro, ed è la metà più utile delle due.
 from __future__ import annotations
 
 import ipaddress
+import json
+import os
 import re
 import socket
 import time
 import urllib.error
 import urllib.request
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 
+from ..percorsi import ENV_PATH
 from ..types import Tool
 
 
@@ -233,6 +236,128 @@ PAUSA_FRA_MOTORI = 0.5
 GIRI_RICERCA = 2
 PAUSA_SECONDO_GIRO = 2.0
 
+# Fallback configurabile: quando i motori senza chiave sono tutti bloccati,
+# si prova un servizio scelto dall'utente. I nomi sono scelti per essere
+# espliciti nel `.env`; senza `ORCHESTRA_WEB_FALLBACK` il fallback e' spento.
+PROVIDER_FALLBACK = ("searxng", "brave", "tavily", "serper")
+URL_FALLBACK = {
+    "brave": "https://api.search.brave.com/res/v1/web/search",
+    "tavily": "https://api.tavily.com/search",
+    "serper": "https://google.serper.dev/search",
+}
+SECONDI_FALLBACK = 10
+
+
+def _env_ricerca() -> dict[str, str]:
+    """Configurazione della ricerca: `.env` sotto, ambiente sopra."""
+    env: dict[str, str] = {}
+    try:
+        from ..providers import load_env
+        env = load_env(ENV_PATH)
+    except Exception:  # noqa: BLE001 - configurazione assente non blocca
+        env = {}
+    env.update(os.environ)
+    return env
+
+
+def _config_fallback() -> dict[str, str]:
+    env = _env_ricerca()
+    provider = (env.get("ORCHESTRA_WEB_FALLBACK") or "").strip().lower()
+    if provider in ("", "off"):
+        return {}
+    return {
+        "provider": provider,
+        "url": (env.get("ORCHESTRA_WEB_FALLBACK_URL") or "").strip(),
+        "key": (env.get("ORCHESTRA_WEB_FALLBACK_KEY") or "").strip(),
+    }
+
+
+def _http_json(url: str, *, headers: dict[str, str] | None = None,
+               payload: dict[str, Any] | None = None,
+               timeout: float = SECONDI_FALLBACK) -> Any:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"URL del fallback non valido: {url}")
+    corpo = None if payload is None else json.dumps(payload).encode("utf-8")
+    intestazioni = {
+        "User-Agent": "Mozilla/5.0 (compatible; Orchestra/1.0)",
+        "Accept": "application/json",
+    }
+    if headers:
+        intestazioni.update(headers)
+    if corpo is not None:
+        intestazioni.setdefault("Content-Type", "application/json")
+    req = urllib.request.Request(url, data=corpo, headers=intestazioni)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        dati = r.read(TETTO_RISPOSTA_BYTE + 1)
+    if len(dati) > TETTO_RISPOSTA_BYTE:
+        raise RuntimeError("risposta del fallback troppo grande")
+    return json.loads(dati.decode("utf-8", errors="replace"))
+
+
+def _lista_risultati(dati: Any, *chiavi: str) -> list[Any]:
+    for chiave in chiavi:
+        if not isinstance(dati, dict):
+            return []
+        dati = dati.get(chiave)
+    return dati if isinstance(dati, list) else []
+
+
+def _normalizza_fallback(grezzi: Any, *, titolo: str, url: str,
+                         corpo: str) -> list[dict[str, str]]:
+    if not isinstance(grezzi, list):
+        return []
+    out: list[dict[str, str]] = []
+    for r in grezzi:
+        if not isinstance(r, dict):
+            continue
+        t = str(r.get(titolo) or "").strip()
+        u = str(r.get(url) or "").strip()
+        c = str(r.get(corpo) or "").strip()
+        if t or u:
+            out.append({"title": t, "href": u, "body": c})
+    return out
+
+
+def _cerca_fallback(q: str, limite: int,
+                    config: dict[str, str]) -> list[dict[str, str]]:
+    provider = config.get("provider", "")
+    if provider not in PROVIDER_FALLBACK:
+        raise RuntimeError(f"provider di fallback sconosciuto: {provider}")
+    key = config.get("key", "")
+    url = config.get("url", "") or URL_FALLBACK.get(provider, "")
+    if provider != "searxng" and not key:
+        raise RuntimeError(f"manca ORCHESTRA_WEB_FALLBACK_KEY per {provider}")
+    if provider == "searxng":
+        if not config.get("url"):
+            raise RuntimeError("manca ORCHESTRA_WEB_FALLBACK_URL per searxng")
+        base = config["url"].rstrip("/")
+        endpoint = base if base.endswith("/search") else base + "/search"
+        dati = _http_json(endpoint + "?" + urlencode({"q": q,
+                                                       "format": "json"}))
+        grezzi = _lista_risultati(dati, "results")
+        url_chiave, corpo_chiave = "url", "content"
+    elif provider == "brave":
+        dati = _http_json(url + "?" + urlencode({"q": q, "count": limite}),
+                          headers={"X-Subscription-Token": key})
+        grezzi = _lista_risultati(dati, "web", "results")
+        url_chiave, corpo_chiave = "url", "description"
+    elif provider == "tavily":
+        dati = _http_json(url, payload={
+            "api_key": key, "query": q, "max_results": limite,
+            "search_depth": "basic",
+        })
+        grezzi = _lista_risultati(dati, "results")
+        url_chiave, corpo_chiave = "url", "content"
+    else:
+        dati = _http_json(url, headers={"X-API-KEY": key}, payload={
+            "q": q, "num": limite,
+        })
+        grezzi = _lista_risultati(dati, "organic")
+        url_chiave, corpo_chiave = "link", "snippet"
+    return _normalizza_fallback(grezzi, titolo="title", url=url_chiave,
+                                corpo=corpo_chiave)[:limite]
+
 
 def _cerca_in_fila(DDGS: Any, q: str, limite: int) -> tuple[list[dict[str, Any]],
                                                           list[str]]:
@@ -286,36 +411,72 @@ def tool_web_cerca() -> Tool:
         q = (query or "").strip()
         if not q:
             return "Cosa cerco? Serve una query."
-        try:
-            from ddgs import DDGS
-        except ImportError:
-            # Non è un errore dell'agente: è una scelta di chi installa.
-            # Dirgli "non riesco a cercare" senza spiegare perché lo
-            # mandrebbe a riprovare una cosa che non cambia.
-            return ("La ricerca sul web non è installata. Manca la libreria "
-                    "`ddgs`: con `pip install ddgs` si attiva. Il resto di "
-                    "Orchestra funziona senza.")
+        fallback = _config_fallback()
         try:
             limite = max(1, min(int(limite or 5), 10))
-            risultati, provati = _cerca_in_fila(DDGS, q, limite)
-        except Exception as e:
-            # La rete può non rispondere: un DNS che non risolve o un
-            # proxy che blocca. Distinguere il motivo aiuta a capire se
-            # è colpa della query o della connessione.
+        except (TypeError, ValueError) as e:
             return (f"Ricerca fallita: {type(e).__name__}: {e}\n"
                     f"Se il problema è la rete, Orchestra funziona comunque "
                     f"in locale.")
+        risultati: list[dict[str, Any]] = []
+        provati: list[str] = []
+        ddgs_manca = False
+        errore_ddgs = ""
+        errore_fallback = ""
+        try:
+            from ddgs import DDGS
+        except ImportError:
+            DDGS = None
+        if DDGS is None:
+            # Non è un errore dell'agente: è una scelta di chi installa.
+            # Dirgli "non riesco a cercare" senza spiegare perché lo
+            # mandrebbe a riprovare una cosa che non cambia.
+            ddgs_manca = True
+        else:
+            try:
+                risultati, provati = _cerca_in_fila(DDGS, q, limite)
+            except Exception as e:  # noqa: BLE001 - si prova il fallback
+                errore_ddgs = f"{type(e).__name__}: {e}"
+                provati.append(f"ddgs: {type(e).__name__}")
+        if not risultati and fallback:
+            nome_fb = fallback["provider"]
+            try:
+                risultati = _cerca_fallback(q, limite, fallback)
+                provati.append(f"{nome_fb}: {'ok' if risultati else 'vuoto'}")
+            except Exception as e:  # noqa: BLE001 - il fallback non blocca il turno
+                errore_fallback = f"{type(e).__name__}: {e}"
+                provati.append(f"{nome_fb}: {type(e).__name__}")
         if not risultati:
+            if ddgs_manca and not fallback:
+                return ("La ricerca sul web non è installata. Manca la libreria "
+                        "`ddgs`: con `pip install ddgs` si attiva. Il resto di "
+                        "Orchestra funziona senza.")
+            if errore_ddgs and not fallback:
+                return (f"Ricerca fallita: {errore_ddgs}\n"
+                        f"Se il problema è la rete, Orchestra funziona comunque "
+                        f"in locale.")
             # Non e' detto che la query sia vuota: quando tacciono tutti
             # insieme e' quasi sempre il blocco anti-bot, e dirlo evita
             # che chi legge rifaccia la stessa query sperando diverso.
-            return (f"Nessun risultato per: {q}\n"
-                    f"Motori provati: {', '.join(provati) or 'nessuno'}.\n"
-                    f"Se nessuno ha risposto e' quasi sempre un blocco "
-                    f"temporaneo del motore (DuckDuckGo 202, Brave 429, "
-                    f"Mojeek 403): aspetta un minuto e riprova, o cambia le "
-                    f"parole della query. Se conosci gia' l'indirizzo, "
-                    f"`web_leggi` non passa da nessun motore.")
+            righe = [f"Nessun risultato per: {q}",
+                     f"Motori provati: {', '.join(provati) or 'nessuno'}."]
+            if fallback:
+                if errore_fallback:
+                    righe.append(f"Fallback {fallback.get('provider')}: "
+                                 f"{errore_fallback}.")
+                elif ddgs_manca:
+                    righe.append("La libreria `ddgs` non è installata.")
+                righe.append("Controlla ORCHESTRA_WEB_FALLBACK, "
+                             "ORCHESTRA_WEB_FALLBACK_URL e "
+                             "ORCHESTRA_WEB_FALLBACK_KEY nel .env.")
+            else:
+                righe.append(
+                    "Se nessuno ha risposto e' quasi sempre un blocco "
+                    "temporaneo del motore (DuckDuckGo 202, Brave 429, "
+                    "Mojeek 403): aspetta un minuto e riprova, o cambia le "
+                    "parole della query. Se conosci gia' l'indirizzo, "
+                    "`web_leggi` non passa da nessun motore.")
+            return "\n".join(righe)
         righe = []
         for i, r in enumerate(risultati, 1):
             titolo = (r.get("title") or "").strip() or "(senza titolo)"

@@ -106,8 +106,13 @@ from .computer import (
     tool_computer_scroll,
     tool_computer_hotkey,
     tool_computer_clipboard,
+    tool_computer_clipboard_read,
+    tool_computer_clipboard_write,
     tool_computer_window,
-    tool_computer_window_screenshot,  # noqa: E402
+    tool_computer_window_posizione,
+    tool_computer_window_screenshot,
+    tool_computer_screenshot_region,
+    tool_computer_wait,  # noqa: E402
 )
 
 # ---------------------------------------------------------------------------
@@ -243,8 +248,11 @@ def default_registry() -> ToolRegistry:
                  tool_computer_drag(),
                  tool_computer_open(), tool_computer_type(),
                  tool_computer_scroll(), tool_computer_hotkey(),
-                 tool_computer_clipboard(), tool_computer_window(),
+                 tool_computer_clipboard(), tool_computer_clipboard_read(),
+                 tool_computer_clipboard_write(), tool_computer_window(),
+                 tool_computer_window_posizione(),
                  tool_computer_window_screenshot(),
+                 tool_computer_screenshot_region(), tool_computer_wait(),
                  tool_mcp(), tool_email(), tool_telegram(),
                  tool_calendario(), tool_rubrica(), tool_office()):
         registry.registra(tool)

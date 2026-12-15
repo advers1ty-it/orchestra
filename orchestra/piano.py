@@ -59,8 +59,13 @@ TOOL_CHE_CAMBIANO = {
     "computer_scroll",
     "computer_hotkey",
     "computer_clipboard",
+    "computer_clipboard_read",
+    "computer_clipboard_write",
     "computer_window",
+    "computer_window_posizione",
     "computer_window_screenshot",
+    "computer_screenshot_region",
+    "computer_wait",
 }
 
 _L = threading.local()

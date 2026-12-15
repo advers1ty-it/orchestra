@@ -78,8 +78,8 @@ memoria, token o skill. I dati restano in `~/.orchestra`. Le funzioni
 aggiuntive si possono installare anche dopo da **Opzioni → Dipendenze**.
 
 Su Linux l'automazione del mouse, della tastiera e delle finestre richiede
-`xdotool` (X11); senza, i tool del computer dicono cosa manca invece di
-fallire in silenzio. Il rendering e gli screenshot delle pagine web richiedono Google
+`xdotool` (X11) e gli appunti richiedono `xclip` o `xsel`; senza, i tool del
+computer dicono cosa manca invece di fallire in silenzio. Il rendering e gli screenshot delle pagine web richiedono Google
 Chrome o Chromium (il fetch testuale funziona lo stesso). La trascrizione
 audio (`faster-whisper`) e `cloudflared` per il tunnel sono opzionali e si
 installano a parte. L'avvio automatico usa `~/.config/autostart`, quindi
@@ -108,10 +108,12 @@ nascosti dietro una risposta.
 
 **Desktop.** Può scorrere la rotella, premere scorciatoie da tastiera,
 fare click e doppio click, trascinare il mouse, copiare e incollare
-tramite clipboard, catturare una sola finestra e gestire la finestra
-attiva: leggerla, elencare le finestre, attivarla, ridurla, ingrandirla,
-ripristinarla o chiederne la chiusura. Ogni azione chiede il permesso,
-come click e digitazione.
+tramite clipboard, leggere e scrivere gli appunti direttamente, catturare
+una regione o una sola finestra, aspettare una finestra, la sua chiusura o un
+cambiamento dello schermo e gestire la finestra attiva: leggerla,
+elencare le finestre, attivarla, ridurla, ingrandirla, ripristinarla,
+spostarla o ridimensionarla, o chiederne la chiusura. Ogni azione chiede
+il permesso, come click e digitazione.
 
 **Obiettivi autonomi.** Un lavoro lungo parte in background, viene salvato
 su disco e sopravvive al riavvio del programma. Puoi chiuderlo, riaprirlo e
@@ -280,6 +282,13 @@ python3 -m orchestra.cli update --check          # c'è una versione nuova?
 Le dipendenze facoltative (`ddgs` per la ricerca web, `Pillow` per le
 immagini, `pypdf` per i PDF) stanno in `requirements.txt`: senza, Orchestra
 funziona lo stesso e ti dice cosa manca quando serve.
+
+Se i motori gratuiti della ricerca web bloccano le richieste, `web_cerca`
+può usare un fallback configurato in `orchestra/.env`:
+`ORCHESTRA_WEB_FALLBACK=searxng|brave|tavily|serper`,
+`ORCHESTRA_WEB_FALLBACK_URL` (per SearXNG o un endpoint alternativo) e
+`ORCHESTRA_WEB_FALLBACK_KEY` (per Brave, Tavily e Serper). Senza queste
+variabili il fallback resta spento.
 
 Per contribuire o capire com'è fatto: `python tests/run_all.py` esegue la
 suite completa. La stessa suite gira su GitHub Actions a ogni push, su

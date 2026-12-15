@@ -13,9 +13,13 @@ Some jobs live outside files and browsers: desktop apps,
 system dialogs, installers. Tools: `computer_screenshot`
 (capture), `screenshot_view` (show the capture to the model),
 `computer_click` (click, double click), `computer_drag` (drag),
-`computer_clipboard` (copy, paste), `computer_window_screenshot`
-(one window only), `computer_type` (type), `computer_open`
-(open an app). Real side effects every time.
+`computer_clipboard` (copy, paste), `computer_clipboard_read` (read
+text), `computer_clipboard_write` (write text),
+`computer_window_posizione` (move or resize a window),
+`computer_window_screenshot` (one window only),
+`computer_screenshot_region` (one screen region),
+`computer_wait` (wait for a window or screen change), `computer_type` (type),
+`computer_open` (open an app). Real side effects every time.
 
 ## How
 

@@ -2,9 +2,10 @@
 
 Su Windows non richiede dipendenze: usa PowerShell + System.Drawing e
 System.Windows.Forms. Su Linux usa, se presenti, `xdotool` per mouse,
-rotella, tastiera e finestre, e `grim`/`gnome-screenshot`/`scrot`/
-ImageMagick per lo schermo. Sono opzionali: se mancano, il tool dice quale
-comando installare invece di far finta che l'operazione sia riuscita.
+rotella, tastiera e finestre, `xclip` o `xsel` per gli appunti, e
+`grim`/`gnome-screenshot`/`scrot`/ImageMagick per lo schermo. Sono
+opzionali: se mancano, il tool dice quale comando installare invece di far
+finta che l'operazione sia riuscita.
 
 Oltre a click, testo e apertura di programmi, i tool coprono la rotella,
 le scorciatoie da tastiera e la finestra attiva. Ogni azione che tocca il
@@ -14,12 +15,14 @@ tastiera.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -35,22 +38,26 @@ def _comando_linux(nome: str) -> str:
 def _messaggio_linux(manca: str) -> str:
     return (f"Automazione del computer non disponibile: manca {manca}. "
             "Su Linux servono xdotool (X11) per mouse, tastiera e finestre, "
-            "e uno tra grim, gnome-screenshot, scrot o ImageMagick per lo "
-            "schermo.")
+            "xclip o xsel per gli appunti, e uno tra grim, gnome-screenshot, "
+            "scrot o ImageMagick per lo schermo.")
 
 
-def _run_linux(argv: list[str], timeout: int = 30) -> tuple[int, str, str]:
+def _run_linux(argv: list[str], timeout: int = 30,
+               input_testo: str | None = None,
+               strip_output: bool = True) -> tuple[int, str, str]:
     try:
         r = subprocess.run(
-            argv, text=True, capture_output=True, timeout=timeout,
-            encoding="utf-8", errors="replace")
+            argv, input=input_testo, text=True, capture_output=True,
+            timeout=timeout, encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return 1, "", f"programma non trovato: {argv[0]}"
     except subprocess.TimeoutExpired:
         return 1, "", f"timeout {timeout}s"
     except Exception as e:  # noqa: BLE001
         return 1, "", f"{type(e).__name__}: {e}"
-    return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
+    out = r.stdout or ""
+    return (r.returncode, out.strip() if strip_output else out,
+            (r.stderr or "").strip())
 
 
 def _consento(azione: str, dettagli: str) -> bool:
@@ -104,6 +111,46 @@ def _scratch_path(name: str) -> Path:
     return base / name
 
 
+def _cattura_linux(comandi: tuple[tuple[str, list[str]], ...], out: Path,
+                   manca: str) -> None:
+    for nome, argv in comandi:
+        if not _comando_linux(nome):
+            continue
+        rc, testo, err = _run_linux(argv)
+        if rc == 0 and out.exists():
+            return
+        if err or testo:
+            raise RuntimeError(err or testo)
+    raise RuntimeError(_messaggio_linux(manca))
+
+
+def _cattura_schermo_linux(out: Path) -> None:
+    _cattura_linux((
+        ("grim", ["grim", str(out)]),
+        ("gnome-screenshot", ["gnome-screenshot", "-f", str(out)]),
+        ("scrot", ["scrot", "-o", str(out)]),
+        ("import", ["import", "-window", "root", str(out)]),
+    ), out, "uno strumento per lo screenshot")
+
+
+def _cattura_schermo_windows(out: Path) -> str:
+    out_s = str(out).replace("'", "''")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
+        "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+        "$img=New-Object System.Drawing.Bitmap($b.Width,$b.Height); "
+        "$g=[System.Drawing.Graphics]::FromImage($img); "
+        "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); "
+        "$img.Save('%s', [System.Drawing.Imaging.ImageFormat]::Png); "
+        "$g.Dispose(); $img.Dispose(); "
+        "Write-Output ($b.Width.ToString()+'x'+$b.Height.ToString())"
+    ) % out_s
+    rc, out_txt, err = _run_pw(script)
+    if rc != 0 or err or not out.exists():
+        raise RuntimeError(err or out_txt or "motivo sconosciuto")
+    return out_txt
+
+
 def tool_computer_screenshot() -> Tool:
     def handler(nome_file: str = "") -> str:
         if not nome_file:
@@ -112,38 +159,19 @@ def tool_computer_screenshot() -> Tool:
             nome_file += ".png"
         out = _scratch_path(nome_file)
         os.makedirs(out.parent, exist_ok=True)
+        try:
+            if LINUX:
+                _cattura_schermo_linux(out)
+            else:
+                out_txt = _cattura_schermo_windows(out)
+        except RuntimeError as e:
+            msg = str(e)
+            if msg.startswith("Automazione del computer non disponibile"):
+                return msg
+            return f"Screenshot fallito: {msg}"
         if LINUX:
-            comandi = (
-                ("grim", ["grim", str(out)]),
-                ("gnome-screenshot", ["gnome-screenshot", "-f", str(out)]),
-                ("scrot", ["scrot", "-o", str(out)]),
-                ("import", ["import", "-window", "root", str(out)]),
-            )
-            for nome, argv in comandi:
-                if not _comando_linux(nome):
-                    continue
-                rc, testo, err = _run_linux(argv)
-                if rc == 0 and out.exists():
-                    return (f"Screenshot salvato: {out} "
-                            f"({out.stat().st_size} byte)")
-                if err or testo:
-                    return f"Screenshot fallito: {err or testo}"
-            return _messaggio_linux("uno strumento per lo screenshot")
-        out_s = str(out).replace("'", "''")
-        script = (
-            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
-            "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
-            "$img=New-Object System.Drawing.Bitmap($b.Width,$b.Height); "
-            "$g=[System.Drawing.Graphics]::FromImage($img); "
-            "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); "
-            "$img.Save('%s', [System.Drawing.Imaging.ImageFormat]::Png); "
-            "$g.Dispose(); $img.Dispose(); "
-            "Write-Output ($b.Width.ToString()+'x'+$b.Height.ToString())"
-        ) % out_s
-        rc, out_txt, err = _run_pw(script)
-        if rc != 0 or err or not out.exists():
-            return ("Screenshot fallito: "
-                    + (err or out_txt or "motivo sconosciuto"))
+            return (f"Screenshot salvato: {out} "
+                    f"({out.stat().st_size} byte)")
         return (f"Screenshot salvato: {out} ({out_txt}, "
                 f"{out.stat().st_size} byte)")
 
@@ -159,6 +187,122 @@ def tool_computer_screenshot() -> Tool:
                     "type": "string",
                     "description": "PNG file name to create (optional)."}},
                 "required": []},
+        handler=handler,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Screenshot di una regione
+# ---------------------------------------------------------------------------
+
+def _cattura_regione_windows(x: int, y: int, larghezza: int, altezza: int,
+                            out: Path) -> None:
+    out_s = str(out).replace("'", "''")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
+        "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+        f"if ({x} -lt 0 -or {y} -lt 0 -or ({x}+{larghezza}) -gt $b.Width -or "
+        f"({y}+{altezza}) -gt $b.Height) {{ throw 'regione fuori dallo schermo' }}; "
+        f"$img=New-Object System.Drawing.Bitmap({larghezza},{altezza}); "
+        "$g=[System.Drawing.Graphics]::FromImage($img); "
+        f"$g.CopyFromScreen({x},{y},0,0,$img.Size); "
+        f"$img.Save('{out_s}', [System.Drawing.Imaging.ImageFormat]::Png); "
+        "$g.Dispose(); $img.Dispose(); "
+        f"Write-Output '{larghezza}x{altezza}'"
+    )
+    rc, out_txt, err = _run_pw(script)
+    if rc != 0 or err or not out.exists() or out.stat().st_size == 0:
+        raise RuntimeError(err or out_txt or "cattura regione fallita")
+
+
+def _dimensioni_schermo_linux() -> tuple[int, int] | None:
+    """Dimensioni dello schermo X11, se xdotool e' disponibile."""
+    xdotool = _comando_linux("xdotool")
+    if not xdotool:
+        return None
+    rc, testo, _ = _run_linux([xdotool, "getdisplaygeometry"])
+    if rc != 0:
+        return None
+    parti = testo.split()
+    if len(parti) < 2:
+        return None
+    try:
+        larghezza, altezza = int(parti[0]), int(parti[1])
+    except (TypeError, ValueError):
+        return None
+    if larghezza <= 0 or altezza <= 0:
+        return None
+    return larghezza, altezza
+
+
+def _cattura_regione_linux(x: int, y: int, larghezza: int, altezza: int,
+                           out: Path) -> None:
+    limiti = _dimensioni_schermo_linux()
+    if limiti is not None:
+        schermo_w, schermo_h = limiti
+        if x + larghezza > schermo_w or y + altezza > schermo_h:
+            raise RuntimeError("regione fuori dallo schermo")
+    _cattura_linux((
+        ("grim", ["grim", "-g", f"{x},{y} {larghezza}x{altezza}",
+                   str(out)]),
+        ("scrot", ["scrot", "-o", "-a",
+                   f"{x},{y},{larghezza},{altezza}", str(out)]),
+    ), out, "uno tra grim o scrot per lo screenshot di una regione")
+
+
+def tool_computer_screenshot_region() -> Tool:
+    def handler(x: int, y: int, larghezza: int, altezza: int,
+                nome_file: str = "") -> str:
+        try:
+            x = int(x); y = int(y)
+            larghezza = int(larghezza); altezza = int(altezza)
+        except (TypeError, ValueError):
+            return "ERRORE: x, y, larghezza e altezza devono essere interi."
+        if x < 0 or y < 0:
+            return "ERRORE: x e y devono essere maggiori o uguali a zero."
+        if larghezza <= 0 or altezza <= 0:
+            return "ERRORE: larghezza e altezza devono essere positive."
+        nome = str(nome_file or "regione.png").strip() or "regione.png"
+        if not nome.lower().endswith(".png"):
+            nome += ".png"
+        if not _consento("computer_screenshot_region",
+                         f"catturare la regione {larghezza}x{altezza} "
+                         f"in ({x},{y})"):
+            return _negato("screenshot regione")
+        try:
+            out = _scratch_path(nome)
+            os.makedirs(out.parent, exist_ok=True)
+            if LINUX:
+                _cattura_regione_linux(x, y, larghezza, altezza, out)
+            else:
+                _cattura_regione_windows(x, y, larghezza, altezza, out)
+            if not out.exists() or out.stat().st_size == 0:
+                raise RuntimeError("file screenshot non creato")
+            return (f"Screenshot regione salvato: {out} "
+                    f"({out.stat().st_size} byte)")
+        except Exception as e:  # noqa: BLE001 - un tool non fa cadere il turno
+            return f"Screenshot regione fallito: {type(e).__name__}: {e}"
+
+    return Tool(
+        name="computer_screenshot_region",
+        description=(
+            "Captures only a screen region to a PNG file. Give absolute x and "
+            "y coordinates plus width and height. It does not capture the "
+            "rest of the screen. It asks for permission like the other "
+            "desktop tools."
+        ),
+        schema={"type": "object", "properties": {
+            "x": {"type": "integer",
+                  "description": "Left X coordinate on the screen."},
+            "y": {"type": "integer",
+                  "description": "Top Y coordinate on the screen."},
+            "larghezza": {"type": "integer",
+                          "description": "Region width in pixels."},
+            "altezza": {"type": "integer",
+                        "description": "Region height in pixels."},
+            "nome_file": {"type": "string",
+                          "description": "PNG file name to create (optional)."}},
+            "required": ["x", "y", "larghezza", "altezza"]},
         handler=handler,
     )
 
@@ -698,6 +842,117 @@ def tool_computer_hotkey() -> Tool:
 # Appunti
 # ---------------------------------------------------------------------------
 
+_CLIPBOARD_MARKER = "ORCHESTRA_CLIPBOARD_B64:"
+
+
+def _clipboard_read_windows() -> str:
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "$t = [System.Windows.Forms.Clipboard]::GetText(); "
+        f"'{_CLIPBOARD_MARKER}' + "
+        "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t))"
+    )
+    rc, out, err = _run_pw(script)
+    if rc != 0 or err:
+        raise RuntimeError(err or out or "PowerShell non ha letto gli appunti")
+    if not out.startswith(_CLIPBOARD_MARKER):
+        raise RuntimeError("risposta di PowerShell non valida")
+    return base64.b64decode(out[len(_CLIPBOARD_MARKER):]).decode("utf-8")
+
+
+def _clipboard_write_windows(testo: str) -> None:
+    b64 = base64.b64encode(testo.encode("utf-8")).decode("ascii")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        f"$t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}')); "
+        "if ($t.Length -eq 0) { [System.Windows.Forms.Clipboard]::Clear() } "
+        "else { [System.Windows.Forms.Clipboard]::SetDataObject($t, $true) }"
+    )
+    rc, out, err = _run_pw(script)
+    if rc != 0 or err:
+        raise RuntimeError(err or out or "PowerShell non ha scritto gli appunti")
+
+
+def _clipboard_linux_comando() -> tuple[str, list[str]]:
+    xclip = _comando_linux("xclip")
+    if xclip:
+        return "xclip", [xclip, "-selection", "clipboard"]
+    xsel = _comando_linux("xsel")
+    if xsel:
+        return "xsel", [xsel, "--clipboard"]
+    raise RuntimeError(_messaggio_linux("xclip o xsel"))
+
+
+def _clipboard_read_linux() -> str:
+    nome, comando = _clipboard_linux_comando()
+    argomenti = comando + (["-o"] if nome == "xclip" else ["--output"])
+    rc, out, err = _run_linux(argomenti, strip_output=False)
+    if rc != 0:
+        raise RuntimeError(err or out or f"{nome} non ha letto gli appunti")
+    return out
+
+
+def _clipboard_write_linux(testo: str) -> None:
+    nome, comando = _clipboard_linux_comando()
+    argomenti = comando + (["-i"] if nome == "xclip" else ["--input"])
+    rc, out, err = _run_linux(argomenti, input_testo=testo)
+    if rc != 0:
+        raise RuntimeError(err or out or f"{nome} non ha scritto gli appunti")
+
+
+def tool_computer_clipboard_read() -> Tool:
+    def handler() -> str:
+        if not _consento("computer_clipboard_read", "leggere il testo negli appunti"):
+            return _negato("lettura appunti")
+        try:
+            testo = (_clipboard_read_linux() if LINUX
+                     else _clipboard_read_windows())
+        except Exception as e:  # noqa: BLE001 - un tool non fa cadere il turno
+            return f"ERRORE: {type(e).__name__}: {e}"
+        if not testo:
+            return "Appunti vuoti."
+        return f"Testo negli appunti:\n{testo}"
+
+    return Tool(
+        name="computer_clipboard_read",
+        description=(
+            "Reads the clipboard as text without sending keyboard shortcuts. "
+            "It asks for permission like the other desktop tools."
+        ),
+        schema={"type": "object", "properties": {}, "required": []},
+        handler=handler,
+    )
+
+
+def tool_computer_clipboard_write() -> Tool:
+    def handler(testo: str = "") -> str:
+        contenuto = "" if testo is None else str(testo)
+        if not _consento("computer_clipboard_write",
+                         "scrivere il testo negli appunti"):
+            return _negato("scrittura appunti")
+        try:
+            if LINUX:
+                _clipboard_write_linux(contenuto)
+            else:
+                _clipboard_write_windows(contenuto)
+        except Exception as e:  # noqa: BLE001 - un tool non fa cadere il turno
+            return f"ERRORE: {type(e).__name__}: {e}"
+        return f"Testo scritto negli appunti ({len(contenuto)} caratteri)."
+
+    return Tool(
+        name="computer_clipboard_write",
+        description=(
+            "Writes text to the clipboard without sending keyboard shortcuts. "
+            "It asks for permission like the other desktop tools."
+        ),
+        schema={"type": "object", "properties": {
+            "testo": {"type": "string",
+                      "description": "Text to write to the clipboard."}},
+            "required": ["testo"]},
+        handler=handler,
+    )
+
+
 def tool_computer_clipboard() -> Tool:
     def handler(azione: str = "copia") -> str:
         a = str(azione or "").strip().lower()
@@ -751,6 +1006,8 @@ public class OrchestraWin {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 }
@@ -972,6 +1229,138 @@ def _azione_finestra_linux(wid: int, azione: str) -> None:
         esegui("windowclose", str(wid))
     else:
         raise RuntimeError(f"azione finestra sconosciuta: {azione}")
+
+
+def _posiziona_finestra_windows(hwnd: int, x: int | None,
+                                 y: int | None, larghezza: int | None,
+                                 altezza: int | None) -> None:
+    nx_expr = "$r.Left" if x is None else str(int(x))
+    ny_expr = "$r.Top" if y is None else str(int(y))
+    nw_expr = "($r.Right - $r.Left)" if larghezza is None else str(int(larghezza))
+    nh_expr = "($r.Bottom - $r.Top)" if altezza is None else str(int(altezza))
+    script = _PS_WIN_TYPES + f'''
+$h = [IntPtr]{int(hwnd)}
+if ([OrchestraWin]::IsIconic($h) -or [OrchestraWin]::IsZoomed($h)) {{
+    [OrchestraWin]::ShowWindowAsync($h, 9) | Out-Null
+    Start-Sleep -Milliseconds 150
+}}
+$r = New-Object 'OrchestraWin+RECT'
+[OrchestraWin]::GetWindowRect($h, [ref]$r) | Out-Null
+$nx = {nx_expr}
+$ny = {ny_expr}
+$nw = {nw_expr}
+$nh = {nh_expr}
+if ($nw -le 0 -or $nh -le 0) {{ throw 'dimensioni non valide' }}
+$ok = [OrchestraWin]::SetWindowPos($h, [IntPtr]::Zero, $nx, $ny, $nw, $nh, 0x0014)
+if ($ok) {{ 'ok' }} else {{ 'no' }}
+'''
+    rc, out, err = _run_pw(script)
+    if rc != 0 or err:
+        raise RuntimeError(err or out
+                           or "PowerShell non ha spostato la finestra")
+    if (out or "").strip().lower() != "ok":
+        raise RuntimeError("Windows non ha confermato lo spostamento")
+
+
+def _posiziona_finestra_linux(wid: int, x: int | None, y: int | None,
+                               larghezza: int | None,
+                               altezza: int | None) -> None:
+    xdotool = _comando_linux("xdotool")
+    if not xdotool:
+        raise RuntimeError(_messaggio_linux("xdotool"))
+    _run_linux([xdotool, "windowmap", str(wid)])
+    attuale = _geometria_linux(wid, xdotool)
+    if x is not None or y is not None:
+        nx = attuale["x"] if x is None else int(x)
+        ny = attuale["y"] if y is None else int(y)
+        rc, out, err = _run_linux([
+            xdotool, "windowmove", "--sync", str(wid), str(nx), str(ny),
+        ])
+        if rc != 0:
+            raise RuntimeError(err or out or "xdotool windowmove fallito")
+    if larghezza is not None or altezza is not None:
+        nw = attuale["larghezza"] if larghezza is None else int(larghezza)
+        nh = attuale["altezza"] if altezza is None else int(altezza)
+        if nw <= 0 or nh <= 0:
+            raise RuntimeError("dimensioni non valide")
+        rc, out, err = _run_linux([
+            xdotool, "windowsize", "--sync", str(wid), str(nw), str(nh),
+        ])
+        if rc != 0:
+            raise RuntimeError(err or out or "xdotool windowsize fallito")
+
+
+def tool_computer_window_posizione() -> Tool:
+    def handler(titolo: str = "", processo: str = "",
+                x: int | None = None, y: int | None = None,
+                larghezza: int | None = None,
+                altezza: int | None = None) -> str:
+        try:
+            nx = None if x is None else int(x)
+            ny = None if y is None else int(y)
+            nw = None if larghezza is None else int(larghezza)
+            nh = None if altezza is None else int(altezza)
+        except (TypeError, ValueError):
+            return "ERRORE: x, y, larghezza e altezza devono essere interi."
+        if nx is None and ny is None and nw is None and nh is None:
+            return "ERRORE: serve almeno x, y, larghezza o altezza."
+        if (nw is not None and nw <= 0) or (nh is not None and nh <= 0):
+            return "ERRORE: larghezza e altezza devono essere positive."
+        t = str(titolo or "").strip()
+        p = str(processo or "").strip()
+        sposta = nx is not None or ny is not None
+        ridimensiona = nw is not None or nh is not None
+        if sposta and ridimensiona:
+            operazione = "spostare e ridimensionare"
+            risultato = "spostata e ridimensionata"
+        elif sposta:
+            operazione, risultato = "spostare", "spostata"
+        else:
+            operazione, risultato = "ridimensionare", "ridimensionata"
+        dettaglio = f"{operazione} la finestra {t or p or 'attiva'}"
+        if not _consento("computer_window_posizione", dettaglio):
+            return _negato("posizione finestra")
+        try:
+            finestra = dict(_finestra_corrente(t, p))
+            if not finestra.get("id"):
+                raise RuntimeError("finestra senza identificatore")
+            if LINUX:
+                _posiziona_finestra_linux(int(finestra["id"]), nx, ny, nw, nh)
+            else:
+                _posiziona_finestra_windows(int(finestra["id"]), nx, ny, nw, nh)
+            for chiave, valore in (("x", nx), ("y", ny),
+                                   ("larghezza", nw), ("altezza", nh)):
+                if valore is not None:
+                    finestra[chiave] = valore
+            return f"Finestra {risultato}: {_formatta_finestra(finestra)}"
+        except Exception as e:  # noqa: BLE001 - un tool non fa cadere il turno
+            return f"ERRORE: {type(e).__name__}: {e}"
+
+    return Tool(
+        name="computer_window_posizione",
+        description=(
+            "Moves, resizes or moves and resizes a desktop window. Choose a "
+            "window with titolo or processo; without them it uses the active "
+            "window. Give x and y to move, larghezza and altezza to resize; "
+            "omitted values stay unchanged. It asks for permission like the "
+            "other desktop tools."
+        ),
+        schema={"type": "object", "properties": {
+            "titolo": {"type": "string",
+                       "description": "Part of the window title, case-insensitive."},
+            "processo": {"type": "string",
+                         "description": "Part of the process name, case-insensitive."},
+            "x": {"type": "integer",
+                  "description": "New left X coordinate (optional)."},
+            "y": {"type": "integer",
+                  "description": "New top Y coordinate (optional)."},
+            "larghezza": {"type": "integer",
+                          "description": "New width in pixels (optional)."},
+            "altezza": {"type": "integer",
+                        "description": "New height in pixels (optional)."}},
+            "required": []},
+        handler=handler,
+    )
 
 
 def _formatta_finestra(finestra: dict[str, Any]) -> str:
@@ -1226,5 +1615,127 @@ def tool_computer_window_screenshot() -> Tool:
             "processo": {"type": "string",
                          "description": "Part of the process name, case-insensitive."}},
             "required": []},
+        handler=handler,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Attesa per finestre e schermo
+# ---------------------------------------------------------------------------
+
+_WAIT_INTERVALLO = 0.25
+
+
+def _adesso() -> float:
+    return time.monotonic()
+
+
+def _pausa(secondi: float) -> None:
+    time.sleep(secondi)
+
+
+def _firma_schermo(percorso: Path) -> bytes:
+    try:
+        percorso.unlink()
+    except FileNotFoundError:
+        pass
+    if LINUX:
+        _cattura_schermo_linux(percorso)
+    else:
+        _cattura_schermo_windows(percorso)
+    if not percorso.exists() or percorso.stat().st_size == 0:
+        raise RuntimeError("screenshot dello schermo non creato")
+    return percorso.read_bytes()
+
+
+def _attesa_finestra(t: str, p: str, secondi: float,
+                     chiudi: bool) -> str:
+    scadenza = _adesso() + secondi
+    bersaglio = t or p
+    while True:
+        finestre = _finestre_linux() if LINUX else _finestre_windows()
+        trovate = [f for f in finestre if _corrisponde_finestra(f, t, p)]
+        if chiudi and not trovate:
+            return f"Finestra chiusa: {bersaglio}."
+        if not chiudi and trovate:
+            return f"Finestra trovata: {_formatta_finestra(trovate[0])}"
+        if _adesso() >= scadenza:
+            if chiudi:
+                return (f"Tempo scaduto: la finestra {bersaglio} "
+                        "e' ancora aperta.")
+            return f"Tempo scaduto: nessuna finestra corrisponde a {bersaglio}."
+        _pausa(min(_WAIT_INTERVALLO, max(0.0, scadenza - _adesso())))
+
+
+def _attesa_schermo(secondi: float) -> str:
+    with tempfile.TemporaryDirectory(prefix="orchestra_wait_") as tmp:
+        percorso = Path(tmp) / "schermo.png"
+        prima = _firma_schermo(percorso)
+        scadenza = _adesso() + secondi
+        while True:
+            if _adesso() >= scadenza:
+                return (f"Tempo scaduto: schermo invariato dopo "
+                        f"{secondi:g} secondi.")
+            _pausa(min(_WAIT_INTERVALLO, max(0.0, scadenza - _adesso())))
+            corrente = _firma_schermo(percorso)
+            if corrente != prima:
+                return "Schermo cambiato."
+
+
+def tool_computer_wait() -> Tool:
+    def handler(azione: str = "finestra", titolo: str = "",
+                processo: str = "", secondi: float = 10) -> str:
+        a = str(azione or "finestra").strip().lower()
+        a = {"window": "finestra", "window_closed": "finestra_chiusa",
+             "screen": "schermo", "chiusa": "finestra_chiusa"}.get(a, a)
+        if a not in ("finestra", "finestra_chiusa", "schermo"):
+            return ("ERRORE: azione non valida. Usa finestra, "
+                    "finestra_chiusa o schermo.")
+        try:
+            durata = float(secondi)
+        except (TypeError, ValueError):
+            return "ERRORE: secondi deve essere un numero."
+        if not 0 <= durata <= 60:
+            return "ERRORE: secondi deve essere tra 0 e 60."
+        t = str(titolo or "").strip()
+        p = str(processo or "").strip()
+        if a in ("finestra", "finestra_chiusa") and not (t or p):
+            return ("ERRORE: serve titolo o processo per aspettare "
+                    "una finestra.")
+        if a == "schermo":
+            dettaglio = "aspettare un cambiamento dello schermo"
+        elif a == "finestra":
+            dettaglio = f"aspettare la finestra {t or p}"
+        else:
+            dettaglio = f"aspettare la chiusura della finestra {t or p}"
+        if not _consento("computer_wait", dettaglio):
+            return _negato("attesa")
+        try:
+            if a == "schermo":
+                return _attesa_schermo(durata)
+            return _attesa_finestra(t, p, durata, a == "finestra_chiusa")
+        except Exception as e:  # noqa: BLE001 - un tool non fa cadere il turno
+            return f"ERRORE: {type(e).__name__}: {e}"
+
+    return Tool(
+        name="computer_wait",
+        description=(
+            "Waits for a desktop condition without clicking or typing. "
+            "Actions: finestra waits for a window matching titolo or "
+            "processo; finestra_chiusa waits until it is gone; schermo "
+            "waits until the screen image changes. secondi is the maximum "
+            "wait in seconds. It asks for permission like the other "
+            "desktop tools."
+        ),
+        schema={"type": "object", "properties": {
+            "azione": {"type": "string",
+                       "description": "finestra, finestra_chiusa or schermo."},
+            "titolo": {"type": "string",
+                       "description": "Part of the window title, case-insensitive."},
+            "processo": {"type": "string",
+                         "description": "Part of the process name, case-insensitive."},
+            "secondi": {"type": "number",
+                        "description": "Maximum wait in seconds (default 10, max 60)."}},
+            "required": ["azione"]},
         handler=handler,
     )

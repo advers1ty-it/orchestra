@@ -1,5 +1,5 @@
 """I tool desktop nuovi: rotella, scorciatoie, finestre, click, drag,
-appunti e screenshot di una finestra.
+appunti (anche lettura e scrittura dirette) e screenshot di una finestra.
 
 Il test non tocca il desktop vero: sostituisce `_run_pw` e `_run_linux` e
 controlla i comandi costruiti. La parte che conta e' che ogni azione passi
@@ -10,6 +10,7 @@ azioni finestra siano sintatticamente validi.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -36,7 +37,10 @@ def check(nome: str, cond: bool, dettaglio: str = "") -> None:
 
 r = default_registry()
 NOMI = ("computer_scroll", "computer_hotkey", "computer_window",
-        "computer_drag", "computer_clipboard", "computer_window_screenshot")
+        "computer_drag", "computer_clipboard", "computer_clipboard_read",
+        "computer_clipboard_write", "computer_window_screenshot",
+        "computer_window_posizione", "computer_screenshot_region",
+        "computer_wait")
 
 print("\n[1] Registro, profili e modalita' piano")
 for nome in NOMI:
@@ -57,8 +61,12 @@ check("auto: 'doppio click' sceglie pieno",
       profilo_per_testo("fai doppio click") == "pieno")
 check("auto: 'usa il clipboard' sceglie pieno",
       profilo_per_testo("usa il clipboard") == "pieno")
+check("auto: 'leggi gli appunti' sceglie pieno",
+      profilo_per_testo("leggi gli appunti") == "pieno")
 check("auto: 'screenshot della finestra' sceglie pieno",
       profilo_per_testo("fai uno screenshot della finestra") == "pieno")
+check("auto: 'aspetta un cambiamento dello schermo' sceglie pieno",
+      profilo_per_testo("aspetta un cambiamento dello schermo") == "pieno")
 
 print("\n[2] I permessi restano davanti a ogni azione")
 permessi: list[tuple[str, str]] = []
@@ -66,6 +74,7 @@ chiamate_piattaforma: list[tuple[str, object]] = []
 consento_originale = C._consento
 run_pw_originale = C._run_pw
 run_linux_originale = C._run_linux
+linux_originale = C.LINUX
 C._consento = lambda azione, dettagli: (permessi.append((azione, dettagli))
                                         or False)
 C._run_pw = lambda script, timeout=30: (
@@ -73,24 +82,36 @@ C._run_pw = lambda script, timeout=30: (
 C._run_linux = lambda argv, timeout=30: (
     chiamate_piattaforma.append(("linux", argv)) or (0, "", ""))
 try:
-    for nome, argomenti in (
-        ("computer_scroll", {"direzione": "giu", "quantita": 2}),
-        ("computer_hotkey", {"tasti": "ctrl+c"}),
-        ("computer_click", {"x": 1, "y": 2, "doppio": True}),
-        ("computer_drag", {"x1": 1, "y1": 2, "x2": 3, "y2": 4}),
-        ("computer_clipboard", {"azione": "copia"}),
-        ("computer_clipboard", {"azione": "incolla"}),
-        ("computer_window_screenshot", {"titolo": "Documento"}),
-        *(("computer_window", {"azione": azione})
-          for azione in ("info", "elenca", "attiva", "riduci",
-                         "ingrandisci", "ripristina", "chiudi")),
-    ):
-        esito = r.get(nome).handler(**argomenti)
-        etichetta = nome + (f" {argomenti['azione']}"
-                            if "azione" in argomenti else "")
-        check(f"{etichetta}: nega senza permesso",
-              "negata" in esito.lower(), esito)
+    for piattaforma in (False, True):
+        C.LINUX = piattaforma
+        for nome, argomenti in (
+            ("computer_scroll", {"direzione": "giu", "quantita": 2}),
+            ("computer_hotkey", {"tasti": "ctrl+c"}),
+            ("computer_click", {"x": 1, "y": 2, "doppio": True}),
+            ("computer_drag", {"x1": 1, "y1": 2, "x2": 3, "y2": 4}),
+            ("computer_clipboard", {"azione": "copia"}),
+            ("computer_clipboard", {"azione": "incolla"}),
+            ("computer_clipboard_read", {}),
+            ("computer_clipboard_write", {"testo": "prova"}),
+            ("computer_window_posizione",
+             {"titolo": "Documento", "x": 10, "y": 20}),
+            ("computer_wait", {"azione": "finestra", "titolo": "Documento"}),
+            ("computer_wait", {"azione": "schermo"}),
+            ("computer_screenshot_region",
+             {"x": 0, "y": 0, "larghezza": 100, "altezza": 100}),
+            ("computer_window_screenshot", {"titolo": "Documento"}),
+            *(("computer_window", {"azione": azione})
+              for azione in ("info", "elenca", "attiva", "riduci",
+                             "ingrandisci", "ripristina", "chiudi")),
+        ):
+            esito = r.get(nome).handler(**argomenti)
+            etichetta = nome + (f" {argomenti['azione']}"
+                                if "azione" in argomenti else "")
+            sistema = "Linux" if piattaforma else "Windows"
+            check(f"{etichetta} ({sistema}): nega senza permesso",
+                  "negata" in esito.lower(), esito)
 finally:
+    C.LINUX = linux_originale
     C._consento = consento_originale
     C._run_pw = run_pw_originale
     C._run_linux = run_linux_originale
@@ -456,6 +477,8 @@ check("Linux: xdotool ctrl+v",
       str(linux[-1]))
 
 print("\n[10] Screenshot di una sola finestra")
+finestra_corrente_prima = C._finestra_corrente
+scratch_path_prima = C._scratch_path
 finestra_shot = {"id": 101, "titolo": "Documento", "processo": "notepad",
                  "pid": 1, "x": 10, "y": 20,
                  "larghezza": 800, "altezza": 600}
@@ -507,6 +530,298 @@ with tempfile.TemporaryDirectory() as tmp:
     check("Linux: import usa solo la finestra",
           linux[-1] == ["/usr/bin/import", "-window", "101", str(uscita)],
           str(linux[-1]))
+C._finestra_corrente = finestra_corrente_prima
+C._scratch_path = scratch_path_prima
+
+print("\n[11] Lettura e scrittura diretta degli appunti")
+C.LINUX = False
+pw.clear()
+C._run_pw = lambda script, timeout=30: (
+    pw.append(script)
+    or (0, "ORCHESTRA_CLIPBOARD_B64:" + base64.b64encode(
+        "Ciao Orchestra\nSeconda riga".encode("utf-8")).decode("ascii"), ""))
+read_clip = r.get("computer_clipboard_read").handler
+write_clip = r.get("computer_clipboard_write").handler
+esito = read_clip()
+check("Windows: lettura appunti eseguita",
+      "Ciao Orchestra" in esito and "Seconda riga" in esito, esito)
+script_lettura = pw[-1]
+check("Windows: lettura usa Clipboard.GetText",
+      "Clipboard]::GetText()" in script_lettura, script_lettura[:300])
+pw.clear()
+C._run_pw = lambda script, timeout=30: (pw.append(script) or (0, "", ""))
+testo_scritto = "Testo con à\nSeconda riga"
+esito = write_clip(testo=testo_scritto)
+script_scrittura = pw[-1]
+check("Windows: scrittura appunti eseguita", "scritto" in esito, esito)
+check("Windows: scrittura usa SetDataObject",
+      "SetDataObject(" in script_scrittura, script_scrittura[:300])
+codificato = base64.b64encode(testo_scritto.encode("utf-8")).decode("ascii")
+check("Windows: scrittura codifica il testo",
+      codificato in script_scrittura, script_scrittura[:300])
+esito = write_clip(testo="")
+check("Windows: scrittura vuota usa Clear",
+      "Clipboard]::Clear()" in pw[-1], pw[-1][:300])
+C._run_pw = lambda script, timeout=30: (0, "ORCHESTRA_CLIPBOARD_B64:", "")
+esito = read_clip()
+check("Windows: lettura appunti vuoti", "vuoti" in esito, esito)
+if ps:
+    for etichetta, script in (("lettura", script_lettura),
+                              ("scrittura", script_scrittura)):
+        errore = errore_sintassi_powershell(ps, script)
+        check(f"PowerShell: sintassi appunti {etichetta} valida",
+              not errore, errore[:300])
+
+C.LINUX = True
+linux.clear()
+C._comando_linux = lambda nome: "/usr/bin/xclip" if nome == "xclip" else ""
+richieste_clip: list[tuple[list[str], dict[str, object]]] = []
+
+
+def fake_linux_clip(argv: list[str], timeout: int = 30,
+                     input_testo: str | None = None,
+                     strip_output: bool = True):
+    richieste_clip.append((argv, {"input": input_testo,
+                                  "strip": strip_output}))
+    if "-o" in argv:
+        return 0, "Testo\ncon nuova riga\n", ""
+    return 0, "", ""
+
+
+C._run_linux = fake_linux_clip
+esito = read_clip()
+check("Linux: lettura appunti eseguita",
+      "Testo\ncon nuova riga\n" in esito, esito)
+argv, kw = richieste_clip[-1]
+check("Linux: xclip legge gli appunti",
+      argv == ["/usr/bin/xclip", "-selection", "clipboard", "-o"]
+      and kw["strip"] is False, f"{argv} {kw}")
+testo_linux = "Testo\ncon nuova riga\n"
+esito = write_clip(testo=testo_linux)
+check("Linux: scrittura appunti eseguita", "scritto" in esito, esito)
+argv, kw = richieste_clip[-1]
+check("Linux: xclip scrive gli appunti",
+      argv == ["/usr/bin/xclip", "-selection", "clipboard", "-i"]
+      and kw["input"] == testo_linux, f"{argv} {kw}")
+C._comando_linux = lambda nome: "/usr/bin/xsel" if nome == "xsel" else ""
+C._run_linux = lambda argv, timeout=30, input_testo=None, strip_output=True: (
+    richieste_clip.append((argv, {"input": input_testo,
+                                  "strip": strip_output}))
+    or (0, "Da xsel", ""))
+esito = read_clip()
+argv, kw = richieste_clip[-1]
+check("Linux: xsel legge gli appunti",
+      argv == ["/usr/bin/xsel", "--clipboard", "--output"]
+      and "Da xsel" in esito, f"{argv} {esito}")
+
+print("\n[12] Attesa per finestre e schermo")
+C.LINUX = False
+finestre_windows_prima = C._finestre_windows
+finestre_linux_prima = C._finestre_linux
+orologio = {"t": 0.0}
+C._adesso = lambda: orologio["t"]
+C._pausa = lambda sec: orologio.__setitem__("t", orologio["t"] + sec)
+wait = r.get("computer_wait").handler
+finestra_wait = {"id": 101, "titolo": "Documento - Editor",
+                 "processo": "notepad", "pid": 1, "x": 10, "y": 20,
+                 "larghezza": 800, "altezza": 600}
+chiamate_finestre = {"n": 0}
+
+
+def fake_finestre_wait():
+    chiamate_finestre["n"] += 1
+    return [] if chiamate_finestre["n"] == 1 else [finestra_wait]
+
+
+C._finestre_windows = fake_finestre_wait
+orologio["t"] = 0.0
+esito = wait(azione="finestra", titolo="Documento", secondi=2)
+check("Windows: attesa finestra trovata",
+      "trovata" in esito and "Documento" in esito, esito)
+C._finestre_windows = lambda: []
+orologio["t"] = 0.0
+esito = wait(azione="finestra", titolo="Assente", secondi=0.5)
+check("Windows: attesa finestra va in timeout",
+      "scaduto" in esito and "Assente" in esito, esito)
+sequenza_finestre = iter([[finestra_wait], []])
+C._finestre_windows = lambda: next(sequenza_finestre, [])
+orologio["t"] = 0.0
+esito = wait(azione="finestra_chiusa", titolo="Documento", secondi=2)
+check("Windows: attesa chiusura finestra",
+      "chiusa" in esito and "Documento" in esito, esito)
+check("attesa finestra senza titolo rifiutata",
+      "ERRORE" in wait(azione="finestra"))
+check("attesa secondi fuori range rifiutata",
+      "ERRORE" in wait(azione="schermo", secondi=61))
+firme = iter([b"prima", b"dopo"])
+C._firma_schermo = lambda percorso: next(firme)
+orologio["t"] = 0.0
+esito = wait(azione="schermo", secondi=2)
+check("Windows: attesa cambiamento schermo",
+      "cambiato" in esito, esito)
+C._firma_schermo = lambda percorso: b"uguale"
+orologio["t"] = 0.0
+esito = wait(azione="schermo", secondi=0.5)
+check("Windows: attesa schermo invariato va in timeout",
+      "scaduto" in esito and "invariato" in esito, esito)
+C.LINUX = True
+chiamate_linux_wait = {"n": 0}
+
+
+def fake_finestre_linux_wait():
+    chiamate_linux_wait["n"] += 1
+    return [finestra_wait]
+
+
+C._finestre_linux = fake_finestre_linux_wait
+orologio["t"] = 0.0
+esito = wait(azione="finestra", titolo="Documento", secondi=1)
+check("Linux: attesa finestra trovata",
+      "trovata" in esito and chiamate_linux_wait["n"] == 1, esito)
+C._finestre_windows = finestre_windows_prima
+C._finestre_linux = finestre_linux_prima
+
+print("\n[13] Screenshot di una regione")
+C.LINUX = False
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp) / "prova.png"
+    pw.clear()
+
+    def fake_pw_regione(script: str, timeout: int = 30):
+        pw.append(script)
+        out.write_bytes(b"png")
+        return 0, "300x200", ""
+
+    C._run_pw = fake_pw_regione
+    C._scratch_path = lambda nome: out
+    region = r.get("computer_screenshot_region").handler
+    esito = region(x=10, y=20, larghezza=300, altezza=200)
+    script_regione = pw[-1]
+    check("Windows: screenshot regione eseguito",
+          "salvato" in esito and "regione" in esito, esito)
+    check("Windows: regione usa Bitmap e CopyFromScreen",
+          "Bitmap(300,200)" in script_regione
+          and "CopyFromScreen(10,20,0,0" in script_regione,
+          script_regione[:400])
+    check("Windows: regione controlla i limiti dello schermo",
+          "(10+300) -gt $b.Width" in script_regione
+          and "(20+200) -gt $b.Height" in script_regione
+          and "fuori dallo schermo" in script_regione,
+          script_regione[:400])
+    check("regione: coordinate negative rifiutate",
+          "ERRORE" in region(x=-1, y=0, larghezza=10, altezza=10))
+    check("regione: dimensioni non positive rifiutate",
+          "ERRORE" in region(x=0, y=0, larghezza=0, altezza=10))
+    if ps:
+        errore = errore_sintassi_powershell(ps, script_regione)
+        check("PowerShell: sintassi screenshot regione valida",
+              not errore, errore[:300])
+
+C.LINUX = True
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp) / "prova.png"
+    linux.clear()
+
+    def fake_linux_regione(argv: list[str], timeout: int = 30):
+        linux.append(argv)
+        out.write_bytes(b"png")
+        return 0, "", ""
+
+    C._run_linux = fake_linux_regione
+    C._comando_linux = lambda nome: "/usr/bin/grim" if nome == "grim" else ""
+    C._scratch_path = lambda nome: out
+    esito = region(x=10, y=20, larghezza=300, altezza=200,
+                   nome_file="prova.png")
+    check("Linux: grim usa la geometria della regione",
+          "salvato" in esito
+          and linux[-1] == ["grim", "-g", "10,20 300x200", str(out)],
+          str(linux[-1]))
+    chiamate_limiti: list[list[str]] = []
+
+    def fake_linux_limiti(argv: list[str], timeout: int = 30):
+        chiamate_limiti.append(argv)
+        if len(argv) > 1 and argv[1] == "getdisplaygeometry":
+            return 0, "1920 1080", ""
+        out.write_bytes(b"png")
+        return 0, "", ""
+
+    C._run_linux = fake_linux_limiti
+    C._comando_linux = lambda nome: (
+        "/usr/bin/grim" if nome == "grim"
+        else "/usr/bin/xdotool" if nome == "xdotool" else "")
+    esito = region(x=1800, y=0, larghezza=300, altezza=100)
+    check("Linux: regione fuori schermo rifiutata",
+          "fuori dallo schermo" in esito
+          and not any(argv[0] == "/usr/bin/grim" for argv in chiamate_limiti),
+          esito + " " + str(chiamate_limiti))
+
+print("\n[14] Spostamento e ridimensionamento finestra")
+C.LINUX = False
+base_pos = {"id": 101, "titolo": "Documento - Editor",
+            "processo": "notepad", "pid": 111,
+            "x": 10, "y": 20, "larghezza": 800, "altezza": 600}
+script_posizioni: list[str] = []
+
+
+def fake_pw_pos(script: str, timeout: int = 30):
+    if "Get-Process" in script:
+        return 0, json.dumps([base_pos]), ""
+    script_posizioni.append(script)
+    return 0, "ok", ""
+
+
+C._run_pw = fake_pw_pos
+posiziona = r.get("computer_window_posizione").handler
+esito = posiziona(titolo="Documento", x=100, y=80,
+                  larghezza=640, altezza=480)
+check("Windows: finestra spostata e ridimensionata",
+      "spostata e ridimensionata" in esito and "100,80 640x480" in esito,
+      esito)
+script_pos = script_posizioni[-1]
+check("Windows: usa SetWindowPos e ripristina prima",
+      "SetWindowPos($h, [IntPtr]::Zero, $nx, $ny, $nw, $nh, 0x0014)"
+      in script_pos
+      and "$nx = 100" in script_pos and "$ny = 80" in script_pos
+      and "$nw = 640" in script_pos and "$nh = 480" in script_pos
+      and "IsZoomed($h)" in script_pos
+      and "ShowWindowAsync($h, 9)" in script_pos,
+      script_pos[:400])
+esito = posiziona(titolo="Documento", x=30, y=40)
+check("Windows: solo spostamento conserva le dimensioni",
+      "Finestra spostata:" in esito and "30,40 800x600" in esito, esito)
+esito = posiziona(titolo="Documento", larghezza=640, altezza=480)
+check("Windows: solo ridimensionamento conserva la posizione",
+      "Finestra ridimensionata:" in esito and "10,20 640x480" in esito, esito)
+check("posizione: argomenti non validi rifiutati",
+      "ERRORE" in posiziona(titolo="Documento")
+      and "ERRORE" in posiziona(titolo="Documento", larghezza=0))
+if ps:
+    errore = errore_sintassi_powershell(ps, script_pos)
+    check("PowerShell: sintassi posizione finestra valida",
+          not errore, errore[:300])
+
+C.LINUX = True
+linux.clear()
+C._comando_linux = lambda nome: "/usr/bin/xdotool" if nome == "xdotool" else ""
+C._finestra_corrente = lambda t, p: dict(base_pos)
+
+
+def fake_linux_pos(argv: list[str], timeout: int = 30):
+    linux.append(argv)
+    if len(argv) > 1 and argv[1] == "getwindowgeometry":
+        return (0, "WINDOW=101\nX=10\nY=20\nWIDTH=800\nHEIGHT=600\n", "")
+    return 0, "", ""
+
+
+C._run_linux = fake_linux_pos
+esito = posiziona(titolo="Documento", x=30, y=40,
+                  larghezza=640, altezza=480)
+check("Linux: sposta e ridimensiona con xdotool",
+      "spostata e ridimensionata" in esito and "30,40 640x480" in esito
+      and ["/usr/bin/xdotool", "windowmove", "--sync", "101", "30", "40"]
+      in linux
+      and ["/usr/bin/xdotool", "windowsize", "--sync", "101", "640", "480"]
+      in linux, str(linux))
 
 print("\n" + "=" * 60)
 print(f"PASS {len(PASS)}  FAIL {len(FAIL)}")
