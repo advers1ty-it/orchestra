@@ -448,6 +448,9 @@ SUITES = [
     ("nessun-ora", "test_nessun_ora.py", True),
     ("prior-match", "test_prior_match.py", True),
     ("provider-locale", "test_provider_locale.py", True),
+    # Modalita' endpoint UE diretto: criterio stretto, payload OpenRouter,
+    # blocco di provider e ripieghi non conformi. Server finto locale.
+    ("residenza-eu", "test_residenza_eu.py", True),
     ("ripiego", "test_ripiego.py", True),
     ("routing", "test_routing.py", True),
     ("scarica", "test_scarica.py", True),

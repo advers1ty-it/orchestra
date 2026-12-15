@@ -124,6 +124,7 @@ class RotteSistema:
         # questa risposta finisce nella cronologia del browser e
         # in qualunque log in mezzo.
         from . import keys as keys_mod
+        from . import residenza
         from .providers import NO_KEY_PROVIDERS
         cat_ = self.app.catalog
         # Nous non ha una chiave da scrivere: si collega via Orchestra.
@@ -155,6 +156,10 @@ class RotteSistema:
             "motori": sorted(NO_KEY_PROVIDERS),
             "provider": self.app.env.get("ORCHESTRA_PROVIDER", ""),
             "model": self.app.env.get("ORCHESTRA_MODEL", ""),
+            # Modalita' endpoint UE: valore salvato e provider che restano
+            # utilizzabili. La UI filtra i menu con questa lista.
+            "residenza": residenza.valore(self.app.env),
+            "provider_ue": list(residenza.PROVIDER_AMMESSI),
             # Vuoto = i figli della delega usano il modello del padre.
             "model_figlio": self.app.env.get("ORCHESTRA_MODEL_FIGLIO", ""),
             "reasoning": self.app.env.get("ORCHESTRA_REASONING", ""),

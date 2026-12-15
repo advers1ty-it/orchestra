@@ -1344,6 +1344,15 @@ async function loadModels() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json();
     if (d.error) throw new Error(d.error);
+    if (d.bloccato) {
+      // Provider attivo non ammesso in modalita' UE: non e' un catalogo
+      // rotto. Il servizio si sceglie dai menu; qui basta dirlo.
+      modelPick.replaceChildren(new Option("servizio attuale non ammesso in modalità UE", ""));
+      modelPick.disabled = true;
+      modelliPerId = {};
+      mpSincronizzaEtichetta();
+      return;
+    }
     // svuota con replaceChildren, non textContent: su un <select> alcuni browser trattano textContent="" come "nessuna
     // opzione valida" e rifiutano di accettarne altre. replaceChildren è esplicito.
     modelPick.replaceChildren();
@@ -1370,10 +1379,11 @@ async function loadModels() {
         : (tc === false ? "  [niente tool]" : (servizioDichiaraTool ? "  [tool?]" : ""));
       const punteggio = punteggioPerScope(m, scopeAttivo);
       // Il costo per 10k token va nell'opzione insieme al prezzo per milione.
+      const ue = m.ue_provider ? "  · UE: " + m.ue_provider : "";
       const o = new Option(
         m.short + tool + (punteggio ? "  " + punteggio : "") +
         ctx_label(m.context) + " · " + price_label(m) +
-        costo_breve(m, 10000), m.id);
+        costo_breve(m, 10000) + ue, m.id);
       modelPick.appendChild(o);
     }
     // il modello corrente: si mette in mezzo solo se esiste davvero nella lista.

@@ -271,6 +271,7 @@ class EmbedderHTTP:
                  base_url: str = "", api_key: str = "",
                  timeout: float = 30.0) -> None:
         base, variabile = _BASE.get(provider, ("", ""))
+        self.provider = provider
         self.base_url = (base_url or base or "").rstrip("/")
         self.api_key = api_key or (os.environ.get(variabile, "")
                                    if variabile else "")
@@ -281,6 +282,7 @@ class EmbedderHTTP:
     def embed(self, testi: list[str]) -> list[array]:
         if not testi:
             return []
+        _controllo_residenza_ue(self.provider)
         if not self.base_url:
             raise RuntimeError(f"embedder HTTP senza endpoint: {self.nome}")
         vettori: list[array] = []
@@ -312,6 +314,21 @@ class EmbedderHTTP:
         return fuori
 
 
+def _controllo_residenza_ue(provider: str) -> None:
+    """Blocca gli embedder HTTP non coperti dalla modalita' endpoint UE."""
+    from . import residenza
+    from .percorsi import ENV_PATH
+    from .providers import ambiente
+
+    if residenza.attiva(ambiente(ENV_PATH)) \
+            and not residenza.provider_ammesso(provider):
+        raise RuntimeError(
+            f"modalità endpoint UE attiva: l'embedder '{provider}' non è "
+            "ammesso. Usa mistral, ollama o lmstudio, oppure disattivala "
+            "in Opzioni → Modello."
+        )
+
+
 def embedder() -> Embedder:
     """L'embedder configurato, o quello locale.
 
@@ -325,4 +342,5 @@ def embedder() -> Embedder:
     if not modello:
         return EmbedderLocale()
     provider = (os.environ.get("ORCHESTRA_EMBED_PROVIDER") or "openai").strip()
+    _controllo_residenza_ue(provider)
     return EmbedderHTTP(provider, modello)

@@ -249,6 +249,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"  .env letto:       {'sì' if load_env(ENV_PATH) else 'NO'}")
     print(f"  provider:         {env.get('ORCHESTRA_PROVIDER', '(non impostato)')}")
     print(f"  modello:          {env.get('ORCHESTRA_MODEL', '(non impostato)')}")
+    from . import residenza as _residenza
+    if _residenza.attiva(env):
+        print("  residenza:        UE/SEE (endpoint diretti; ammessi: "
+              + ", ".join(_residenza.PROVIDER_AMMESSI) + ")")
+    else:
+        print("  residenza:        spenta (nessun vincolo)")
     cfg = _config(env)
     print(f"  max_iterations:   {cfg.max_iterations}")
     print(f"  context_limit:    {cfg.context_limit}")

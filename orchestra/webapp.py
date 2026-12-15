@@ -864,6 +864,13 @@ class OrchestraApp:
 
         if provider_name not in KNOWN_PROVIDERS:
             raise ValueError(f"provider sconosciuto: {provider_name}")
+        from . import residenza as _residenza
+        if _residenza.attiva(self.env) \
+                and not _residenza.provider_ammesso(provider_name):
+            raise ValueError(
+                f"modalità endpoint UE attiva: il provider '{provider_name}' "
+                "non è ammesso. Usa OpenRouter, Mistral o un motore locale."
+            )
         key_env = KNOWN_PROVIDERS[provider_name][1]
         chiave_presente = bool(self.env.get(key_env) or load_env(ENV_PATH).get(key_env)) if key_env else True
         if provider_name == "nous" and not chiave_presente:
@@ -1726,6 +1733,79 @@ class OrchestraApp:
             return load_roster()
         except Exception:
             return []
+
+    def _sessioni_vive(self) -> list[Any]:
+        """Le sessioni con un provider vivo: attiva, principale e bot."""
+        fuori: list[Any] = []
+        for sess in (self.session, getattr(self, "_sessione_principale", None)):
+            if sess is not None:
+                fuori.append(sess)
+        for rt in (getattr(self, "_bots_runtime", {}) or {}).values():
+            sess = rt.get("sessione") if isinstance(rt, dict) else None
+            if sess is not None:
+                fuori.append(sess)
+        return fuori
+
+    def imposta_residenza(self, valore: str) -> dict[str, Any]:
+        """Accende o spegne la modalita' endpoint UE diretto.
+
+        Salva nel .env, svuota cataloghi e cache delle scelte, e propaga il
+        vincolo ai provider vivi (sessione, principale, bot) senza
+        ricostruire le sessioni. Ritorna un dizionario con eventuali avvisi:
+        il file non scritto e il provider attuale rimasto fuori dagli ammessi.
+        """
+        from . import keys as keys_mod
+        from . import residenza
+        from .providers import KNOWN_PROVIDERS
+
+        valore = (valore or "").strip().lower()
+        if valore not in ("", residenza.VALORE_EU):
+            raise ValueError("residenza non valida: usa '' (spenta) o 'eu'")
+        if self.session is not None and getattr(self.session, "busy", False):
+            raise RuntimeError("l'agente sta lavorando: attendi o annulla prima")
+        avviso = keys_mod.scrivi_o_avviso(ENV_PATH, residenza.VAR_ENV, valore)
+        self.env[residenza.VAR_ENV] = valore
+        # Il catalogo appartiene alla modalita': quello di prima puo'
+        # contenere modelli che adesso non sono ammessi (o viceversa).
+        self._catalog = None
+        self._catalog_tried = False
+        self._catalog_at = None
+        self._catalog_error = ""
+        cache = getattr(self, "_catalog_per_provider", None)
+        if isinstance(cache, dict):
+            cache.clear()
+        falliti = getattr(self, "_catalog_falliti", None)
+        if isinstance(falliti, dict):
+            falliti.clear()
+        residenza.svuota_cache()
+        attiva = residenza.attiva(self.env)
+        provider_bloccato = ""
+        for sess in self._sessioni_vive():
+            prov = getattr(getattr(sess, "agent", None), "provider", None)
+            if prov is None:
+                continue
+            aggiorna = getattr(prov, "imposta_residenza_ue", None)
+            if callable(aggiorna):
+                aggiorna(attiva, self.env)
+            nome = str(getattr(prov, "name", "") or "")
+            if attiva and nome in KNOWN_PROVIDERS \
+                    and not residenza.provider_ammesso(nome):
+                provider_bloccato = nome
+        corrente = str(self.env.get("ORCHESTRA_PROVIDER", "") or "")
+        if attiva and corrente in KNOWN_PROVIDERS \
+                and not residenza.provider_ammesso(corrente):
+            provider_bloccato = corrente
+        esito: dict[str, Any] = {"residenza": valore}
+        if avviso:
+            esito["avviso"] = avviso
+        if provider_bloccato:
+            esito["avviso_provider"] = (
+                "modalità endpoint UE attiva: il provider "
+                f"'{provider_bloccato}' non è ammesso. Scegli OpenRouter, "
+                "Mistral o un motore locale (Ollama, LM Studio), oppure "
+                "disattivala."
+            )
+        return esito
 
     def imposta_fallback(self, attivo: bool, ripieghi: list[tuple[str, str]]) -> str:
         """Salva il fallback scelto a mano e ricostruisce la catena viva.
@@ -5373,11 +5453,24 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
 
     def _models(self) -> None:
         """Elenco modelli con i punteggi misurati, per il selettore."""
+        from . import residenza
+
+        current = self.app.env.get("ORCHESTRA_MODEL", "")
+        provider_attivo = self.app.env.get("ORCHESTRA_PROVIDER")
+        if residenza.attiva(self.app.env) and provider_attivo \
+                and not residenza.provider_ammesso(provider_attivo):
+            # Il provider attivo e' escluso dalla modalita' UE: non e' un
+            # catalogo rotto, e' semplicemente inutilizzabile finche' non
+            # se ne sceglie uno ammesso. La UI mostra l'avviso dedicato.
+            self._json({"models": [], "current": current,
+                        "provider": provider_attivo,
+                        "residenza": residenza.valore(self.app.env),
+                        "tool_calling_ignoti": 0, "bloccato": True})
+            return
         cat = self.app.catalog
         if cat is None:
             self._json({"error": getattr(self.app, "_catalog_error", "catalogo non disponibile")}, 503)
             return
-        current = self.app.env.get("ORCHESTRA_MODEL", "")
         # il numero unico calcolato sui puntezzi SALVATI, cosi' la web UI
         # lo mostra anche a un giorno dal benchmark. Senza, la colonna
         # compariva solo durante il benchmark e poi spariva — e una
@@ -5389,6 +5482,9 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
             unici = {}
         out = []
         for p in sorted(cat.with_tools(), key=lambda x: x.info.id):
+            ue_label = (residenza.etichetta_per_modello(
+                p.info.id, self.app.env)
+                if provider_attivo == "openrouter" else "")
             out.append({
                 "id": p.info.id,
                 "short": p.info.short,
@@ -5413,6 +5509,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
                 # certezze. Su uno sconosciuto non si fa affidamento,
                 # ma non si nasconde nemmeno.
                 "tool_calling": p.info.supports_tools,
+                "ue_provider": ue_label,
             })
         ignoti = 0
         if cat is not None:
@@ -5423,7 +5520,8 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
             if callable(conta):
                 ignoti = len(conta())
         self._json({"models": out, "current": current,
-                    "provider": self.app.env.get("ORCHESTRA_PROVIDER"),
+                    "provider": provider_attivo,
+                    "residenza": residenza.valore(self.app.env),
                     "tool_calling_ignoti": ignoti})
 
     def _sse(self) -> None:
@@ -5698,7 +5796,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         # senza sessione, altrimenti senza chiave non si puo' salvare
         # nessuna chiave e l'app resta bloccata per sempre.
         if path in ("/api/nous/auth/start", "/api/chiavi",
-                    "/api/provider", "/api/memoria/cerca",
+                    "/api/provider", "/api/residenza", "/api/memoria/cerca",
                     "/api/memoria/aggiungi", "/api/memoria/elimina",
                     "/api/memoria/modifica", "/api/memoria/ottimizza",
                     "/api/progetto", "/api/progetto/istruzioni",

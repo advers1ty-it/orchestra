@@ -265,8 +265,10 @@ class RotteChat:
         if not model_id:
             self._json({"error": "modello vuoto"}, 400)
             return
+        provider = str(body.get("provider") or "").strip() or None
         try:
-            avviso = self.app.switch_model(model_id, scelta_utente=True)
+            avviso = self.app.switch_model(model_id, provider=provider,
+                                          scelta_utente=True)
         except RuntimeError as e:
             self._json({"error": str(e)}, 409)
             return
@@ -487,6 +489,29 @@ class RotteChat:
         risposta = {"ok": True, "provider": p}
         if risultato:
             risposta.update(risultato)
+        self._json(risposta)
+
+    @rotta("POST", "/api/residenza")
+    def _r_post_residenza(self, path: str, body: dict[str, Any],
+                          s: Any) -> None:
+        # Modalita' endpoint UE diretto: "" spenta, "eu" attiva. Salva nel
+        # .env, svuota i cataloghi in memoria e aggiorna i provider vivi
+        # prima di rispondere: il prossimo turno usa gia' il vincolo nuovo.
+        valore = str((body or {}).get("residenza") or "")
+        try:
+            esito = self.app.imposta_residenza(valore)
+        except RuntimeError as e:
+            self._json({"error": str(e)}, 409)
+            return
+        except ValueError as e:
+            self._json({"error": str(e)}, 400)
+            return
+        risposta: dict[str, Any] = {"ok": True, "residenza": esito["residenza"]}
+        if esito.get("avviso"):
+            risposta["avviso"] = ("Applicato, ma non salvato: "
+                                  + str(esito["avviso"]))
+        if esito.get("avviso_provider"):
+            risposta["avviso_provider"] = esito["avviso_provider"]
         self._json(risposta)
 
     @rotta("POST", "/api/reasoning")

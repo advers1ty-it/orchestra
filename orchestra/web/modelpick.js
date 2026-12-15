@@ -14,7 +14,12 @@ function mpSincronizzaEtichetta() {
   if (!mpEtichetta || !mpBtn) return;
   const id = modelPick.value;
   const op = id ? Array.from(modelPick.options).find((o) => o.value === id) : null;
-  mpEtichetta.textContent = op ? (op.text || id) : "modello…";
+  // Se il selettore e' spento senza un modello (provider non ammesso in UE,
+  // catalogo non disponibile) l'etichetta dice il motivo invece di restare
+  // su un generico "modello…".
+  const spento = modelPick.disabled && !op && modelPick.options.length
+    ? modelPick.options[0].text : "";
+  mpEtichetta.textContent = op ? (op.text || id) : (spento || "modello…");
   mpBtn.disabled = !!modelPick.disabled;
 }
 

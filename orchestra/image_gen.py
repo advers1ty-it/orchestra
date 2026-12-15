@@ -876,6 +876,13 @@ def genera(prompt: str, *, provider: str = "", modello: str = "",
             f"{MAX_PROMPT}. Riducilo a cosa deve mostrare l'immagine."
         )
     env = env if env is not None else ambiente()
+    from . import residenza as _residenza
+    if _residenza.attiva(env):
+        raise ImageGenError(
+            "modalità endpoint UE attiva: la generazione di immagini usa "
+            "OpenAI, Google o OpenRouter e non rispetta il criterio UE/SEE. "
+            "Disattivala in Opzioni → Modello per generare immagini."
+        )
     riferimenti = _lista_riferimenti(riferimento)
     if len(riferimenti) > MAX_RIFERIMENTI:
         raise ImageGenError(

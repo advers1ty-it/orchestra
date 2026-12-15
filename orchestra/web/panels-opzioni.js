@@ -25,6 +25,8 @@ const optProvider = $("opt-provider");
 const optModel = $("opt-model");
 const optModelFiglio = $("opt-model-figlio");
 const optReasoning = $("opt-reasoning");
+const optResidenza = $("opt-residenza");
+const optResidenzaMsg = $("opt-residenza-msg");
 const optToolProfile = $("opt-tool-profile");
 const optMaxIters = $("opt-max-iters");
 const optMaxMinuti = $("opt-max-minuti");
@@ -55,16 +57,6 @@ const NOME_PROVIDER = {
   lmstudio: "LM Studio (locale)",
 };
 
-function chiaviConfigurate(d) {
-  const out = new Set();
-  for (const k of d.chiavi || []) {
-    // ORCHESTRA_PROVIDER e ORCHESTRA_MODEL non sono chiavi: sono
-    // configurazione, e non devono finire nella lista
-    if (k.presente && k.chiave.endsWith("_API_KEY")) out.add(k.chiave);
-  }
-  return out;
-}
-
 function providerDaChiave(envVar) {
   // GROQ_API_KEY -> groq ; ORCHESTRA_OLLAMA_URL -> ollama
   if (envVar.startsWith("ORCHESTRA_")) {
@@ -74,25 +66,25 @@ function providerDaChiave(envVar) {
 }
 
 function disegnaProvider(d) {
-  const configurati = chiaviConfigurate(d);
   const disponibili = new Set();
   for (const k of d.chiavi || []) {
-    if (k.presente && k.chiave.endsWith("_API_KEY")) {
-      disponibili.add(providerDaChiave(k.chiave));
-    }
-  }
-  // i motori locali non hanno chiave: se sono configurati, sono usabili
-  for (const k of d.chiavi || []) {
-    if (k.presente && k.chiave.endsWith("_URL")) {
+    // Chiavi API e indirizzi dei motori locali: il resto e' configurazione.
+    if (k.presente && (k.chiave.endsWith("_API_KEY") ||
+                       k.chiave.endsWith("_URL"))) {
       disponibili.add(providerDaChiave(k.chiave));
     }
   }
   for (const motore of d.motori || []) disponibili.add(motore);
 
   const corrente = d.provider || "";
+  // In modalita' UE il server dice quali servizi restano: gli altri non
+  // compaiono proprio, cosi' non si sceglie un provider che poi rifiuta.
+  const ammessiUe = d.residenza === "eu" ? new Set(d.provider_ue || []) : null;
   // I selettori del servizio sono due — Opzioni e header della chat — e devono dire la stessa cosa.
   const selettori = [optProvider, $("provider-pick")].filter(Boolean);
-  const utili = Array.from(disponibili).sort();
+  const utili = Array.from(disponibili)
+    .filter((p) => !ammessiUe || ammessiUe.has(p))
+    .sort();
   for (const s of selettori) {
     s.replaceChildren();
     if (!utili.length) {
@@ -106,13 +98,18 @@ function disegnaProvider(d) {
     s.disabled = false;
   }
   const segnalato = [optMsg, $("provider-note")].filter(Boolean);
+    const testoProvider = utili.length
+      ? (utili.includes(corrente)
+          ? ""
+          : (ammessiUe && !ammessiUe.has(corrente)
+              ? "servizio attuale non ammesso in modalità UE"
+              : "servizio attuale non piu' disponibile"))
+      : (ammessiUe
+          ? "nessun servizio configurato ammesso in modalità UE"
+          : "nessuna chiave API configurata");
     for (const m of segnalato) {
       // Solo quando qualcosa non torna.
-      m.textContent = utili.length
-        ? (utili.includes(corrente)
-            ? ""
-            : "servizio attuale non piu' disponibile")
-        : "nessuna chiave API configurata";
+      m.textContent = testoProvider;
       m.className = "small " + (utili.includes(corrente) ? "verde" : "rosso");
     }
       // Reasoning level from server state
@@ -194,8 +191,9 @@ async function caricaModelli(prov, preseleziona, figlio) {
       const s = (m.scores || {})[scopeAttivo];
       const punteggio = typeof s === "number" ? "  " + s.toFixed(2) : "";
       const ctx = m.context ? " " + Math.round(m.context / 1000) + "k" : "";
+      const ue = m.ue_provider ? " · UE: " + m.ue_provider : "";
       optModel.appendChild(new Option(
-        m.short + punteggio + ctx + " · " + (m.free ? "free" : "a pagamento"), m.id));
+        m.short + punteggio + ctx + " · " + (m.free ? "free" : "a pagamento") + ue, m.id));
     }
     optModel.disabled = false;
     if (preseleziona && lista.some((m) => m.id === preseleziona)) {
@@ -211,8 +209,9 @@ async function caricaModelli(prov, preseleziona, figlio) {
     if (optModelFiglio) {
       optModelFiglio.replaceChildren(new Option("come il padre", ""));
       for (const m of lista) {
+        const ue = m.ue_provider ? " · UE: " + m.ue_provider : "";
         optModelFiglio.appendChild(new Option(
-          m.short + " · " + (m.free ? "free" : "a pagamento"), m.id));
+          m.short + " · " + (m.free ? "free" : "a pagamento") + ue, m.id));
       }
       optModelFiglio.value = (figlio && lista.some((m) => m.id === figlio))
         ? figlio : "";
@@ -255,6 +254,7 @@ async function cambiaServizio(p) {
       if (nota) { nota.textContent = testo; nota.className = "small rosso"; }
       return;
     }
+    silenziaResidenza();
     const nome = NOME_PROVIDER[p] || p;
     // Se il server ha dovuto cambiare anche il modello — quello vecchio non esiste su questo servizio — si dice, e si
     // sceglie subito quello nuovo.
@@ -295,9 +295,55 @@ async function cambiaServizio(p) {
   }
 }
 
+function silenziaResidenza() {
+  if (optResidenzaMsg) {
+    optResidenzaMsg.textContent = "";
+    optResidenzaMsg.className = "small dim";
+  }
+}
+
 // on() accetta gia' un elemento assente senza esplodere (vedi core.js),
 // quindi qui basta passargli quello che c'e'.
 on($("opt-provider"), "change", (e) => cambiaServizio(e.target.value));
+
+on(optResidenza, "change", async () => {
+  const valore = optResidenza.value;
+  if (optResidenzaMsg) {
+    optResidenzaMsg.textContent = "applico\u2026";
+    optResidenzaMsg.className = "small dim";
+  }
+  try {
+    const resp = await fetch("/api/residenza", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ residenza: valore }),
+    });
+    const d = await resp.json();
+    if (!resp.ok) {
+      if (optResidenzaMsg) {
+        optResidenzaMsg.textContent = d.error || ("errore " + resp.status);
+        optResidenzaMsg.className = "small rosso";
+      }
+      await caricaOpzioni();
+      return;
+    }
+    await caricaOpzioni();
+    if (typeof loadModels === "function") await loadModels();
+    const parti = [];
+    if (d.avviso) parti.push(d.avviso);
+    if (d.avviso_provider) parti.push(d.avviso_provider);
+    if (optResidenzaMsg) {
+      optResidenzaMsg.textContent = parti.join(" ") ||
+        (valore === "eu" ? "modalità UE attiva" : "modalità UE spenta");
+      optResidenzaMsg.className = "small " + (parti.length ? "giallo" : "verde");
+    }
+  } catch (e) {
+    if (optResidenzaMsg) {
+      optResidenzaMsg.textContent = "salvataggio fallito: " + e;
+      optResidenzaMsg.className = "small rosso";
+    }
+  }
+});
 
 on(optReasoning, "change", async () => {
   const r = optReasoning.value;
@@ -498,7 +544,7 @@ on(optModel, "change", async () => {
     const r = await fetch("/api/model", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: m }),
+      body: JSON.stringify({ model: m, provider: optProvider ? optProvider.value : "" }),
     });
     const d = await r.json();
     if (!r.ok) {
@@ -511,6 +557,7 @@ on(optModel, "change", async () => {
     // Come sopra: il menu dice gia' quale modello e' attivo.
     optMsg.textContent = "";
     optMsg.className = "small verde";
+    silenziaResidenza();
     loadModels();
     // Stesso motivo di core.js: il limite segue il modello, e la nota
     // va riletta o mostra il valore di prima.
@@ -729,8 +776,9 @@ async function fbCaricaModelli(i, prov, scelto) {
     const lista = (d.modelli || []).slice().sort((a, b) =>
       (a.free === b.free) ? a.id.localeCompare(b.id) : (a.free ? -1 : 1));
     for (const m of lista) {
+      const ue = m.ue_provider ? " \u00b7 UE: " + m.ue_provider : "";
       sel.appendChild(new Option(
-        m.short + (m.free ? " \u00b7 free" : ""), m.id));
+        m.short + (m.free ? " \u00b7 free" : "") + ue, m.id));
     }
     if (scelto && lista.some((m) => m.id === scelto)) sel.value = scelto;
     sel.disabled = false;
@@ -799,10 +847,11 @@ async function caricaFallback() {
     const voce = ripieghi[i - 1] || { provider: "", model: "" };
     const sp = fbPosto(i, "prov");
     fbRiempiServizi(sp, servizi, voce.provider);
+    const prov = sp ? sp.value : "";
     if (sp) sp.disabled = !d.attivo;
-    fbCaricaModelli(i, voce.provider, voce.model);
+    fbCaricaModelli(i, prov, prov === voce.provider ? voce.model : "");
     const sm = fbPosto(i, "model");
-    if (sm) sm.disabled = !d.attivo || !voce.provider;
+    if (sm) sm.disabled = !d.attivo || !prov;
   }
   if (fbMsg) { fbMsg.textContent = ""; fbMsg.className = "small dim"; }
 }

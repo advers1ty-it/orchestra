@@ -23,6 +23,7 @@ from typing import Any
 from .types import LLMResponse, Message, ToolCall, new_id
 from .reasoning import build_preserve_payload, build_reasoning_payload
 from . import nous_auth
+from . import residenza
 
 
 class ProviderError(RuntimeError):
@@ -161,6 +162,8 @@ class OpenAICompatAdapter:
         timeout: int = 120,
         extra_headers: dict[str, str] | None = None,
         refresh_key: Callable[[], str | None] | None = None,
+        residenza_ue: bool = False,
+        residenza_env: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self.base_url = base_url.rstrip("/")
@@ -171,6 +174,34 @@ class OpenAICompatAdapter:
         # Chiave di scorta: su 401 la si prova una volta prima di
         # arrendersi (token Nous scaduto a server acceso, vedi sotto).
         self.refresh_key = refresh_key
+        # In modalita' UE l'adapter rifiuta i provider non ammessi; per
+        # OpenRouter vincola anche il routing, Mistral e i locali no.
+        self.residenza_ue = bool(residenza_ue)
+        self.residenza_env = residenza_env if residenza_env is not None else {}
+
+    def imposta_residenza_ue(self, attiva: bool,
+                             env: dict[str, str] | None = None) -> None:
+        """Aggiorna l'adapter vivo senza ricostruire la sessione."""
+        self.residenza_ue = bool(attiva)
+        if env is not None:
+            self.residenza_env = env
+
+    def _blocco_provider_ue(self) -> dict[str, Any] | None:
+        """Blocco `provider` da mandare a OpenRouter, o errore prima della POST."""
+        if not self.residenza_ue:
+            return None
+        if not residenza.provider_ammesso(self.name):
+            raise ProviderError(
+                f"{self.name}: modalità endpoint UE attiva: provider non "
+                "ammesso. Usa OpenRouter, Mistral o un motore locale, "
+                "oppure disattivala in Opzioni → Modello."
+            )
+        if self.name != "openrouter":
+            return None
+        try:
+            return residenza.payload_provider(self.model, self.residenza_env)
+        except residenza.ResidenzaErrore as e:
+            raise ProviderError(f"{self.name}: residenza UE: {e}") from e
 
     def _chiave_fresca(self) -> bool:
         """Chiede una chiave nuova e la installa. True se e' cambiata.
@@ -280,6 +311,9 @@ class OpenAICompatAdapter:
                 payload["tool_choice"] = "auto"
             if stop:
                 payload["stop"] = stop
+            blocco_ue = self._blocco_provider_ue()
+            if blocco_ue:
+                payload["provider"] = blocco_ue
 
             data = self._post("/chat/completions", payload)
             return self._normalize(data)
@@ -343,6 +377,9 @@ class OpenAICompatAdapter:
             payload["tool_choice"] = "auto"
         if stop:
             payload["stop"] = stop
+        blocco_ue = self._blocco_provider_ue()
+        if blocco_ue:
+            payload["provider"] = blocco_ue
 
         # Se il provider rifiuta lo streaming si torna al blocco: la
         # risposta giusta conta più del modo in cui arriva.
@@ -585,9 +622,17 @@ class OpenAICompatAdapter:
         generosi, e se non risponde si dice "non lo so" invece di
         aspettare.
         """
+        if self.residenza_ue and not residenza.provider_ammesso(self.name):
+            raise ProviderError(
+                f"{self.name}: modalità endpoint UE attiva: provider non "
+                "ammesso. Usa OpenRouter, Mistral o un motore locale, "
+                "oppure disattivala in Opzioni → Modello."
+            )
+        usa_ue = self.residenza_ue and self.name == "openrouter"
+        url = f"{self.base_url}/models" + ("?region=eu" if usa_ue else "")
         try:
             r = urllib.request.Request(
-                f"{self.base_url}/models",
+                url,
                 headers={
                     "Authorization": f"Bearer {self.api_key}",
                     "User-Agent": "Mozilla/5.0 (compatible; orchestra/0.1)",
@@ -596,9 +641,20 @@ class OpenAICompatAdapter:
             with urllib.request.urlopen(r, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             out = data.get("data")
-            return out if isinstance(out, list) else []
-        except Exception:
+            out = out if isinstance(out, list) else []
+        except Exception as e:
+            if usa_ue:
+                raise ProviderError(
+                    f"{self.name}: residenza UE: impossibile leggere "
+                    f"l'elenco modelli: {e}"
+                ) from e
             return []
+        if usa_ue:
+            try:
+                out = residenza.filtra_modelli(out, self.residenza_env)
+            except residenza.ResidenzaErrore as e:
+                raise ProviderError(f"{self.name}: residenza UE: {e}") from e
+        return out
 
 
 class AnthropicAdapter:
@@ -625,6 +681,12 @@ class AnthropicAdapter:
         self.model = model
         self.timeout = timeout
         self.extra_headers = extra_headers or {}
+        self.residenza_ue = False
+
+    def imposta_residenza_ue(self, attiva: bool,
+                             env: dict[str, str] | None = None) -> None:
+        """Aggiorna l'adapter vivo senza ricostruire la sessione."""
+        self.residenza_ue = bool(attiva)
 
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         url = f"{self.base_url}/messages"
@@ -784,6 +846,12 @@ class AnthropicAdapter:
 
     def chat(self, messages, tools=None, *, temperature=0.7, max_tokens=4096,
              stop=None, reasoning_level=None) -> LLMResponse:
+        if self.residenza_ue:
+            raise ProviderError(
+                "anthropic: modalità endpoint UE attiva: provider non ammesso. "
+                "Usa OpenRouter, Mistral o un motore locale, oppure "
+                "disattivala in Opzioni → Modello."
+            )
         system, converted = self._convert_messages(messages)
         self._marca_coda(converted)
         payload: dict[str, Any] = {
@@ -970,6 +1038,14 @@ def build_provider(
     env: dict[str, str] | None = None,
 ) -> Any:
     env = env if env is not None else os.environ
+    modalita_ue = residenza.attiva(env)
+    if modalita_ue and name in KNOWN_PROVIDERS \
+            and not residenza.provider_ammesso(name):
+        raise ProviderError(
+            f"modalità endpoint UE attiva: il provider '{name}' non è "
+            "ammesso. Usa OpenRouter, Mistral o un motore locale "
+            "(Ollama, LM Studio), oppure disattivala in Opzioni → Modello."
+        )
     if name == "anthropic":
         api_key = (env.get("ANTHROPIC_API_KEY") or "").strip()
         if not api_key:
@@ -1028,6 +1104,8 @@ def build_provider(
         model=model or default_model,
         name=name,
         extra_headers=extra_headers,
+        residenza_ue=modalita_ue,
+        residenza_env=env,
     )
 
 def ambiente(path: str) -> dict[str, str]:

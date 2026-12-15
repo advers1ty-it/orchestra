@@ -326,6 +326,13 @@
                       <label>Modello dei figli (delega)
                         <select id="opt-model-figlio" disabled></select>
                       </label>
+                      <label>Residenza dei dati
+                        <select id="opt-residenza">
+                          <option value="">nessun vincolo</option>
+                          <option value="eu">solo endpoint UE/SEE</option>
+                        </select>
+                      </label>
+                      <span id="opt-residenza-msg" class="small dim"></span>
                       <label>Profilo strumenti
                         <select id="opt-tool-profile">
                           <option value="">pieno (tutti)</option>
@@ -357,6 +364,12 @@
                       <span id="opt-context-note" class="small dim"></span>
                       <span id="opt-provider-msg" class="small dim"></span>
                     </div>
+          <p class="opzioni-nota">Con «solo endpoint UE/SEE» sono ammessi
+            OpenRouter, Mistral e i motori locali; OpenRouter usa solo
+            endpoint il cui provider dichiara tutti i datacenter in UE/SEE
+            (UE-27, Islanda, Liechtenstein, Norvegia). La richiesta passa
+            comunque da OpenRouter (USA): il vincolo riguarda l'inferenza.
+            Generazione immagini ed embedding HTTP restano bloccati.</p>
           <!-- Fallback MANUALE. Prima la catena si costruiva da una
                tabella di servizi altrui: chi non aveva quelle chiavi
                vedeva ogni errore finire in "Nessun provider

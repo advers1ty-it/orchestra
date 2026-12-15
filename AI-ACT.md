@@ -33,6 +33,28 @@ tuo `storico.db` — sono file tuoi, sulla tua macchina, e puoi cancellarli
 quando vuoi. Se preferisci non far uscire niente, puoi usare un motore
 locale (Ollama o simile) e quei dati non lasciano il computer.
 
+## Modalità endpoint UE (opzionale)
+
+In Opzioni → Modello puoi attivare «solo endpoint UE/SEE» (nel `.env`:
+`ORCHESTRA_RESIDENZA=eu`). In questa modalità:
+
+- sono ammessi solo OpenRouter, Mistral e i motori locali (Ollama,
+  LM Studio); gli altri provider vengono bloccati;
+- con OpenRouter, Orchestra legge `/api/v1/providers` e gli endpoint del
+  modello e ammette solo endpoint il cui provider dichiara tutti i
+  datacenter in UE/SEE (UE-27 più Islanda, Liechtenstein e Norvegia). Se il
+  dato manca, è vuoto, misto o fuori area, l'endpoint è escluso;
+- la richiesta chiede `allow_fallbacks: false` e `data_collection: "deny"`.
+  Se il modello non ha nessun endpoint ammesso, non parte.
+- catalogo e ripieghi mostrano solo ciò che è conforme; generazione di
+  immagini ed embedding HTTP non sono coperti e restano bloccati.
+
+Il limite da sapere: la richiesta passa comunque da OpenRouter (società
+statunitense). Il vincolo riguarda dove viene eseguita l'inferenza, non il
+transito dei dati. Il routing in-region di OpenRouter (`eu.openrouter.ai`)
+richiede un piano Business o Enterprise e non è attivo con questa
+impostazione.
+
 ## Le immagini generate sono dichiarate
 
 Ogni immagine prodotta da Orchestra è marcata come contenuto sintetico:

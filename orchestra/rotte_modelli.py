@@ -41,10 +41,14 @@ class RotteModelli:
         # sarebbe una seconda verita' da tenere allineata.
         from .fallback import config_da_env
         from .providers import KNOWN_PROVIDERS
+        from . import residenza
 
         attivo, ripieghi = config_da_env(self.app.env)
+        ue = residenza.attiva(self.app.env)
         servizi: list[str] = []
         for nome, (_, chiave_env, _) in KNOWN_PROVIDERS.items():
+            if ue and not residenza.provider_ammesso(nome):
+                continue
             if not chiave_env:
                 # I motori locali non hanno chiave: contano solo se
                 # l'indirizzo e' configurato.
@@ -63,6 +67,7 @@ class RotteModelli:
                          s: Any) -> None:
         from .fallback import MAX_RIPIEGHI
         from .providers import KNOWN_PROVIDERS
+        from . import residenza
 
         attivo = bool(body.get("attivo"))
         grezzi = body.get("ripieghi") or []
@@ -84,6 +89,14 @@ class RotteModelli:
                 return
             if not mod:
                 self._json({"error": f"modello mancante per {prov}"}, 400)
+                return
+            try:
+                problema = residenza.controllo_ripiego(prov, mod, self.app.env)
+            except residenza.ResidenzaErrore as e:
+                self._json({"error": str(e)}, 502)
+                return
+            if problema:
+                self._json({"error": problema}, 400)
                 return
             ripieghi.append((prov, mod))
         avviso = self.app.imposta_fallback(attivo, ripieghi)
@@ -166,8 +179,14 @@ class RotteModelli:
         if not q:
             q = self.app.env.get("ORCHESTRA_PROVIDER", "openrouter")
         from .providers import KNOWN_PROVIDERS
+        from . import residenza
         if q not in KNOWN_PROVIDERS:
             self._json({"error": f"provider sconosciuto: {q}"}, 400)
+            return
+        if residenza.attiva(self.app.env) and not residenza.provider_ammesso(q):
+            self._json({"error": (
+                f"modalità endpoint UE attiva: il provider '{q}' non è "
+                "ammesso. Usa OpenRouter, Mistral o un motore locale.")}, 400)
             return
         # catalogo in memoria per provider: cambiarne uno non deve
         # far riscaricare gli altri a ogni passaggio della select
@@ -185,19 +204,24 @@ class RotteModelli:
         if cat is None or not cat.models:
             self._json({"error": f"nessun modello disponibile da {q}"}, 404)
             return
-        out = [{"id": p.info.id, "short": p.info.short,
-                "free": p.info.is_free,
-                "context": p.info.context_length or 0,
-                "prompt_price": p.info.prompt_price,
-                "tool_calling": p.info.supports_tools,
-                "scores": dict(p.scores or {})}
-               for p in sorted(cat.models.values(), key=lambda m: m.info.id)]
+        out = []
+        for p in sorted(cat.models.values(), key=lambda m: m.info.id):
+            ue_label = (residenza.etichetta_per_modello(p.info.id, self.app.env)
+                        if q == "openrouter" else "")
+            out.append({"id": p.info.id, "short": p.info.short,
+                        "free": p.info.is_free,
+                        "context": p.info.context_length or 0,
+                        "prompt_price": p.info.prompt_price,
+                        "tool_calling": p.info.supports_tools,
+                        "scores": dict(p.scores or {}),
+                        "ue_provider": ue_label})
         ignoti = 0
         conta = getattr(cat, "ignoti_sui_tool", None)
         if callable(conta):
             ignoti = len(conta())
         self._json({"provider": q, "modelli": out,
                     "gratuiti": len(cat.free()),
+                    "residenza": residenza.valore(self.app.env),
                     "tool_calling_ignoti": ignoti})
 
     @rotta("GET", "/api/locali")

@@ -346,30 +346,42 @@ class Catalog:
     def save(self) -> None:
         import os as _os
 
+        # Le misurazioni di modelli non presenti in questa copia del catalogo
+        # (per esempio filtrata dalla modalita' UE) restano sul disco: non
+        # vanno perse solo perche' oggi non sono nel sottoinsieme ammesso.
+        vecchi: dict[str, Any] = {}
+        try:
+            with open(self._path, encoding="utf-8") as f:
+                vecchi = dict((json.load(f).get("models") or {}))
+        except (OSError, json.JSONDecodeError, AttributeError):
+            vecchi = {}
+        modelli = {mid: blob for mid, blob in vecchi.items()
+                   if mid not in self.models}
+        modelli.update({
+            # supports_tools si salva SOLO quando e' un no. Il si'
+            # arriva dal provider e si rilegge a ogni fetch: tenere
+            # un "true" scaduto significa ignorare un provider che
+            # nel frattempo ha tolto il supporto. Un no, invece, e'
+            # una misura — l'ho appena appreso dalla risposta — e va
+            # tenuto, altrimenti il ciclo riparte da capo ogni turno.
+            mid: {"scores": p.scores, "capabilities": p.capabilities,
+                  "last_measured": p.last_measured,
+                  # la base campionaria viaggia con il punteggio.
+                  # Senza, il 100% di un modello e il 100% di un
+                  # altro sono la stessa riga anche se uno e' stato
+                  # misurato su una categoria sola: e la tabella
+                  # promette che la frazione sia confrontabile,
+                  # cosa che senza il denominatore non e'.
+                  "frazioni": getattr(p, "frazioni", {}),
+                  "task_per_cat": getattr(p, "task_per_cat", {}),
+                  **({"supports_tools": False}
+                     if p.info.supports_tools is False else {})}
+            for mid, p in self.models.items()
+        })
         data = {
             "provider": self.provider,
             "saved_at": time.time(),
-            "models": {
-                # supports_tools si salva SOLO quando e' un no. Il si'
-                # arriva dal provider e si rileggge a ogni fetch: tenere
-                # un "true" scaduto significa ignorare un provider che
-                # nel frattempo ha tolto il supporto. Un no, invece, e'
-                # una misura — l'ho appena appreso dalla risposta — e va
-                # tenuto, altrimenti il ciclo riparte da capo ogni turno.
-                mid: {"scores": p.scores, "capabilities": p.capabilities,
-                      "last_measured": p.last_measured,
-                      # la base campionaria viaggia con il punteggio.
-                      # Senza, il 100% di un modello e il 100% di un
-                      # altro sono la stessa riga anche se uno e' stato
-                      # misurato su una categoria sola: e la tabella
-                      # promette che la frazione sia confrontabile,
-                      # cosa che senza il denominatore non e'.
-                      "frazioni": getattr(p, "frazioni", {}),
-                      "task_per_cat": getattr(p, "task_per_cat", {}),
-                      **({"supports_tools": False}
-                         if p.info.supports_tools is False else {})}
-                for mid, p in self.models.items()
-            },
+            "models": modelli,
         }
         # scrittura atomica: un file corrotto qui significa perdere tutte
         # le misurazioni, e rimuoverle costa un benchmark intero

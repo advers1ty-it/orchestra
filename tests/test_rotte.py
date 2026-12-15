@@ -133,6 +133,7 @@ ATTESE = frozenset({
     "POST /api/prova",
     "POST /api/provider",
     "POST /api/reasoning",
+    "POST /api/residenza",
     "GET /api/remote/info",
     "POST /api/remote/info",
     "POST /api/remote/start",
