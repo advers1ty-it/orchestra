@@ -1747,20 +1747,22 @@ class OrchestraApp:
         return fuori
 
     def imposta_residenza(self, valore: str) -> dict[str, Any]:
-        """Accende o spegne la modalita' endpoint UE diretto.
+        """Accende, cambia livello o spegne la modalita' endpoint UE.
 
-        Salva nel .env, svuota cataloghi e cache delle scelte, e propaga il
-        vincolo ai provider vivi (sessione, principale, bot) senza
-        ricostruire le sessioni. Ritorna un dizionario con eventuali avvisi:
-        il file non scritto e il provider attuale rimasto fuori dagli ammessi.
+        Valori: '' spenta, 'eu' endpoint UE/SEE diretti, 'eu-region' anche
+        via dominio in-region OpenRouter (Business/Enterprise). Salva nel
+        .env, svuota cataloghi e cache delle scelte, e propaga il vincolo ai
+        provider vivi (sessione, principale, bot) senza ricostruire le
+        sessioni. Ritorna un dizionario con eventuali avvisi.
         """
         from . import keys as keys_mod
         from . import residenza
         from .providers import KNOWN_PROVIDERS
 
         valore = (valore or "").strip().lower()
-        if valore not in ("", residenza.VALORE_EU):
-            raise ValueError("residenza non valida: usa '' (spenta) o 'eu'")
+        if valore not in residenza.VALORI:
+            raise ValueError(
+                "residenza non valida: usa '', 'eu' o 'eu-region'")
         if self.session is not None and getattr(self.session, "busy", False):
             raise RuntimeError("l'agente sta lavorando: attendi o annulla prima")
         avviso = keys_mod.scrivi_o_avviso(ENV_PATH, residenza.VAR_ENV, valore)

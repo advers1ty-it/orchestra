@@ -185,6 +185,10 @@ class OpenAICompatAdapter:
         self.residenza_ue = bool(attiva)
         if env is not None:
             self.residenza_env = env
+            # Il livello in-region cambia il dominio di OpenRouter: l'adapter
+            # vivo deve seguirlo subito, non solo dopo un riavvio.
+            if self.name == "openrouter":
+                self.base_url = base_url_for("openrouter", env).rstrip("/")
 
     def _blocco_provider_ue(self) -> dict[str, Any] | None:
         """Blocco `provider` da mandare a OpenRouter, o errore prima della POST."""
@@ -629,7 +633,10 @@ class OpenAICompatAdapter:
                 "oppure disattivala in Opzioni → Modello."
             )
         usa_ue = self.residenza_ue and self.name == "openrouter"
-        url = f"{self.base_url}/models" + ("?region=eu" if usa_ue else "")
+        # Sul dominio in-region (`eu.openrouter.ai`) l'elenco e' gia' filtrato
+        # per regione; il parametro `region` serve sul dominio globale.
+        region_query = (usa_ue and not residenza.in_region(self.residenza_env))
+        url = f"{self.base_url}/models" + ("?region=eu" if region_query else "")
         try:
             r = urllib.request.Request(
                 url,
@@ -961,8 +968,12 @@ def base_url_for(name: str, env: dict[str, str] | None = None) -> str:
         return (override or "https://inference-api.nousresearch.com/v1").rstrip("/")
     if name not in KNOWN_PROVIDERS:
         raise KeyError(f"provider sconosciuto: {name}")
-    override = env.get(f"ORCHESTRA_{name.upper()}_URL", "").strip()
-    return (override or KNOWN_PROVIDERS[name][0]).rstrip("/")
+    default = KNOWN_PROVIDERS[name][0]
+    if name == "openrouter" and residenza.in_region(env):
+        # Livello 2: dominio in-region europeo (piano Business o Enterprise).
+        default = "https://eu.openrouter.ai/api/v1"
+    override = str(env.get(f"ORCHESTRA_{name.upper()}_URL") or "").strip()
+    return (override or default).rstrip("/")
 
 
 def local_models(name: str, env: dict[str, str] | None = None,

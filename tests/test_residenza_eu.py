@@ -53,6 +53,10 @@ PROVIDER = [
      "datacenters": None},
     {"slug": "empty-dc", "name": "Empty DC", "headquarters": "FR",
      "datacenters": []},
+    {"slug": "nonzdr", "name": "No ZDR", "headquarters": "DE",
+     "datacenters": ["DE"]},
+    {"slug": "safe-ret", "name": "Safe Ret", "headquarters": "FR",
+     "datacenters": ["FR"]},
 ]
 MODELLI = [
     {"id": "vendor/ue-model", "context_length": 128000,
@@ -92,6 +96,8 @@ ENDPOINT = {
         {"tag": "uk-only/fp8", "provider_name": "UK Only"},
         {"tag": "no-dc/fp8", "provider_name": "No DC"},
         {"tag": "empty-dc/fp8", "provider_name": "Empty DC"},
+        {"tag": "nonzdr/fp8", "provider_name": "No ZDR"},
+        {"tag": "safe-ret/fp8", "provider_name": "Safe Ret"},
         {"tag": "sconosciuto/fp8", "provider_name": "Sconosciuto"},
     ],
     "vendor/ue-free": [
@@ -111,8 +117,20 @@ ENDPOINT = {
     ],
     "vendor/empty-endpoints": [],
 }
+ZDR_ENDPOINTS = [
+    {"model_id": "vendor/ue-model", "tag": "inceptron/fp8",
+     "safety_retention": False},
+    {"model_id": "vendor/ue-model", "tag": "eu-multi/bf16",
+     "safety_retention": False},
+    # Safety Retention: conserva i prompt per il controllo abusi, va escluso.
+    {"model_id": "vendor/ue-model", "tag": "safe-ret/fp8",
+     "safety_retention": True},
+    {"model_id": "vendor/ue-free", "tag": "nextbit/fp8",
+     "safety_retention": False},
+]
 RICHESTE = []
-STATO = {"errore_provider": False, "errore_modelli": False}
+STATO = {"errore_provider": False, "errore_modelli": False,
+         "errore_zdr": False}
 
 
 class FintoOpenRouter(BaseHTTPRequestHandler):
@@ -134,21 +152,27 @@ class FintoOpenRouter(BaseHTTPRequestHandler):
         path = parsed.path
         RICHESTE.append({"metodo": "GET", "path": self.path,
                          "query": parsed.query, "body": None})
-        if path == "/api/v1/providers":
+        if path.endswith("/providers"):
             if STATO["errore_provider"]:
                 self._json(500, {"error": "provider giu"})
             else:
                 self._json(200, {"data": PROVIDER})
             return
-        if path == "/api/v1/models":
+        if path.endswith("/models"):
             if STATO["errore_modelli"]:
                 self._json(500, {"error": "modelli giu"})
             else:
                 self._json(200, {"data": MODELLI})
             return
-        prefisso = "/api/v1/models/"
-        if path.startswith(prefisso) and path.endswith("/endpoints"):
-            mid = urllib.parse.unquote(path[len(prefisso):-len("/endpoints")])
+        if path.endswith("/endpoints/zdr"):
+            if STATO["errore_zdr"]:
+                self._json(500, {"error": "zdr giu"})
+            else:
+                self._json(200, {"data": ZDR_ENDPOINTS})
+            return
+        if "/models/" in path and path.endswith("/endpoints"):
+            mid = urllib.parse.unquote(
+                path.split("/models/", 1)[1][:-len("/endpoints")])
             if mid == "vendor/errore":
                 self._json(500, {"error": "endpoint giu"})
                 return
@@ -203,6 +227,8 @@ def libera_porta():
 
 PORTA = libera_porta()
 BASE = f"http://127.0.0.1:{PORTA}/api/v1"
+# Base separata per il livello 2: i test verificano che ogni chiamata passi da qui.
+BASE_EU = f"http://127.0.0.1:{PORTA}/api/v1-eu"
 ENV_UE = {
     "ORCHESTRA_RESIDENZA": "eu",
     "OPENROUTER_API_KEY": "sk-test",
@@ -211,6 +237,8 @@ ENV_UE = {
     "ORCHESTRA_OPENROUTER_URL": BASE,
 }
 ENV_NO_UE = dict(ENV_UE, ORCHESTRA_RESIDENZA="")
+ENV_EU_REGION = {**ENV_UE, "ORCHESTRA_RESIDENZA": "eu-region",
+                 "ORCHESTRA_OPENROUTER_URL": BASE_EU}
 
 srv = ThreadingHTTPServer(("127.0.0.1", PORTA), FintoOpenRouter)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -237,6 +265,14 @@ try:
     check("Regno Unito, Svizzera e USA sono fuori",
           not ({"GB", "CH", "US"} & residenza.PAESI_UE_SEE))
     check("eu attiva", residenza.attiva({"ORCHESTRA_RESIDENZA": "eu"}))
+    check("eu-region attiva",
+          residenza.attiva({"ORCHESTRA_RESIDENZA": "eu-region"}))
+    check("eu-region e' il livello in-region",
+          residenza.in_region({"ORCHESTRA_RESIDENZA": "eu-region"})
+          and not residenza.in_region({"ORCHESTRA_RESIDENZA": "eu"}))
+    check("valore eu-region canonico",
+          residenza.valore({"ORCHESTRA_RESIDENZA": "EU-REGION"})
+          == "eu-region")
     check("vuoto spento", not residenza.attiva({}))
     check("maiuscolo accettato",
           residenza.valore({"ORCHESTRA_RESIDENZA": "EU"}) == "eu")
@@ -244,7 +280,7 @@ try:
           residenza.valore({"ORCHESTRA_RESIDENZA": "us"}) == "")
     check("alias non canonici = spento",
           all(residenza.valore({"ORCHESTRA_RESIDENZA": v}) == ""
-              for v in ("1", "on", "true", "si", "yes")))
+              for v in ("1", "on", "true", "si", "yes", "eu_region")))
     check("provider ammessi esatti",
           set(residenza.PROVIDER_AMMESSI) ==
           {"openrouter", "mistral", "ollama", "lmstudio"})
@@ -272,6 +308,9 @@ try:
     check("datacenter nullo escluso", "no-dc/fp8" not in tag)
     check("datacenter vuoto escluso", "empty-dc/fp8" not in tag)
     check("provider sconosciuto escluso", "sconosciuto/fp8" not in tag)
+    check("endpoint senza ZDR escluso", "nonzdr/fp8" not in tag)
+    check("endpoint con Safety Retention escluso",
+          "safe-ret/fp8" not in tag)
     if eps:
         check("Inceptron in Finlandia",
               eps[0]["provider"] == "Inceptron"
@@ -334,6 +373,22 @@ try:
         check("errore endpoint non ammette niente", False, "ha ammesso")
     except residenza.ResidenzaErrore:
         check("errore endpoint non ammette niente", True)
+    residenza.svuota_cache()
+    STATO["errore_zdr"] = True
+    try:
+        residenza.endpoint_ammessi("vendor/ue-model", ENV_UE)
+        check("errore elenco ZDR non ammette niente", False,
+              "ha restituito endpoint")
+    except residenza.ResidenzaErrore:
+        check("errore elenco ZDR non ammette niente", True)
+    try:
+        residenza.filtra_modelli(MODELLI, ENV_UE)
+        check("errore ZDR non svuota il catalogo in silenzio", False,
+              "ha restituito una lista")
+    except residenza.ResidenzaErrore:
+        check("errore ZDR non svuota il catalogo in silenzio", True)
+    STATO["errore_zdr"] = False
+    residenza.svuota_cache()
     grezzi = MODELLI + [{"id": "vendor/errore", "context_length": 100,
                          "pricing": {}, "supported_parameters": ["tools"]}]
     filtrati = residenza.filtra_modelli(grezzi, ENV_UE)
@@ -352,6 +407,7 @@ try:
         "only": ["inceptron/fp8", "eu-multi/bf16"],
         "allow_fallbacks": False,
         "data_collection": "deny",
+        "zdr": True,
     }
     check("payload provider conforme",
           residenza.payload_provider("vendor/ue-model", ENV_UE)
@@ -480,6 +536,57 @@ try:
         check("errore /models: errore, non lista vuota",
               "residenza UE" in str(e), str(e)[:120])
     STATO["errore_modelli"] = False
+
+    print("\n[5b] Livello 2: in-region via eu.openrouter.ai")
+    check("default livello 2: eu.openrouter.ai",
+          providers_mod.base_url_for(
+              "openrouter", {"ORCHESTRA_RESIDENZA": "eu-region"})
+          == "https://eu.openrouter.ai/api/v1")
+    check("default livello 1: dominio globale",
+          providers_mod.base_url_for("openrouter", {"ORCHESTRA_RESIDENZA": "eu"})
+          == "https://openrouter.ai/api/v1")
+    check("override esplicito rispettato anche in-region",
+          providers_mod.base_url_for("openrouter", ENV_EU_REGION) == BASE_EU)
+    residenza.svuota_cache()
+    prima = len(RICHESTE)
+    prov_r = build_provider("openrouter", model="vendor/ue-model",
+                            env=ENV_EU_REGION)
+    check("adapter livello 2 usa la base in-region",
+          prov_r.base_url == BASE_EU, prov_r.base_url)
+    r_r = prov_r.chat([Message(role="user", content="ciao")], tools=None)
+    post_r = [x for x in RICHESTE if x["metodo"] == "POST"][-1]["body"]
+    check("chat livello 2 risponde", r_r.content == "ok", str(r_r)[:80])
+    check("payload livello 2 con UE/SEE e ZDR",
+          post_r.get("provider") == payload_atteso,
+          str(post_r.get("provider")))
+    raw_r = prov_r._list_models_raw()
+    richieste_r = [x for x in RICHESTE[prima:] if "/models" in x["path"]]
+    check("livello 2 legge /models sul dominio in-region senza region=eu",
+          any(x["path"] == "/api/v1-eu/models" and x["query"] == ""
+              for x in richieste_r)
+          and not any(x["query"] == "region=eu" for x in richieste_r),
+          str([(x["path"], x["query"]) for x in richieste_r]))
+    percorsi_r = {x["path"] for x in RICHESTE[prima:]}
+    check("livello 2 usa il dominio in-region per metadati e chat",
+          {"/api/v1-eu/providers", "/api/v1-eu/endpoints/zdr",
+           "/api/v1-eu/models/vendor/ue-model/endpoints",
+           "/api/v1-eu/chat/completions"} <= percorsi_r
+          and all(x["path"].startswith("/api/v1-eu/")
+                  for x in RICHESTE[prima:]),
+          str(sorted(percorsi_r)))
+    check("livello 2 filtra modelli UE/ZDR",
+          [m.get("id") for m in raw_r]
+          == ["vendor/ue-model", "vendor/ue-free:free"],
+          str([m.get("id") for m in raw_r]))
+    prov_sw = build_provider("openrouter", model="vendor/ue-model", env=ENV_UE)
+    prov_sw.imposta_residenza_ue(
+        True, {"ORCHESTRA_RESIDENZA": "eu-region",
+               "ORCHESTRA_OPENROUTER_URL": "http://127.0.0.1:9/api/v1"})
+    check("passaggio a caldo al livello 2 cambia la base",
+          prov_sw.base_url == "http://127.0.0.1:9/api/v1", prov_sw.base_url)
+    prov_sw.imposta_residenza_ue(True, ENV_UE)
+    check("ritorno al livello 1 ripristina la base globale",
+          prov_sw.base_url == BASE, prov_sw.base_url)
 
     print("\n[6] Webapp: impostazione, propaga, rotte e fallback")
     tmp_dir = tempfile.mkdtemp(prefix="orchestra_res_env_", dir=_HOME)
@@ -754,8 +861,24 @@ try:
         testo_env = open(env_file, encoding="utf-8").read()
         check("POST /api/residenza salva nel .env della UI",
               "ORCHESTRA_RESIDENZA=eu" in testo_env, testo_env)
+        st, d = http_post("/api/residenza", {"residenza": "eu-region"})
+        check("POST /api/residenza attiva il livello 2",
+              st == 200 and d.get("residenza") == "eu-region"
+              and app.env.get("ORCHESTRA_RESIDENZA") == "eu-region",
+              f"{st} {d}")
+        testo_env = open(env_file, encoding="utf-8").read()
+        check("POST /api/residenza salva eu-region nel .env",
+              "ORCHESTRA_RESIDENZA=eu-region" in testo_env, testo_env)
         app.session = None
         app.ready = False
+        st, d = http_get("/api/chiavi")
+        check("GET /api/chiavi espone eu-region",
+              st == 200 and d.get("residenza") == "eu-region", str(d)[:120])
+        st, d = http_post("/api/residenza", {"residenza": "eu"})
+        check("POST /api/residenza torna al livello 1",
+              st == 200 and d.get("residenza") == "eu"
+              and app.env.get("ORCHESTRA_RESIDENZA") == "eu",
+              f"{st} {d}")
         st, d = http_get("/api/chiavi")
         check("GET /api/chiavi vede il nuovo valore",
               st == 200 and d.get("residenza") == "eu", str(d)[:120])
@@ -818,18 +941,30 @@ try:
                   encoding="utf-8").read()
     js_core = open(os.path.join(web, "core.js"), encoding="utf-8").read()
     doc = open(os.path.join(radice, "AI-ACT.md"), encoding="utf-8").read()
-    check("select opt-residenza in Opzioni", 'id="opt-residenza"' in html)
+    check("select opt-residenza in Opzioni",
+          'id="opt-residenza"' in html and 'value="eu-region"' in html)
+    check("UI cita Business/Enterprise con i link",
+          all(u in html for u in (
+              "https://openrouter.ai/business",
+              "https://openrouter.ai/enterprise/form",
+              "https://openrouter.ai/docs/guides/features/in-region-routing")))
+    check("nota UI su ZDR, Safety Retention e AI Act",
+          all(k in html for k in ("zdr: true", "Safety Retention", "AI Act")))
     check("nota sui limiti nella UI", "/api/residenza" in js_opz
-          and "optResidenza" in js_opz)
+          and "optResidenza" in js_opz and "eu-region" in js_opz)
     check("valore residenza letto da /api/chiavi",
           "optResidenza.value = d.residenza" in js_lav)
     check("provider filtrati con provider_ue",
           "d.provider_ue" in js_opz)
     check("ue_provider mostrato accanto al modello",
           "m.ue_provider" in js_opz and "m.ue_provider" in js_core)
-    check("AI-ACT descrive modalità e limiti",
-          "Modalità endpoint UE" in doc and "allow_fallbacks" in doc
-          and "Business" in doc)
+    check("AI-ACT descrive modalità, ZDR, piani e AI Act",
+          all(k in doc for k in (
+              "Modalità endpoint UE", "allow_fallbacks", "zdr",
+              "Business", "Enterprise", "eu-region", "AI Act",
+              "Safety Retention"))
+          and "https://openrouter.ai/business" in doc
+          and "https://openrouter.ai/enterprise/form" in doc)
 finally:
     srv.shutdown()
     srv.server_close()

@@ -79,7 +79,7 @@ function disegnaProvider(d) {
   const corrente = d.provider || "";
   // In modalita' UE il server dice quali servizi restano: gli altri non
   // compaiono proprio, cosi' non si sceglie un provider che poi rifiuta.
-  const ammessiUe = d.residenza === "eu" ? new Set(d.provider_ue || []) : null;
+  const ammessiUe = d.residenza ? new Set(d.provider_ue || []) : null;
   // I selettori del servizio sono due — Opzioni e header della chat — e devono dire la stessa cosa.
   const selettori = [optProvider, $("provider-pick")].filter(Boolean);
   const utili = Array.from(disponibili)
@@ -295,11 +295,17 @@ async function cambiaServizio(p) {
   }
 }
 
+const MSG_PIANO_IN_REGION = "modalità UE in-region attiva: serve un piano OpenRouter Business o Enterprise.";
+
 function silenziaResidenza() {
-  if (optResidenzaMsg) {
-    optResidenzaMsg.textContent = "";
-    optResidenzaMsg.className = "small dim";
+  if (!optResidenzaMsg) return;
+  if (optResidenza && optResidenza.value === "eu-region") {
+    optResidenzaMsg.textContent = MSG_PIANO_IN_REGION;
+    optResidenzaMsg.className = "small giallo";
+    return;
   }
+  optResidenzaMsg.textContent = "";
+  optResidenzaMsg.className = "small dim";
 }
 
 // on() accetta gia' un elemento assente senza esplodere (vedi core.js),
@@ -332,9 +338,12 @@ on(optResidenza, "change", async () => {
     const parti = [];
     if (d.avviso) parti.push(d.avviso);
     if (d.avviso_provider) parti.push(d.avviso_provider);
+    if (valore === "eu-region") {
+      parti.push(MSG_PIANO_IN_REGION);
+    }
     if (optResidenzaMsg) {
-      optResidenzaMsg.textContent = parti.join(" ") ||
-        (valore === "eu" ? "modalità UE attiva" : "modalità UE spenta");
+      const predefinito = valore === "eu" ? "modalità UE attiva" : "modalità UE spenta";
+      optResidenzaMsg.textContent = parti.join(" ") || predefinito;
       optResidenzaMsg.className = "small " + (parti.length ? "giallo" : "verde");
     }
   } catch (e) {

@@ -35,25 +35,58 @@ locale (Ollama o simile) e quei dati non lasciano il computer.
 
 ## Modalità endpoint UE (opzionale)
 
-In Opzioni → Modello puoi attivare «solo endpoint UE/SEE» (nel `.env`:
-`ORCHESTRA_RESIDENZA=eu`). In questa modalità:
+In Opzioni → Modello puoi scegliere fra due livelli (nel `.env`:
+`ORCHESTRA_RESIDENZA=eu` oppure `ORCHESTRA_RESIDENZA=eu-region`).
+
+Valgono per entrambi:
 
 - sono ammessi solo OpenRouter, Mistral e i motori locali (Ollama,
   LM Studio); gli altri provider vengono bloccati;
-- con OpenRouter, Orchestra legge `/api/v1/providers` e gli endpoint del
-  modello e ammette solo endpoint il cui provider dichiara tutti i
-  datacenter in UE/SEE (UE-27 più Islanda, Liechtenstein e Norvegia). Se il
-  dato manca, è vuoto, misto o fuori area, l'endpoint è escluso;
-- la richiesta chiede `allow_fallbacks: false` e `data_collection: "deny"`.
-  Se il modello non ha nessun endpoint ammesso, non parte.
+- con OpenRouter, Orchestra legge `/api/v1/providers`, gli endpoint del
+  modello e `/api/v1/endpoints/zdr`. Ammette solo endpoint il cui provider
+  dichiara tutti i datacenter in UE/SEE (UE-27 più Islanda, Liechtenstein e
+  Norvegia) e che risultano ZDR senza Safety Retention. Se un dato manca, è
+  vuoto, misto, fuori area o non leggibile, l'endpoint è escluso;
+- la richiesta chiede `allow_fallbacks: false`, `data_collection: "deny"` e
+  `zdr: true`. Se il modello non ha nessun endpoint ammesso, non parte;
 - catalogo e ripieghi mostrano solo ciò che è conforme; generazione di
   immagini ed embedding HTTP non sono coperti e restano bloccati.
 
-Il limite da sapere: la richiesta passa comunque da OpenRouter (società
-statunitense). Il vincolo riguarda dove viene eseguita l'inferenza, non il
-transito dei dati. Il routing in-region di OpenRouter (`eu.openrouter.ai`)
-richiede un piano Business o Enterprise e non è attivo con questa
-impostazione.
+I due livelli:
+
+- **solo endpoint UE/SEE** (`eu`): OpenRouter globale; il vincolo riguarda
+  gli endpoint di inferenza scelti, ma la richiesta passa da OpenRouter
+  (società statunitense).
+- **UE/SEE in-region** (`eu-region`): le richieste OpenRouter usano
+  `https://eu.openrouter.ai/api/v1`, vengono decifrate in Europa e sono
+  instradate solo verso endpoint in Europa; se non ce n'è uno disponibile,
+  la richiesta fallisce invece di uscire dalla regione. Richiede un piano
+  OpenRouter **Business** o **Enterprise**:
+  - Business (upgrade self-serve): https://openrouter.ai/business e
+    https://openrouter.ai/settings/manage-plan
+  - Enterprise (contatto commerciale): https://openrouter.ai/enterprise/form
+  - Dettagli: https://openrouter.ai/docs/guides/features/in-region-routing
+
+  Anche con l'in-region routing, account, fatturazione, log di sicurezza e
+  altri dati operativi OpenRouter possono restare negli USA. Per i dati
+  personali servono anche un DPA e le garanzie contrattuali del caso.
+
+**Conservazione e addestramento.** `data_collection: "deny"` esclude i
+provider che raccolgono dati o addestrano su di essi; `zdr: true` restringe
+il routing agli endpoint ZDR. Orchestra esclude anche gli endpoint con
+Safety Retention, che possono conservare i prompt per il controllo abusi.
+Restano fuori gli strumenti e i plugin lato OpenRouter (Orchestra non li
+usa) e le eccezioni legali di OpenRouter (per esempio il controllo CSAM). Per
+Mistral la conservazione e l'addestramento dipendono dal tuo account e dal
+contratto con Mistral; con i motori locali i dati restano sul computer.
+
+**AI Act.** L'AI Act non impone un divieto generale di conservazione o
+addestramento a chi usa modelli di terzi. Per i sistemi ad alto rischio
+richiede governance dei dati di input (art. 26, par. 4) e conservazione dei
+log automatici per un periodo adeguato, almeno sei mesi (art. 26, par. 6);
+per i dati personali valgono invece il GDPR e gli accordi con il fornitore.
+Le impostazioni qui sopra sono una misura prudenziale di privacy e
+residenza, non una certificazione di conformità all'AI Act.
 
 ## Le immagini generate sono dichiarate
 

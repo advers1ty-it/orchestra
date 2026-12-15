@@ -494,9 +494,9 @@ class RotteChat:
     @rotta("POST", "/api/residenza")
     def _r_post_residenza(self, path: str, body: dict[str, Any],
                           s: Any) -> None:
-        # Modalita' endpoint UE diretto: "" spenta, "eu" attiva. Salva nel
-        # .env, svuota i cataloghi in memoria e aggiorna i provider vivi
-        # prima di rispondere: il prossimo turno usa gia' il vincolo nuovo.
+        # Modalita' endpoint UE: "" spenta, "eu" diretta, "eu-region" via
+        # dominio OpenRouter in-region. Salva nel .env, svuota i cataloghi in
+        # memoria e aggiorna i provider vivi prima di rispondere.
         valore = str((body or {}).get("residenza") or "")
         try:
             esito = self.app.imposta_residenza(valore)

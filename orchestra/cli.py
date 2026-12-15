@@ -250,7 +250,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"  provider:         {env.get('ORCHESTRA_PROVIDER', '(non impostato)')}")
     print(f"  modello:          {env.get('ORCHESTRA_MODEL', '(non impostato)')}")
     from . import residenza as _residenza
-    if _residenza.attiva(env):
+    if _residenza.in_region(env):
+        print("  residenza:        UE/SEE in-region via eu.openrouter.ai "
+              "(piano OpenRouter Business/Enterprise; ammessi: "
+              + ", ".join(_residenza.PROVIDER_AMMESSI) + ")")
+    elif _residenza.attiva(env):
         print("  residenza:        UE/SEE (endpoint diretti; ammessi: "
               + ", ".join(_residenza.PROVIDER_AMMESSI) + ")")
     else:

@@ -330,6 +330,7 @@
                         <select id="opt-residenza">
                           <option value="">nessun vincolo</option>
                           <option value="eu">solo endpoint UE/SEE</option>
+                          <option value="eu-region">UE/SEE in-region (Business/Enterprise)</option>
                         </select>
                       </label>
                       <span id="opt-residenza-msg" class="small dim"></span>
@@ -367,9 +368,22 @@
           <p class="opzioni-nota">Con «solo endpoint UE/SEE» sono ammessi
             OpenRouter, Mistral e i motori locali; OpenRouter usa solo
             endpoint il cui provider dichiara tutti i datacenter in UE/SEE
-            (UE-27, Islanda, Liechtenstein, Norvegia). La richiesta passa
-            comunque da OpenRouter (USA): il vincolo riguarda l'inferenza.
-            Generazione immagini ed embedding HTTP restano bloccati.</p>
+            (UE-27, Islanda, Liechtenstein, Norvegia), con
+            <code>data_collection: "deny"</code> e <code>zdr: true</code>:
+            niente addestramento e niente conservazione ordinaria (restano
+            fuori anche gli endpoint con Safety Retention). La richiesta passa
+            comunque dal dominio globale di OpenRouter (USA).<br>
+            Con «UE/SEE in-region» le richieste OpenRouter passano da
+            <code>eu.openrouter.ai</code>, dove vengono decifrate e instradate
+            solo in Europa. Richiede un piano OpenRouter Business o Enterprise:
+            <a href="https://openrouter.ai/business" target="_blank" rel="noopener">Business</a>,
+            <a href="https://openrouter.ai/enterprise/form" target="_blank" rel="noopener">Enterprise</a>,
+            <a href="https://openrouter.ai/docs/guides/features/in-region-routing" target="_blank" rel="noopener">documentazione</a>.<br>
+            L'AI Act non impone un divieto generale di conservazione o
+            addestramento a chi usa modelli di terzi: per i sistemi ad alto
+            rischio chiede governance dei dati e conservazione dei log; per i
+            dati personali valgono GDPR e accordi col fornitore. Generazione
+            immagini ed embedding HTTP restano bloccati.</p>
           <!-- Fallback MANUALE. Prima la catena si costruiva da una
                tabella di servizi altrui: chi non aveva quelle chiavi
                vedeva ogni errore finire in "Nessun provider
