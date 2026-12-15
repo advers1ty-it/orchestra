@@ -12,8 +12,10 @@ origine: base
 Some jobs live outside files and browsers: desktop apps,
 system dialogs, installers. Tools: `computer_screenshot`
 (capture), `screenshot_view` (show the capture to the model),
-`computer_click` (click), `computer_type` (type),
-`computer_open` (open an app). Real side effects every time.
+`computer_click` (click, double click), `computer_drag` (drag),
+`computer_clipboard` (copy, paste), `computer_window_screenshot`
+(one window only), `computer_type` (type), `computer_open`
+(open an app). Real side effects every time.
 
 ## How
 
@@ -22,9 +24,9 @@ system dialogs, installers. Tools: `computer_screenshot`
 2. `screenshot_view` with the path the capture returned: the
    capture alone is a file, and a file is not a screen. Without
    it you describe a screen you have never seen.
-3. One action, one verification: after click or type, take
-   another screenshot, `screenshot_view` it, and confirm the
-   expected state before the next step.
+3. One action, one verification: after click, double click, drag,
+   copy, paste or type, take another screenshot, `screenshot_view`
+   it, and confirm the expected state before the next step.
 4. Prefer `computer_open` with the app name over navigating
    menus by coordinates: names survive UI restyling, pixels
    do not.

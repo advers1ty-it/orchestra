@@ -79,7 +79,10 @@ _PROFILI: dict[str, set[str]] = {
         "browser_click", "browser_digita", "browser_attendi",
         "browser_console", "browser_rete",
         "screenshot_view", "immagine", "cron", "mcp",
-        "computer_screenshot", "computer_click", "computer_open", "computer_type",
+        "computer_screenshot", "computer_click", "computer_drag",
+        "computer_open", "computer_type",
+        "computer_scroll", "computer_hotkey", "computer_clipboard",
+        "computer_window", "computer_window_screenshot",
     },
 }
 
@@ -176,7 +179,10 @@ _AUTO_BROWSER = (
     "browser", "sito", "url", "http", "https", "pagina", "clic",
     "modulo", "login", "cdp",
 )
-_AUTO_COMPUTER = ("desktop", "mouse", "finestra", "programma")
+_AUTO_COMPUTER = ("desktop", "mouse", "finestra", "programma",
+                  "scorri", "scroll", "tastiera", "scorciatoia", "hotkey",
+                  "trascina", "drag", "doppio", "clipboard", "appunti",
+                  "screenshot", "ctrl+", "alt+", "shift+", "cmd+", "win+")
 _AUTO_AUTOMAZIONE = ("cron", "schedulat", "mcp", "ogni giorno")
 # "Collega Notion" non contiene la parola MCP, ma e' la richiesta piu'
 # naturale per la skill mcp. Senza questo, il profilo restava "base" e il

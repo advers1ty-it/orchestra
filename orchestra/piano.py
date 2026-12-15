@@ -53,8 +53,14 @@ TOOL_CHE_CAMBIANO = {
     "skill_genera",
     "skill_importa",
     "computer_click",
+    "computer_drag",
     "computer_type",
     "computer_open",
+    "computer_scroll",
+    "computer_hotkey",
+    "computer_clipboard",
+    "computer_window",
+    "computer_window_screenshot",
 }
 
 _L = threading.local()

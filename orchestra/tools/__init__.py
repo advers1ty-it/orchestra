@@ -100,8 +100,14 @@ from .immagine import tool_immagine  # noqa: E402
 from .computer import (
     tool_computer_screenshot,
     tool_computer_click,
+    tool_computer_drag,
     tool_computer_open,
-    tool_computer_type,  # noqa: E402
+    tool_computer_type,
+    tool_computer_scroll,
+    tool_computer_hotkey,
+    tool_computer_clipboard,
+    tool_computer_window,
+    tool_computer_window_screenshot,  # noqa: E402
 )
 
 # ---------------------------------------------------------------------------
@@ -234,7 +240,11 @@ def default_registry() -> ToolRegistry:
                  tool_screenshot_view(),
                  tool_immagine(),
                  tool_computer_screenshot(), tool_computer_click(),
+                 tool_computer_drag(),
                  tool_computer_open(), tool_computer_type(),
+                 tool_computer_scroll(), tool_computer_hotkey(),
+                 tool_computer_clipboard(), tool_computer_window(),
+                 tool_computer_window_screenshot(),
                  tool_mcp(), tool_email(), tool_telegram(),
                  tool_calendario(), tool_rubrica(), tool_office()):
         registry.registra(tool)

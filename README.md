@@ -77,9 +77,9 @@ Rilanciare l'installer aggiorna il codice senza toccare `.env`, database,
 memoria, token o skill. I dati restano in `~/.orchestra`. Le funzioni
 aggiuntive si possono installare anche dopo da **Opzioni → Dipendenze**.
 
-Su Linux l'automazione del mouse e della tastiera richiede `xdotool`
-(X11); senza, i tool del computer dicono cosa manca invece di fallire in
-silenzio. Il rendering e gli screenshot delle pagine web richiedono Google
+Su Linux l'automazione del mouse, della tastiera e delle finestre richiede
+`xdotool` (X11); senza, i tool del computer dicono cosa manca invece di
+fallire in silenzio. Il rendering e gli screenshot delle pagine web richiedono Google
 Chrome o Chromium (il fetch testuale funziona lo stesso). La trascrizione
 audio (`faster-whisper`) e `cloudflared` per il tunnel sono opzionali e si
 installano a parte. L'avvio automatico usa `~/.config/autostart`, quindi
@@ -105,6 +105,13 @@ Da qui in poi è una chat: puoi parlargli, correggerlo mentre lavora
 **Chat agentica.** Conversa, usa gli strumenti, ti mostra cosa sta facendo
 mentre lo fa. Gli eventi, i tool e i loro argomenti sono visibili, non
 nascosti dietro una risposta.
+
+**Desktop.** Può scorrere la rotella, premere scorciatoie da tastiera,
+fare click e doppio click, trascinare il mouse, copiare e incollare
+tramite clipboard, catturare una sola finestra e gestire la finestra
+attiva: leggerla, elencare le finestre, attivarla, ridurla, ingrandirla,
+ripristinarla o chiederne la chiusura. Ogni azione chiede il permesso,
+come click e digitazione.
 
 **Obiettivi autonomi.** Un lavoro lungo parte in background, viene salvato
 su disco e sopravvive al riavvio del programma. Puoi chiuderlo, riaprirlo e

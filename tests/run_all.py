@@ -314,6 +314,9 @@ SUITES = [
     # formati di provider (OpenAI e Anthropic) e la compaction, che
     # altrimenti lascerebbe un'immagine costosa accanto a un segnaposto.
     ("screenshot", "test_screenshot.py", True),
+    # Rotella, scorciatoie e finestre: comandi costruiti con PowerShell e
+    # xdotool finti, senza toccare il desktop vero.
+    ("computer-tools", "test_computer_tools.py", True),
     ("allegato-e2e", "test_allegato_e2e.py", True),
     ("scrizione", "test_scrizione.py", True),
     ("allegato-giro", "test_allegato_giro.py", True),
