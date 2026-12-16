@@ -14,6 +14,13 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Isola la prova dal workspace e dalla cartella dati reale: nessuna
+# copia automatica deve leggere skills/ vera o dati dell'utente.
+_ISOLA = tempfile.mkdtemp(prefix="skills-test-home-")
+_SKILLS_INCLUSE = tempfile.mkdtemp(prefix="skills-test-incluse-")
+os.environ["ORCHESTRA_HOME"] = os.path.join(_ISOLA, "dati")
+os.environ["ORCHESTRA_SKILLS"] = _SKILLS_INCLUSE
+
 import orchestra.skills as sk
 from orchestra.types import Message
 
@@ -61,6 +68,10 @@ def crea(nome, descrizione="Fa una cosa.", corpo="Corpo." * 60,
 
 
 print("[1] Leggere una skill")
+check("la prova usa una cartella inclusa temporanea, non il workspace",
+      os.path.normcase(os.path.abspath(sk.RADICE))
+      == os.path.normcase(os.path.abspath(_SKILLS_INCLUSE)),
+      sk.RADICE)
 crea("pdf-estrazione", "Estrae tabelle da un PDF scansionato.")
 i = idx()
 s = i.get("pdf-estrazione")
@@ -382,4 +393,6 @@ if FAIL:
     print("FALLITI:", FAIL)
 shutil.rmtree(RADICE, ignore_errors=True)
 shutil.rmtree(store, ignore_errors=True)
+shutil.rmtree(_ISOLA, ignore_errors=True)
+shutil.rmtree(_SKILLS_INCLUSE, ignore_errors=True)
 sys.exit(1 if FAIL else 0)

@@ -46,8 +46,6 @@ from .types import (
     testo_e_errore, new_id,
 )
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ENV_PATH = os.path.join(HERE, ".env")
 
 # Quanti file gia' toccati entrano nel blocco del progetto, e quanto puo'
 # essere lungo l'elenco. E' una traccia, non un inventario: per il resto
@@ -148,8 +146,9 @@ def impostazioni(env: dict[str, str] | None = None) -> dict[str, str]:
     percorso e non in un altro.
     """
     if env is None:
+        from .percorsi import percorso_env
         from .providers import ambiente
-        return ambiente(ENV_PATH)
+        return ambiente(percorso_env())
     return {**env, **os.environ}
 
 
@@ -1935,8 +1934,9 @@ class Agent:
                 if fs.current_index == 0:
                     provider = self.provider
                 else:
+                    from .percorsi import percorso_env
                     from .providers import build_provider, ambiente
-                    env = ambiente(ENV_PATH)
+                    env = ambiente(percorso_env())
                     try:
                         provider = build_provider(
                             entry.provider,

@@ -88,6 +88,7 @@
       <li><a href="#remoto">Dal telefono</a></li>
       <li><a href="#problemi">Se qualcosa non va</a></li>
       <li><a href="#installazione">Installazione</a></li>
+      <li><a href="#due-istanze">Più istanze sullo stesso computer</a></li>
       <li><a href="#dev">Appendice (sviluppatori)</a></li>
     </ul>
   </nav>
@@ -111,7 +112,7 @@
 <ul>
   <li>Se la apri quando il server è <b>già acceso</b>, ti chiede cosa vuoi fare: <b>Apri</b> la finestra esistente, <b>Riavvia</b>, oppure <b>Ferma</b> il server.</li>
   <li>L'indirizzo è <code>http://127.0.0.1:8737</code>. Se il browser dice che la pagina non è raggiungibile, il server è spento: riapri <b>Avvia Orchestra</b>.</li>
-  <li>Per chiuderlo del tutto usa <b>Ferma</b> dalla stessa scorciatoia. Due copie accese insieme danno un comportamento strano (risposte che vanno e vengono): tienine una sola.</li>
+  <li>Per chiuderlo del tutto usa <b>Ferma</b> dalla stessa scorciatoia. Due copie sulla stessa porta danno un comportamento strano (risposte che vanno e vengono): per tenerne due accese insieme serve una porta e una cartella dati diverse per ciascuna, vedi <a href="#due-istanze">Due istanze insieme</a>.</li>
 </ul>
 <div class="nota"><b>Per riconoscere un server vivo:</b> apri <code>/docs</code>, cioè questa guida. Se si apre, il server c'è e risponde.</div>
 </section>
@@ -174,13 +175,13 @@
 
 <h3>Servizi</h3>
 <p>Un elenco solo, diviso in tre gruppi: <b>gratis</b> (con una chiave o con il collegamento diretto), <b>a pagamento</b> e <b>sul tuo computer</b>. Ogni servizio porta la sua descrizione accanto al campo dove si mette la chiave: si legge cosa costa e cosa serve prima di incollarla, invece di cercarlo in un'altra sezione. Un modello locale costa zero ma richiede un programma che lo faccia girare: Orchestra ti dice cosa manca.</p>
-<p>Una chiave salvata non viene mai rimostrata: vedi solo se c'è e le ultime quattro cifre. Restano in <code>orchestra/.env</code>, sul tuo disco, e non vengono mai stampate nei messaggi né nei log. Un indirizzo locale e i numeri di configurazione invece si leggono in chiaro, perché nasconderli renderebbe impossibile accorgersi di un errore di battitura. In fondo ci sono le chiavi che non appartengono a un servizio, come quella di Artificial Analysis.</p>
+<p>Una chiave salvata non viene mai rimostrata: vedi solo se c'è e le ultime quattro cifre. Restano nel <code>.env</code> della cartella dati dell'istanza, sul tuo disco, e non vengono mai stampate nei messaggi né nei log. Un indirizzo locale e i numeri di configurazione invece si leggono in chiaro, perché nasconderli renderebbe impossibile accorgersi di un errore di battitura. In fondo ci sono le chiavi che non appartengono a un servizio, come quella di Artificial Analysis.</p>
 
 <h3>Permessi</h3>
 <p>Cosa è stato concesso all'agente e cosa no. Il pulsante <b>Prova il canale</b> fa comparire una domanda di prova: così scopri qui, senza spendere un token, se la finestra dei permessi funziona. Le cartelle di sistema non sono autorizzabili.</p>
 
 <h3>La posta</h3>
-<p>Nelle chiavi non c'è un campo per la casella: si configura nel <code>.env</code> con <code>ORCHESTRA_MAIL_INDIRIZZO</code> e <code>ORCHESTRA_MAIL_PASSWORD</code>. Il motivo è che la password per le app è un segreto come una chiave API, e il campo delle chiavi lo mostrerebbe in parte nella stessa lista. Il dettaglio dei server è in <a href="#tool">La posta</a>.</p>
+<p>Nelle chiavi non c'è un campo per la casella: si configura nel <code>.env</code> della cartella dati dell'istanza con <code>ORCHESTRA_MAIL_INDIRIZZO</code> e <code>ORCHESTRA_MAIL_PASSWORD</code>. Il motivo è che la password per le app è un segreto come una chiave API, e il campo delle chiavi lo mostrerebbe in parte nella stessa lista. Il dettaglio dei server è in <a href="#tool">La posta</a>.</p>
 
 <h3>Diagnosi</h3>
 <p>Quattro controlli che girano dal server, con l'output sotto: <b>doctor</b> (configurazione e connessione), <b>model-list</b> (modelli supportati), <b>bench-show</b> (task del benchmark), <b>dipendenze</b> (cosa manca tra le dipendenze elencate in requirements.txt). È il primo posto dove guardare quando «non funziona niente».</p>
@@ -190,6 +191,8 @@
 
 <h3>Avvio automatico</h3>
 <p>Un interruttore che fa partire il server al login, senza privilegi di amministratore: usa la chiave Run su Windows e il file .desktop in <code>~/.config/autostart</code> su Linux. Comodo se vuoi rispondere dal telefono senza accendere il computer a mano. Spegnilo se preferisci decidere tu quando parte.</p>
+<p>L'avvio automatico è configurato per istanza: la voce ha un nome distinto ricavato dalla cartella dati, usa la porta di <code>ORCHESTRA_PORT</code> (ambiente o <code>.env</code> dell'istanza) e scrive <code>orchestra.log</code> e <code>orchestra.err.log</code> nella cartella dati, non in quella del codice. Così due istanze possono avere voci e porte diverse; vedi <a href="#due-istanze">Due istanze insieme</a>.</p>
+<p>Se esiste ancora la vecchia voce globale unica (<code>Orchestra</code> nella chiave Run o <code>~/.config/autostart/orchestra.desktop</code>), attivare o disattivare l'avvio automatico di un'istanza la rimuove: al login non partono due server. Le voci delle altre istanze non si toccano.</p>
 <p>La voce registrata usa il Python che sta eseguendo Orchestra in quel momento, non il launcher <code>py</code>: il launcher sceglie da sé la versione predefinita, e se quella è stata disinstallata o sostituita l'avvio non parte più. Quando succede il pannello non scrive più «attivo» e basta: dice che cosa non troverebbe e mostra <b>Ripara</b>, che riscrive la voce con l'interprete di adesso.</p>
 
 <h3>Bot</h3>
@@ -205,11 +208,13 @@
 
 <h3>Skill</h3>
 <p>Le procedure che l'agente può seguire quando il compito lo richiede. Ce ne sono di due tipi: <b>scaricate</b> (importate da una cartella di store: scrivi il percorso e premi <b>Importa</b>) e <b>imparate dall'agente</b>.</p>
+<p>Le skill personali (<b>scaricate</b>, <b>generate</b> e il cestino) stanno nella cartella dati dell'istanza, non in quella del codice: <code>ORCHESTRA_HOME</code> se impostata, altrimenti la cartella dati di questa installazione. Ogni istanza ha così le sue, separate da quelle di un'altra istanza. Le skill incluse con Orchestra restano nella cartella del codice e si vedono comunque quando le cartelle personali mancano, come ripiego.</p>
+<p>Al primo avvio dell'installazione normale (senza <code>ORCHESTRA_HOME</code>), se nella cartella del codice ci sono ancora <code>skills/scaricate</code>, <code>skills/generate</code> o <code>skills/.cestino</code>, il loro contenuto viene copiato in <code>skills/</code> della cartella dati. Gli originali restano dove sono, i file già presenti nella destinazione non vengono sovrascritti e la copia avviene una volta sola. Con <code>ORCHESTRA_HOME</code> impostata questa copia automatica non parte: un'istanza nuova non eredita le skill personali condivise dalla cartella del codice.</p>
 <p>L'apprendimento funziona così: quando una <b>sequenza di comandi</b> ti riesce tre volte, Orchestra non la salva di nascosto: te la <b>propone</b> qui, in cima, con le tre esecuzioni come prove. La apri, la leggi, e scegli: <b>Tieni</b> la fa entrare nel prompt per i compiti simili, <b>Scarta</b> la mette nel cestino e non te la ripropone. Finché non scegli, quella procedura <b>non entra nel prompt</b>: una procedura sbagliata nel prompt non è un errore visibile, è un'istruzione che viene seguita.</p>
 <p>Puoi anche chiederglielo esplicitamente («salva questa procedura come skill»): in quel caso non c'è soglia, ma servono comunque i comandi eseguiti: una procedura senza prove è un'affermazione. Un filtro cerca per nome, categoria o descrizione, e <b>Aggiorna</b> rilegge da disco quando l'agente scrive qualcosa mentre guardi.</p>
 
 <h3>Cestino</h3>
-<p>Le skill cancellate finiscono qui: le vedi, le rimetti, oppure le elimini davvero con <b>Cancella tutto</b>. Nessuna cancellazione è definitiva senza questo secondo passaggio, ed è per questo che il cestino sta accanto alle skill invece che in una stanza sua.</p>
+<p>Le skill cancellate finiscono qui: le vedi, le rimetti, oppure le elimini davvero con <b>Cancella tutto</b>. Nessuna cancellazione è definitiva senza questo secondo passaggio, ed è per questo che il cestino sta accanto alle skill personali, nella cartella dati dell'istanza, invece che in una stanza sua.</p>
 
 <h3>Strumenti</h3>
 <p>Quello che l'agente può chiamare adesso: file, comandi, ricerca, memoria, browser. Si legge soltanto, e si filtra per nome o descrizione. Se uno strumento che ti aspetti non c'è, la causa è nel profilo strumenti (Opzioni → Modello) o nei permessi.</p>
@@ -247,7 +252,7 @@
 
 <section id="backup">
 <h2>Backup e ripristino</h2>
-<p>Memoria, cronologia, bot, lavori, collegamenti Telegram, budget e cron stanno in una cartella dati fuori dal progetto. Reinstallare Orchestra su un altro computer non li porta con sé: per questo esiste un comando che li mette in un archivio, uno che li rimette, e il pannello <b>Opzioni → Backup</b>.</p>
+<p>Memoria, cronologia, bot, lavori, collegamenti Telegram, budget, cron, configurazione (il <code>.env</code> con chiavi, modello e token, più <code>budget_global.json</code>) e stato del remoto (<code>.remote_state.json</code> e <code>.remote.log</code>) stanno nella cartella dati dell'istanza, fuori dal progetto: <code>ORCHESTRA_HOME</code> se impostata, altrimenti la cartella dati di questa installazione. Reinstallare Orchestra su un altro computer non li porta con sé: per questo esiste un comando che li mette in un archivio, uno che li rimette, e il pannello <b>Opzioni → Backup</b>. Al primo avvio di un'installazione già esistente, il vecchio <code>orchestra/.env</code> viene copiato nella cartella dati e l'originale non viene toccato.</p>
 <p>Ogni <b>installazione</b> ha la sua cartella dati: quella in AppData, una copia su un altro disco, un server di prova. La cartella si chiama con un codice ricavato dal percorso, e quel codice non dice niente a nessuno: per questo nel pannello le installazioni si leggono <b>per percorso</b>, con quanti file hanno e da quanto non le usi. Se il percorso non è ancora registrato compare la cartella dati: il percorso si scrive quando Orchestra parte <b>dalla propria cartella</b> la prima volta dopo l'aggiornamento. Non si registra avviando un'altra copia con <code>ORCHESTRA_HOME</code> puntato su quei dati: il percorso del codice non sarebbe quello dell'installazione, e una mappatura sbagliata è peggio di una mancante.</p>
 <pre><code>python -m orchestra.cli backup --elenco             # quali installazioni ci sono, con i percorsi
 python -m orchestra.cli backup                      # l'installazione corrente
@@ -259,7 +264,7 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 <p>L'archivio contiene i file così come sono, più un manifesto con la versione che l'ha creato. I database non vengono copiati a mano: si usa il backup di sqlite, perché con il journal WAL il solo <code>.db</code> può non contenere le ultime scritture, e un backup incompleto si scopre al ripristino, cioè nel momento peggiore.</p>
 <p>Nel pannello ogni installazione ha <b>Salva questa</b>, e in cima <b>Salva tutti</b> fa un archivio per ciascuna senza fermarsi alla prima che va male: l'esito dice quali sono riuscite e quali no. Sotto, gli archivi già presenti si possono ripristinare con un clic, dopo una conferma che dice <b>dove</b> si va a scrivere. Il ripristino si rifiuta se c'è un turno in corso: sostituire i database mentre l'agente scrive non è una corsa che si vince.</p>
 <p>Il ripristino <b>salva prima lo stato attuale</b> e poi sovrascrive: se l'archivio è quello sbagliato, il file di prima è nella stessa cartella <code>backup</code>. Un archivio che non ha il manifesto, o che contiene percorsi fuori dalla cartella dati, viene rifiutato invece di essere aperto «sperando che vada». Dopo un ripristino va riavviata Orchestra, perché i dati si leggono all'avvio.</p>
-<div class="nota"><b>Le chiavi:</b> con il <code>.env</code> dentro, l'archivio contiene le tue chiavi API. Serve per non doverle reinserire una per una su un computer nuovo, ma quel file va tenuto come un portachiavi: non condividerlo e non metterlo in un repository.</div>
+<div class="nota"><b>Le chiavi:</b> con il <code>.env</code> della cartella dati dentro, l'archivio contiene le tue chiavi API. Serve per non doverle reinserire una per una su un computer nuovo, ma quel file va tenuto come un portachiavi: non condividerlo e non metterlo in un repository.</div>
 </section>
 
 <section id="progetti">
@@ -281,7 +286,7 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 
 <h3>La posta</h3>
 <p>L'agente può leggere la casella e mandare messaggi, con i protocolli che usano tutti: <b>IMAP</b> per leggere, <b>SMTP</b> per inviare. Non serve un servizio di invio: si collega alla casella che hai già (Gmail, Outlook, Libero, Virgilio, Aruba, Tiscali, iCloud, Yahoo, Fastmail, GMX, o un server tuo).</p>
-<p>La configurazione sta nel <code>.env</code>: <code>ORCHESTRA_MAIL_INDIRIZZO</code>, <code>ORCHESTRA_MAIL_PASSWORD</code> e, se il fornitore non è nell'elenco, <code>ORCHESTRA_MAIL_PROVIDER</code> oppure <code>ORCHESTRA_MAIL_IMAP_HOST</code> e <code>ORCHESTRA_MAIL_SMTP_HOST</code>. La password <b>non</b> è quella dell'account: Gmail e Outlook vogliono una <b>password per le app</b>, generata nelle impostazioni di sicurezza, che si revoca senza cambiare quella vera. Con la password normale il server risponde «autenticazione fallita» e sembra un errore di battitura.</p>
+<p>La configurazione sta nel <code>.env</code> della cartella dati dell'istanza: <code>ORCHESTRA_MAIL_INDIRIZZO</code>, <code>ORCHESTRA_MAIL_PASSWORD</code> e, se il fornitore non è nell'elenco, <code>ORCHESTRA_MAIL_PROVIDER</code> oppure <code>ORCHESTRA_MAIL_IMAP_HOST</code> e <code>ORCHESTRA_MAIL_SMTP_HOST</code>. La password <b>non</b> è quella dell'account: Gmail e Outlook vogliono una <b>password per le app</b>, generata nelle impostazioni di sicurezza, che si revoca senza cambiare quella vera. Con la password normale il server risponde «autenticazione fallita» e sembra un errore di battitura.</p>
 <p>La lettura è in sola lettura, quindi non sposta i messaggi né li segna come letti. L'invio parte solo quando glielo chiedi: il messaggio, i destinatari e gli allegati sono quelli che hai indicato, e un allegato che non esiste ferma l'invio invece di mandare la mail senza il file.</p>
 
 <h3>La cartella di lavoro è un confine</h3>
@@ -401,7 +406,7 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 <p>Orchestra gira sul tuo PC; per usarlo dal telefono, anche fuori casa, si espone in modo protetto con un <b>token</b>. La via più semplice non richiede il terminale: <b>Opzioni → Remoto</b>, poi <b>Avvia remoto (LAN)</b> o <b>Avvia tunnel (pubblico)</b>. Il pannello mostra token, indirizzo e un codice QR da inquadrare; <b>Ferma</b> spegne il server remoto. Il remoto LAN diretto richiede HTTPS: un certificato PEM (<code>--tls-cert</code> e <code>--tls-key</code>, oppure <code>ORCHESTRA_TLS_CERT</code>/<code>ORCHESTRA_TLS_KEY</code>) o un reverse proxy dichiarato con <code>--proxy</code>. Il tunnel cloudflared è già HTTPS. Senza uno dei tre il server rifiuta di partire.</p>
 <ul>
   <li>Sul telefono apri l'indirizzo e inserisci il token nella pagina di login. La sessione resta valida con un cookie.</li>
-  <li>In locale (<code>127.0.0.1</code>) l'accesso resta libero come prima; il token protegge tutto ciò che arriva da fuori. Le chiavi API non lasciano il PC.</li>
+  <li>In locale (<code>127.0.0.1</code>) l'accesso resta libero come prima; il token remoto protegge l'interfaccia e le altre rotte. Le API esterne (<code>/api/messaggio</code> e <code>/api/budget/residuo</code>) accettano il proprio token per istanza anche da fuori. Le chiavi API non lasciano il PC.</li>
   <li><b>Il tunnel è effimero:</b> l'indirizzo <code>…trycloudflare.com</code> cambia a ogni riavvio del server o del PC. Se lo usi spesso, o accetti di ricontrollare l'indirizzo, oppure serve un tunnel con un dominio tuo (o una VPN come Tailscale).</li>
   <li>L'interfaccia si adatta al telefono: barra laterale richiudibile, chat a tutta larghezza. Puoi anche installarla: dal browser «Aggiungi a schermata Home» e si apre a schermo intero come un'app.</li>
 </ul>
@@ -411,7 +416,7 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 <h2>Se qualcosa non va</h2>
 <ul>
   <li><b>Pagina non raggiungibile.</b> Il server è spento: riapri «Avvia Orchestra».</li>
-  <li><b>Risposte che vanno e vengono, pulsanti che non rispondono.</b> Hai due copie accese: chiudile e lascia una sola.</li>
+  <li><b>Risposte che vanno e vengono, pulsanti che non rispondono.</b> Hai due copie sulla stessa porta: chiudile e lascia una sola, oppure assegna a ciascuna una porta e una cartella dati diverse (vedi <a href="#due-istanze">Due istanze insieme</a>).</li>
   <li><b>Pagina bianca.</b> Ricarica con <span class="kbd">Ctrl+F5</span> (forza il ricaricamento senza cache).</li>
   <li><b>«Manca la chiave».</b> Opzioni → Servizi: controlla che ci sia la chiave del servizio selezionato, e che il servizio sia quello giusto.</li>
   <li><b>Un modello non risponde o risponde male.</b> Prova un altro modello dal menu in alto: se va, era il servizio. Opzioni → Diagnosi → <b>doctor</b> dice cosa vede il server.</li>
@@ -425,11 +430,95 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 <h2>Installazione</h2>
 <p>Su Windows: doppio clic su <code>installer/Installa-Orchestra.bat</code>. Su Linux: <code>bash installer/Installa-Orchestra.sh</code>. Sono file autonomi, non serve Git né un account.</p>
 <ul>
-  <li>Controlla che Python ci sia; su Windows prova a installarlo, su Linux propone di installarlo con <code>sudo</code> mostrando prima i comandi e chiedendo conferma. Poi scarica l'ultima versione, crea il file di configurazione da un modello e mette «Avvia Orchestra» sul Desktop o nel menu applicazioni.</li>
-  <li>Su Linux l'installer crea un ambiente Python isolato in <code>~/.local/share/orchestra</code>, il comando <code>orchestra</code> in <code>~/.local/bin</code> e il launcher nel menu; l'avvio automatico XDG si attiva dal pannello. I dati restano in <code>~/.orchestra</code>.</li>
+  <li>Controlla che Python ci sia; su Windows prova a installarlo, su Linux propone di installarlo con <code>sudo</code> mostrando prima i comandi e chiedendo conferma. Poi scarica l'ultima versione, crea il file <code>.env</code> da <code>.env.example</code> nella cartella dati dell'istanza e mette «Avvia Orchestra» sul Desktop o nel menu applicazioni.</li>
+  <li>Su Linux l'installer crea un ambiente Python isolato in <code>~/.local/share/orchestra</code>, il comando <code>orchestra</code> in <code>~/.local/bin</code> e il launcher nel menu; l'avvio automatico XDG si attiva dal pannello. I dati e la configurazione restano nella cartella dati dell'istanza (<code>~/.orchestra/&lt;codice&gt;</code>, oppure <code>ORCHESTRA_HOME</code> se impostata).</li>
+  <li>Chiavi, modello, budget e token stanno nel <code>.env</code> della cartella dati, i contatori di spesa in <code>budget_global.json</code> e le skill personali (<code>scaricate</code>, <code>generate</code> e <code>.cestino</code>) sotto <code>skills/</code> nella stessa cartella; le skill incluse restano nel codice e fanno da ripiego. Per un secondo cliente imposta un <code>ORCHESTRA_HOME</code> diverso: ogni istanza resta separata anche se usa lo stesso codice, e non eredita il vecchio <code>.env</code> né le vecchie skill personali dalla cartella del codice.</li>
   <li>Le chiavi, i budget, la cronologia, la memoria e gli obiettivi <b>non vengono mai sovrascritti</b> da un aggiornamento. <code>orchestra update --check</code> controlla soltanto se c'è una versione nuova.</li>
   <li>Le istruzioni passo per passo per chi installa stanno in <code>installer/LEGGIMI.txt</code>.</li>
 </ul>
+</section>
+
+<section id="due-istanze">
+<h2>Più istanze sullo stesso computer</h2>
+<p>Guida pratica per tenere accese insieme due o più istanze di Orchestra usando lo stesso codice. Ogni istanza è un processo separato, con la sua cartella dati, la sua porta, la sua configurazione e i suoi log.</p>
+
+<h3>1. Cartella dati e porta</h3>
+<p>Scegli per ogni istanza una cartella dati e una porta diverse. Per esempio:</p>
+<ul>
+  <li><b>Istanza A</b>: <code>ORCHESTRA_HOME=$HOME/.orchestra/cliente-a</code>, <code>ORCHESTRA_PORT=8737</code>, indirizzo <code>http://127.0.0.1:8737</code>.</li>
+  <li><b>Istanza B</b>: <code>ORCHESTRA_HOME=$HOME/.orchestra/cliente-b</code>, <code>ORCHESTRA_PORT=8738</code>, indirizzo <code>http://127.0.0.1:8738</code>.</li>
+</ul>
+<p>Su Windows usa per esempio <code>ORCHESTRA_HOME=%LOCALAPPDATA%\orchestra\cliente-a</code> e <code>%LOCALAPPDATA%\orchestra\cliente-b</code>. Le cartelle devono essere diverse e fuori dalla cartella del codice: contengono <code>.env</code>, storico, memoria, skill personali, log e backup. Non fare usare la stessa cartella dati a due processi accesi.</p>
+<p><code>ORCHESTRA_HOME</code> va impostata nell'ambiente prima di avviare il processo. Se manca, vale la cartella dati normale dell'installazione: una sola istanza può usare quella cartella.</p>
+<p>La porta si sceglie in quest'ordine: <code>--port N</code> sulla riga di comando, poi <code>ORCHESTRA_PORT</code> nell'ambiente, poi <code>ORCHESTRA_PORT</code> nel <code>.env</code> della cartella dati, altrimenti <code>8737</code>. Il numero deve essere fra 1 e 65535 e non deve essere già occupato. Scrivi per esempio <code>ORCHESTRA_PORT=8738</code> nel <code>.env</code> dell'istanza B, così la porta resta la stessa con il launcher e l'avvio automatico.</p>
+<p>Su Linux o macOS, in due terminali:</p>
+<pre><code># Istanza A
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-a" \
+ORCHESTRA_PORT=8737 \
+ORCHESTRA_ROOT="$HOME/progetti/cliente-a" \
+  python3 -m orchestra.cli web --no-browser
+
+# Istanza B
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-b" \
+ORCHESTRA_PORT=8738 \
+ORCHESTRA_ROOT="$HOME/progetti/cliente-b" \
+  python3 -m orchestra.cli web --no-browser</code></pre>
+<p>Su Windows, in due finestre PowerShell:</p>
+<pre><code># Istanza A
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-a"
+$env:ORCHESTRA_PORT="8737"
+$env:ORCHESTRA_ROOT="$env:USERPROFILE\progetti\cliente-a"
+python -m orchestra.cli web --no-browser
+
+# Istanza B
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-b"
+$env:ORCHESTRA_PORT="8738"
+$env:ORCHESTRA_ROOT="$env:USERPROFILE\progetti\cliente-b"
+python -m orchestra.cli web --no-browser</code></pre>
+<p>Apri <code>http://127.0.0.1:8737</code> e <code>http://127.0.0.1:8738</code>. Chiavi, budget, storico, memoria, skill personali, log e backup restano separati nelle due cartelle dati. Con <code>ORCHESTRA_HOME</code> impostata non partono le copie automatiche del vecchio <code>.env</code> né delle vecchie skill personali dalla cartella del codice: un'istanza nuova non eredita chiavi né skill condivise.</p>
+
+<h3>2. ORCHESTRA_ROOT: la cartella di lavoro</h3>
+<p><code>ORCHESTRA_ROOT</code> dice in quale cartella l'agente legge e scrive quando non c'è un progetto attivo. Non è la cartella dati: non impostarla su <code>ORCHESTRA_HOME</code>. Se manca, vale la cartella da cui è partito il processo (con i launcher, quella del codice), e due istanze potrebbero lavorare sulla stessa cartella. Impostala su una cartella di progetto diversa per ogni istanza, come negli esempi qui sopra.</p>
+<p><code>ORCHESTRA_ROOT</code> va esportata nell'ambiente (non nel <code>.env</code>, che viene letto per le altre impostazioni). Nell'interfaccia <b>Progetti</b> puoi anche scegliere un progetto attivo: quella scelta vince su <code>ORCHESTRA_ROOT</code> e resta legata alla conversazione.</p>
+
+<h3>3. Token API separati</h3>
+<p>Metti un <code>ORCHESTRA_API_TOKEN</code> diverso nel <code>.env</code> di ogni istanza: scegli due token lunghi e distinti e non riusare quello dell'istanza A in B. Le API esterne usano il token dell'istanza su cui arriva la richiesta e la porta giusta:</p>
+<pre><code># il token di A vale sulla 8737; quello di B vale sulla 8738
+curl -s http://127.0.0.1:8737/api/budget/residuo \
+  -H "Authorization: Bearer TOKEN_A"
+curl -s http://127.0.0.1:8738/api/budget/residuo \
+  -H "X-API-Key: TOKEN_B"</code></pre>
+<p>Sostituisci <code>TOKEN_A</code> e <code>TOKEN_B</code> con i valori scritti nei due <code>.env</code>. Valgono anche per <code>POST /api/messaggio</code>. Senza token configurato l'istanza risponde 503; con un token sbagliato 401; dopo 10 tentativi falliti in 60 secondi risponde 429. Il token remoto (<code>ORCHESTRA_REMOTE_TOKEN</code>) è un'altra cosa e resta separato.</p>
+
+<h3>4. Avvio automatico</h3>
+<p>Attiva l'avvio automatico da <b>Opzioni → Avvio automatico</b> dentro ciascuna istanza. Orchestra registra una voce distinta per ogni cartella dati (<code>Orchestra-&lt;codice&gt;</code> nella chiave Run di Windows, un file <code>orchestra-&lt;codice&gt;.desktop</code> in <code>~/.config/autostart</code> su Linux), con <code>ORCHESTRA_HOME</code> e <code>ORCHESTRA_PORT</code> dell'istanza. I log <code>orchestra.log</code> e <code>orchestra.err.log</code> finiscono nella cartella dati. Se esiste ancora la vecchia voce globale unica (<code>Orchestra</code> nella chiave Run o <code>~/.config/autostart/orchestra.desktop</code>), attivare o disattivare la voce di un'istanza la rimuove: così al login non partono due server. Disattivare un'istanza toglie la sua voce e l'eventuale vecchia voce globale, senza toccare le voci delle altre istanze.</p>
+<p>Scrivi la porta nel <code>.env</code> dell'istanza prima di attivare l'avvio automatico: la voce registrata fissa la porta di quel momento. Se cambi porta dopo, disattiva e riattiva l'avvio automatico di quell'istanza. I launcher <code>Orchestra.sh</code> e <code>Orchestra.cmd</code> usano la cartella dati e la porta dell'istanza: per avviare una seconda istanza dal launcher, esporta prima <code>ORCHESTRA_HOME</code> e <code>ORCHESTRA_PORT</code> e poi lancialo.</p>
+
+<h3>5. Backup e ripristino</h3>
+<p>Ogni istanza salva i suoi dati e i suoi archivi nella propria cartella dati: il backup predefinito va in <code>&lt;ORCHESTRA_HOME&gt;/backup</code>. L'archivio contiene storico, memoria e configurazione e, se non usi <code>--senza-chiavi</code>, anche il <code>.env</code> con chiavi e token: tienilo al sicuro e non condividerlo.</p>
+<p>Per salvare un'istanza, esegui il comando con il suo <code>ORCHESTRA_HOME</code>:</p>
+<pre><code>ORCHESTRA_HOME="$HOME/.orchestra/cliente-a" python3 -m orchestra.cli backup
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-b" python3 -m orchestra.cli backup</code></pre>
+<p>Su Windows in PowerShell:</p>
+<pre><code>$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-a"; python -m orchestra.cli backup
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-b"; python -m orchestra.cli backup</code></pre>
+<p>Puoi anche usare <b>Opzioni → Backup</b> dall'interfaccia di ciascuna istanza. <code>--out percorso.zip</code> sceglie un altro file; <code>--senza-chiavi</code> esclude il <code>.env</code>. Con <code>ORCHESTRA_HOME</code> impostata, <code>backup --elenco</code> e <code>backup --tutte</code> considerano solo l'istanza corrente; senza <code>ORCHESTRA_HOME</code> si riferiscono alle installazioni normali. Per due istanze con cartelle dati scelte a mano, fai un backup per ciascuna come sopra.</p>
+<p>Per ripristinare, ferma prima l'istanza (il server tiene aperti i database), poi esegui <code>restore</code> con lo stesso <code>ORCHESTRA_HOME</code> e l'archivio giusto:</p>
+<pre><code>ORCHESTRA_HOME="$HOME/.orchestra/cliente-a" \
+  python3 -m orchestra.cli restore "$HOME/.orchestra/cliente-a/backup/orchestra-cliente-a-20260101-120000.zip"</code></pre>
+<p>Il ripristino salva prima lo stato attuale in <code>&lt;ORCHESTRA_HOME&gt;/backup</code> e poi sovrascrive; riavvia l'istanza dopo. Non ripristinare l'archivio dell'istanza A dentro l'istanza B: porterebbe le chiavi e i token di A in B. Nell'interfaccia puoi ripristinare un'altra installazione dell'elenco; l'istanza in uso no: fermala e usa il terminale.</p>
+
+<h3>6. Gestore delle istanze (CLI e menu)</h3>
+<p>Il gestore crea e governa più istanze senza scrivere a mano variabili e percorsi. Ogni istanza riceve una cartella dati, una cartella progetto, una porta libera (la prima da 8737) e un token API distinto, salvato nel suo <code>.env</code>. Il registro e le cartelle predefinite stanno in <code>~/.orchestra/istanze</code> (su Windows in <code>%LOCALAPPDATA%\orchestra\istanze</code>).</p>
+<pre><code>python3 -m orchestra.cli istanze crea cliente-a
+python3 -m orchestra.cli istanze crea cliente-b
+python3 -m orchestra.cli istanze avvia cliente-a
+python3 -m orchestra.cli istanze avvia cliente-b
+python3 -m orchestra.cli istanze stato
+python3 -m orchestra.cli istanze ferma cliente-a
+python3 -m orchestra.cli istanze rimuovi cliente-a</code></pre>
+<p><code>crea</code> accetta anche <code>--porta N</code>, <code>--cartella PATH</code>, <code>--progetto PATH</code> e <code>--token VALORE</code>; senza <code>--porta</code> sceglie la prima porta libera, senza <code>--cartella</code> e <code>--progetto</code> crea cartelle separate sotto quella del gestore, senza <code>--token</code> ne genera uno nuovo e distinto. Non sovrascrive una cartella dati non vuota e rifiuta porte o token già usati da un'altra istanza. <code>avvia</code> lancia il server in background, aspetta che la porta risponda e scrive PID e log (<code>orchestra.log</code>, <code>orchestra.err.log</code>) nella cartella dati dell'istanza. <code>stato</code> mostra per ogni istanza se è accesa, PID, porta, indirizzo, cartella dati, cartella progetto e log; <code>ferma</code> chiude solo il processo riconosciuto come quello dell'istanza. <code>rimuovi</code> toglie dal gestore un'istanza ferma e chiede conferma; senza <code>--cancella-dati</code> lascia intatte le cartelle. Con <code>--cancella-dati</code> cancella la sola cartella dati dopo conferma esplicita; la cartella progetto non viene toccata.</p>
+<p>Aggiungi la chiave del provider nel <code>.env</code> dell'istanza (per esempio <code>&lt;cartella dati&gt;/.env</code>) e riavviala. Per aprire il menu interattivo con le voci stato, crea, avvia, ferma, rimuovi ed esci, lancia <code>python3 -m orchestra.cli istanze</code> senza altri argomenti oppure <code>python3 -m orchestra.cli istanze menu</code>. La variabile <code>ORCHESTRA_ISTANZE_DIR</code> sposta registro e cartelle predefinite del gestore; serve soprattutto per prove isolate.</p>
 </section>
 
 <section id="dev">
@@ -437,10 +526,13 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 <p>Questa parte serve a chi vuole usare Orchestra da terminale o integrarla: comandi, indirizzi delle API, avvio da sorgente. L'utente finale non ne ha bisogno.</p>
 
 <h3>Avvio da sorgente</h3>
-<pre><code>cp orchestra/.env.example orchestra/.env
-# imposta provider e chiavi: OPENROUTER_API_KEY, ORCHESTRA_MODEL, ...
+<p>La configurazione sta nella cartella dati dell'istanza, non nella cartella del codice:</p>
+<pre><code>ENV_FILE=$(python3 -c "from orchestra.percorsi import percorso_env; print(percorso_env())")
+cp orchestra/.env.example "$ENV_FILE"
+# imposta provider e chiavi in $ENV_FILE: OPENROUTER_API_KEY, ORCHESTRA_MODEL, ...
 python3 -m orchestra.cli doctor               # verifica config e connessione
-python3 -m orchestra.cli web                  # http://127.0.0.1:8737
+python3 -m orchestra.cli web                  # http://127.0.0.1:8737 (o ORCHESTRA_PORT)
+python3 -m orchestra.cli web --port 8738      # porta esplicita, vince su ORCHESTRA_PORT
 python3 -m orchestra.cli web --no-browser     # senza aprire il browser
 python3 -m orchestra.cli chat                 # sessione da terminale
 python3 -m orchestra.cli auth nous            # login OAuth, senza incollare chiavi
@@ -449,9 +541,11 @@ python3 kill_ports.py 8737                    # libera la porta</code></pre>
 <h3>Variabili utili</h3>
 <pre><code>ORCHESTRA_PROVIDER / ORCHESTRA_MODEL     servizio e modello
 ORCHESTRA_ROOT / ORCHESTRA_HOME          cartella di lavoro e cartella dati
+ORCHESTRA_PORT                           porta del server per questa istanza (default 8737)
 ORCHESTRA_MAX_SECONDI_TURNO              tetto di tempo del turno (0 = spento)
 ORCHESTRA_WORKTREE=0                     spegne i checkout isolati dei bot
-ORCHESTRA_REMOTE_TOKEN                   token dell'accesso remoto</code></pre>
+ORCHESTRA_REMOTE_TOKEN                   token dell'accesso remoto
+ORCHESTRA_API_TOKEN                      token delle API esterne (messaggi, budget)</code></pre>
 
 <h3>Obiettivi da terminale</h3>
 <pre><code>orchestra goal "obiettivo" [--profile ...] [--max-iterations N] [--depends-on A,B]
@@ -461,7 +555,10 @@ orchestra goal-next
 orchestra scheduler [--una-volta] [--interval N]</code></pre>
 
 <h3>API principali</h3>
+<p><code>POST /api/messaggio</code> e <code>GET /api/budget/residuo</code> sono per le integrazioni esterne (script, automazioni, altri programmi): richiedono il token dell'istanza in <code>ORCHESTRA_API_TOKEN</code>, con <code>Authorization: Bearer &lt;token&gt;</code> oppure <code>X-API-Key: &lt;token&gt;</code>, e restano raggiungibili con quel solo token anche con il remoto attivo. Dopo 10 tentativi falliti in 60 secondi dallo stesso indirizzo rispondono 429 con <code>riprova</code> (secondi di attesa), senza controllare altri token. <code>POST /api/messaggio</code> manda <code>{"messaggio": "..."}</code> e riceve la risposta alla fine del turno (400, 409, 502 o 504 in caso di errore); <code>GET /api/budget/residuo</code> restituisce speso, limite e residuo di giorno e mese.</p>
 <pre><code>POST /api/send            { "text": "..." }
+POST /api/messaggio       { "messaggio": "..." }   risposta sincrona
+GET  /api/budget/residuo   speso e residuo giorno/mese
 POST /api/allega          { "files": [...] }
 POST /api/steer           { "testo": "..." }
 POST /api/cancel

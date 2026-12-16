@@ -7,12 +7,16 @@ python.exe'". Il comando registrato invocava `py -3`, e su quella macchina il
 launcher `py` puntava a un Python sparito. Uno stato che dice "attivo" mentre
 l'avvio non parte e' peggio di nessuno stato: chi legge crede di aver finito.
 
-Qui si verifica la forma del comando, non Windows: i controlli sul registro
-girano solo dove la chiave esiste davvero.
+Qui si verifica la forma del comando, non Windows: il registro e i file
+.desktop si provano in modo isolato, con un registro finto e cartelle
+temporanee.
 """
 
 import os
+import shutil
 import sys
+import tempfile
+import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -103,13 +107,11 @@ if as_mod.WINDOWS:
     check("gli spazi restano dentro gli apici",
           as_mod._citato(r"C:\una cartella") == r"'C:\una cartella'",
           as_mod._citato(r"C:\una cartella"))
-import tempfile
 prova = tempfile.mkdtemp()
 check("una cartella scrivibile si riconosce", as_mod._scrivibile(prova) is True)
 check("una cartella che non esiste non si dichiara scrivibile",
       as_mod._scrivibile(os.path.join(prova, "manca")) is False)
 check("la prova non lascia file in giro", os.listdir(prova) == [], str(os.listdir(prova)))
-import shutil
 shutil.rmtree(prova, ignore_errors=True)
 cartella_cmd = as_mod._cartella_lavoro()
 check("la cartella di lavoro esiste", os.path.isdir(cartella_cmd), cartella_cmd)
@@ -152,6 +154,220 @@ elif as_mod.LINUX:
 else:
     check("altrove non e' disponibile", info["disponibile"] is False, str(info))
     check("e non risulta attivo", info["attivo"] is False, str(info))
+
+print("\n[5] Ogni istanza ha voce, porta e log distinti")
+vecchi_avvio = {k: os.environ.get(k) for k in
+                ("ORCHESTRA_HOME", "ORCHESTRA_PORT", "XDG_CONFIG_HOME")}
+base_istanze = tempfile.mkdtemp(prefix="orch_autostart_istanze_")
+casa_a = os.path.join(base_istanze, "cliente-a")
+casa_b = os.path.join(base_istanze, "cliente-b")
+for _casa in (casa_a, casa_b):
+    os.makedirs(_casa)
+try:
+    os.environ["ORCHESTRA_HOME"] = casa_a
+    os.environ["ORCHESTRA_PORT"] = "8737"
+    voce_a = as_mod.nome_voce()
+    cmd_a = as_mod._comando()
+
+    os.environ["ORCHESTRA_HOME"] = casa_b
+    os.environ["ORCHESTRA_PORT"] = "8738"
+    voce_b = as_mod.nome_voce()
+    cmd_b = as_mod._comando()
+
+    check("due istanze hanno nomi di voce diversi", voce_a != voce_b,
+          f"{voce_a} / {voce_b}")
+    check("la porta finisce nel comando di ogni istanza",
+          "8737" in cmd_a and "8738" in cmd_b, cmd_b[:200])
+    check("i log stanno nella cartella dati dell'istanza",
+          os.path.normcase(as_mod._cartella_log()) == os.path.normcase(casa_b),
+          as_mod._cartella_log())
+    check("il comando porta con se' la cartella dati",
+          os.path.normcase(casa_b) in os.path.normcase(cmd_b), cmd_b[:240])
+    check("il comando dell'istanza B non ha problemi",
+          _problema_di(cmd_b) == "", _problema_di(cmd_b))
+
+    if as_mod.LINUX:
+        tmp_xdg = os.path.join(base_istanze, "xdg")
+        os.environ["XDG_CONFIG_HOME"] = tmp_xdg
+        os.environ["ORCHESTRA_HOME"] = casa_a
+        os.environ["ORCHESTRA_PORT"] = "8737"
+        check("abilita la prima istanza", as_mod.abilita() is True)
+        file_a = as_mod._linux_file()
+        os.environ["ORCHESTRA_HOME"] = casa_b
+        os.environ["ORCHESTRA_PORT"] = "8738"
+        check("abilita la seconda istanza", as_mod.abilita() is True)
+        file_b = as_mod._linux_file()
+        check("i file .desktop sono distinti e coesistono",
+              file_a != file_b and os.path.isfile(file_a)
+              and os.path.isfile(file_b), f"{file_a} / {file_b}")
+        with open(file_a, encoding="utf-8") as f:
+            testo_a = f.read()
+        with open(file_b, encoding="utf-8") as f:
+            testo_b = f.read()
+        check("ogni .desktop ha il proprio nome",
+              f"Name={voce_a}" in testo_a and f"Name={voce_b}" in testo_b)
+        check("ogni .desktop ha la propria porta e cartella dati",
+              "ORCHESTRA_PORT=8737" in testo_a
+              and os.path.normcase(casa_a) in os.path.normcase(testo_a)
+              and "ORCHESTRA_PORT=8738" in testo_b
+              and os.path.normcase(casa_b) in os.path.normcase(testo_b),
+              testo_b[:240])
+        check("disattivare B non tocca A",
+              as_mod.disabilita() is True and not os.path.exists(file_b)
+              and os.path.isfile(file_a))
+        os.environ["ORCHESTRA_HOME"] = casa_a
+        os.environ["ORCHESTRA_PORT"] = "8737"
+        check("disattivare A rimuove il suo file",
+              as_mod.disabilita() is True and not os.path.exists(file_a))
+
+    casa_hex_a = os.path.join(base_istanze, "a", "abcdef012345")
+    casa_hex_b = os.path.join(base_istanze, "b", "abcdef012345")
+    os.makedirs(casa_hex_a)
+    os.makedirs(casa_hex_b)
+    os.environ["ORCHESTRA_HOME"] = casa_hex_a
+    voce_hex_a = as_mod.nome_voce()
+    os.environ["ORCHESTRA_HOME"] = casa_hex_b
+    voce_hex_b = as_mod.nome_voce()
+    check("due ORCHESTRA_HOME con lo stesso nome finale hanno voci diverse",
+          voce_hex_a != voce_hex_b, f"{voce_hex_a} / {voce_hex_b}")
+finally:
+    for chiave, valore in vecchi_avvio.items():
+        if valore is None:
+            os.environ.pop(chiave, None)
+        else:
+            os.environ[chiave] = valore
+    shutil.rmtree(base_istanze, ignore_errors=True)
+
+print("\n[6] La vecchia voce globale non resta con quella per istanza")
+
+
+class _ChiaveFinta:
+    def __init__(self, archivio):
+        self.archivio = archivio
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+def _winreg_finto(archivio):
+    modulo = types.ModuleType("winreg")
+    modulo.HKEY_CURRENT_USER = "HKCU"
+    modulo.RUN_KEY = as_mod.RUN_KEY
+    modulo.REG_SZ = 1
+    modulo.KEY_SET_VALUE = 2
+    modulo.KEY_READ = 1
+
+    def apri(_hive, _percorso, _riservato, _accesso):
+        return _ChiaveFinta(archivio)
+
+    def leggi(chiave, nome):
+        if nome not in chiave.archivio:
+            raise FileNotFoundError(nome)
+        return chiave.archivio[nome], 1
+
+    def cancella(chiave, nome):
+        if nome not in chiave.archivio:
+            raise FileNotFoundError(nome)
+        del chiave.archivio[nome]
+
+    modulo.OpenKey = apri
+    modulo.QueryValueEx = leggi
+    modulo.DeleteValue = cancella
+    modulo.SetValueEx = lambda chiave, nome, _riservato, _tipo, valore: (
+        chiave.archivio.__setitem__(nome, valore)
+    )
+    return modulo
+
+
+vecchi_legacy = {k: os.environ.get(k) for k in
+                 ("ORCHESTRA_HOME", "ORCHESTRA_PORT", "XDG_CONFIG_HOME")}
+vecchi_flag = (as_mod.WINDOWS, as_mod.LINUX)
+vecchio_winreg = sys.modules.get("winreg")
+base_legacy = tempfile.mkdtemp(prefix="orch_autostart_legacy_")
+try:
+    # Windows: nella chiave Run la vecchia voce si chiama Orchestra.
+    altra_voce = "Orchestra-111111111111"
+    archivio = {altra_voce: "comando altra istanza"}
+    sys.modules["winreg"] = _winreg_finto(archivio)
+    as_mod.WINDOWS = True
+    as_mod.LINUX = False
+    casa_win = os.path.join(base_legacy, "win-cliente")
+    os.makedirs(casa_win)
+    os.environ["ORCHESTRA_HOME"] = casa_win
+    os.environ["ORCHESTRA_PORT"] = "8737"
+    archivio[as_mod.VALUE_NAME] = "vecchia Orchestra"
+    check("abilita crea la voce, toglie Orchestra e lascia l'altra istanza",
+          as_mod.abilita() is True
+          and as_mod.nome_voce() in archivio
+          and as_mod.VALUE_NAME not in archivio
+          and archivio.get(altra_voce) == "comando altra istanza",
+          str(archivio))
+
+    archivio[as_mod.VALUE_NAME] = "vecchia Orchestra"
+    check("disabilita toglie voce istanza e Orchestra, non l'altra istanza",
+          as_mod.disabilita() is True
+          and as_mod.nome_voce() not in archivio
+          and as_mod.VALUE_NAME not in archivio
+          and archivio.get(altra_voce) == "comando altra istanza",
+          str(archivio))
+    archivio[as_mod.VALUE_NAME] = "vecchia Orchestra"
+    check("disabilita toglie Orchestra anche senza voce istanza",
+          as_mod.disabilita() is True
+          and as_mod.VALUE_NAME not in archivio
+          and archivio.get(altra_voce) == "comando altra istanza",
+          str(archivio))
+
+    # Linux: la vecchia voce globale e' orchestra.desktop in autostart.
+    as_mod.WINDOWS = False
+    as_mod.LINUX = True
+    base_xdg = os.path.join(base_legacy, "xdg")
+    os.makedirs(os.path.join(base_xdg, "autostart"))
+    os.environ["XDG_CONFIG_HOME"] = base_xdg
+    casa_lin = os.path.join(base_legacy, "lin-cliente")
+    os.makedirs(casa_lin)
+    os.environ["ORCHESTRA_HOME"] = casa_lin
+    os.environ["ORCHESTRA_PORT"] = "8738"
+    globale = as_mod._linux_file_globale()
+    contenuto_altra = ("[Desktop Entry]\nName=Orchestra-111111111111\n"
+                      "Exec=comando altra istanza\n")
+    altro_desktop = os.path.join(os.path.dirname(globale),
+                                 "orchestra-111111111111.desktop")
+    with open(globale, "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nName=Orchestra\n")
+    with open(altro_desktop, "w", encoding="utf-8") as f:
+        f.write(contenuto_altra)
+
+    def altra_intatta() -> bool:
+        try:
+            with open(altro_desktop, encoding="utf-8") as f:
+                return f.read() == contenuto_altra
+        except OSError:
+            return False
+
+    check("abilita toglie orchestra.desktop e lascia l'altra istanza",
+          as_mod.abilita() is True and os.path.isfile(as_mod._linux_file())
+          and not os.path.exists(globale) and altra_intatta(), globale)
+    with open(globale, "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nName=Orchestra\n")
+    check("disabilita toglie la voce e orchestra.desktop, non l'altra istanza",
+          as_mod.disabilita() is True
+          and not os.path.exists(as_mod._linux_file())
+          and not os.path.exists(globale) and altra_intatta(), globale)
+finally:
+    as_mod.WINDOWS, as_mod.LINUX = vecchi_flag
+    for chiave, valore in vecchi_legacy.items():
+        if valore is None:
+            os.environ.pop(chiave, None)
+        else:
+            os.environ[chiave] = valore
+    if vecchio_winreg is not None:
+        sys.modules["winreg"] = vecchio_winreg
+    else:
+        sys.modules.pop("winreg", None)
+    shutil.rmtree(base_legacy, ignore_errors=True)
 
 print("\n" + "=" * 60)
 print(f"PASS {len(PASS)}  FAIL {len(FAIL)}")

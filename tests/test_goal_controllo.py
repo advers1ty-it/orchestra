@@ -29,6 +29,12 @@ def check(nome, cond, dettaglio=""):
 
 TMP = tempfile.mkdtemp(prefix="goal-controllo-")
 os.environ["ORCHESTRA_HOME"] = TMP
+# La configurazione dell'istanza sta nella sua cartella dati: senza
+# ORCHESTRA_MODEL il goal si ferma prima di costruire l'agente finto.
+with open(os.path.join(TMP, ".env"), "w", encoding="utf-8") as _fh:
+    _fh.write("ORCHESTRA_PROVIDER=openrouter\n"
+              "ORCHESTRA_MODEL=prova/modello\n"
+              "OPENROUTER_API_KEY=chiave-di-prova\n")
 root_a = os.path.join(TMP, "progetto-a")
 root_b = os.path.join(TMP, "progetto-b")
 os.makedirs(root_a)

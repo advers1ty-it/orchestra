@@ -143,7 +143,7 @@ if p2:
     check("scarto riuscito", _skill_cancella(i2, p2.nome))
     check("dopo lo scarto non e' attiva",
           p2.nome not in [x.nome for x in sk.Indice().attive()])
-    cestino = os.path.join(os.environ["ORCHESTRA_SKILLS"], ".cestino")
+    cestino = os.path.join(os.environ["ORCHESTRA_HOME"], "skills", ".cestino")
     trovata = False
     for dirpath, _dirs, files in os.walk(cestino):
         if "SKILL.md" in files:

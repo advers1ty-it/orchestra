@@ -176,11 +176,23 @@ call :dipendenze
 echo.
 
 rem --- 6. File .env ---
-if not exist "%DESTDIR%\orchestra\.env" (
-  copy /y "%DESTDIR%\orchestra\.env.example" "%DESTDIR%\orchestra\.env" >nul
-  echo  [OK] Creato orchestra\.env — aprilo e inserisci le chiavi API.
+rem  La configurazione sta nella cartella dati dell'istanza, non in
+rem  orchestra\. Lo stesso modulo dell'app calcola il percorso
+rem  (ORCHESTRA_HOME se impostata, altrimenti la cartella dati in
+rem  %LOCALAPPDATA%\orchestra). L'import fa anche la migrazione di un
+rem  vecchio orchestra\.env.
+set "ESITO_ENV="
+pushd "%DESTDIR%"
+"%PYEXE%" -c "import os, shutil; from orchestra.percorsi import percorso_env; p=percorso_env(); s=os.path.join('orchestra', '.env.example'); print('PRESENTE' if os.path.isfile(p) else ('CREATO' if os.path.isfile(s) and not shutil.copyfile(s, p) else 'MANCANTE'))" > "%TEMP%\orchestra-env.txt" 2>nul
+set /p "ESITO_ENV=" < "%TEMP%\orchestra-env.txt"
+del "%TEMP%\orchestra-env.txt" >nul 2>&1
+popd
+if "%ESITO_ENV%"=="CREATO" (
+  echo  [OK] Creato .env nella cartella dati: aprilo e inserisci le chiavi API.
+) else if "%ESITO_ENV%"=="PRESENTE" (
+  echo  [OK] .env nella cartella dati esistente conservato.
 ) else (
-  echo  [OK] .env esistente conservato.
+  echo  [AVVISO] .env non creato: inserisci le chiavi da Opzioni -^> Servizi.
 )
 
 rem --- 7. Collegamento sul Desktop (con icona Orchestra) ---
@@ -339,7 +351,7 @@ REM-PS:$root = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
 REM-PS:if (-not $root) { Write-Host '[ERRORE] Zip vuoto.'; exit 1 }
 REM-PS:$escludiNomi = @('.env', 'token.txt', 'goals.json', 'budget_global.json',
 REM-PS:                  'storico.db', 'memoria_indice.db', 'permessi.json',
-REM-PS:                  'nous_auth.json', '.remote_state.json')
+REM-PS:                  'nous_auth.json', '.remote_state.json', '.remote.log')
 REM-PS:$escludiEst = @('.db', '.db-wal', '.db-shm')
 REM-PS:$escludiCart = @('__pycache__', 'node_modules', 'sessions', 'tmp', 'plans',
 REM-PS:                 '.orchestra', '.git', '.freebuff', '_dati_test',
@@ -350,8 +362,10 @@ REM-PS:$saltati = 0
 REM-PS:#  Copia a unione: si sovrascrive il codice, non si cancella MAI una
 REM-PS:#  cartella, e i dati locali non si toccano a nessun livello.
 REM-PS:#  La regola vecchia guardava solo i nomi nella radice dell'archivio:
-REM-PS:#  `.env` sta dentro orchestra\, quindi la cartella veniva cancellata e
-REM-PS:#  con lei le chiavi. Rilanciare l'installer su un'installazione
+REM-PS:#  un vecchio `.env` sta dentro orchestra\, quindi la cartella veniva
+REM-PS:#  cancellata e con lei le chiavi. Oggi la configurazione sta nella
+REM-PS:#  cartella dati, ma l'esclusione resta per non toccare installazioni
+REM-PS:#  non ancora migrate. Rilanciare l'installer su un'installazione
 REM-PS:#  esistente deve aggiornare il codice, non azzerare il lavoro.
 REM-PS:foreach ($f in (Get-ChildItem -Path $root.FullName -Recurse -Force -File)) {
 REM-PS:  $rel = $f.FullName.Substring($root.FullName.Length).TrimStart('\')

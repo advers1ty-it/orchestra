@@ -879,10 +879,11 @@ def svuota_coda(env: dict[str, str] | None = None) -> list[dict[str, Any]]:
         fatti.append(g)
 
 
-def _env(path: str = "orchestra/.env") -> dict[str, str]:
+def _env(path: str = "") -> dict[str, str]:
     try:
+        from .percorsi import percorso_env
         from .providers import ambiente
-        return ambiente(path)
+        return ambiente(path or percorso_env())
     except Exception:
         import os as _os
         return dict(_os.environ)

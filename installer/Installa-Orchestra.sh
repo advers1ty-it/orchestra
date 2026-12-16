@@ -7,8 +7,8 @@
 #  ambiente Python isolato e aggiunge il comando `orchestra` e il
 #  collegamento "Avvia Orchestra".
 #
-#  Rilanciarlo aggiorna il codice senza toccare .env, database,
-#  memoria, token o skill.
+#  Rilanciarlo aggiorna il codice senza toccare la configurazione
+#  (.env nella cartella dati), database, memoria, token o skill.
 #
 #    bash Installa-Orchestra.sh
 #    bash Installa-Orchestra.sh --no-deps
@@ -456,7 +456,7 @@ if not os.path.isdir(origine):
 escludi_nomi = {
     ".env", "token.txt", "goals.json", "budget_global.json",
     "storico.db", "memoria_indice.db", "permessi.json",
-    "nous_auth.json", ".remote_state.json",
+    "nous_auth.json", ".remote_state.json", ".remote.log",
 }
 escludi_est = (".db", ".db-wal", ".db-shm")
 escludi_cart = {
@@ -583,13 +583,24 @@ else
 fi
 
 # --------------------------------------------------------------- .env
-if [ ! -f "$DEST/orchestra/.env" ]; then
-    if [ -f "$DEST/orchestra/.env.example" ]; then
-        cp "$DEST/orchestra/.env.example" "$DEST/orchestra/.env"
-        echo "[OK] Creato orchestra/.env: inserisci qui le chiavi API."
+# La configurazione sta nella cartella dati dell'istanza, non nel codice.
+# Il percorso si chiede alla stessa funzione che usa l'app: ORCHESTRA_HOME
+# se impostata, altrimenti ~/.orchestra/<codice dell'installazione>.
+# L'import esegue anche la migrazione di un vecchio orchestra/.env.
+DATI_ISTANZA=""
+ENV_ISTANZA="$(cd "$DEST" && "$VENV/bin/python" -c 'from orchestra.percorsi import percorso_env; print(percorso_env())' 2>/dev/null || true)"
+if [ -n "$ENV_ISTANZA" ]; then
+    DATI_ISTANZA="$(dirname "$ENV_ISTANZA")"
+    if [ ! -f "$ENV_ISTANZA" ]; then
+        if [ -f "$DEST/orchestra/.env.example" ]; then
+            cp "$DEST/orchestra/.env.example" "$ENV_ISTANZA"
+            echo "[OK] Creato $ENV_ISTANZA: inserisci qui le chiavi API."
+        fi
+    else
+        echo "[OK] $ENV_ISTANZA esistente conservato."
     fi
 else
-    echo "[OK] orchestra/.env esistente conservato."
+    echo "[AVVISO] Non ho trovato la cartella dati: inserisci le chiavi da Opzioni -> Servizi."
 fi
 
 chmod +x "$DEST/Orchestra.sh" "$DEST/Avvia-Orchestra.sh" 2>/dev/null || true
@@ -658,7 +669,7 @@ echo
 echo "=== Fatto ==="
 echo "Avvia:  \"$DEST/Avvia-Orchestra.sh\""
 echo "Log:    \"$DEST/Orchestra.sh\" log"
-echo "Dati:   ${ORCHESTRA_HOME:-$HOME/.orchestra}"
+echo "Dati:   ${DATI_ISTANZA:-${ORCHESTRA_HOME:-$HOME/.orchestra}}"
 echo
 echo "Rilancia questo installer per aggiornare il codice: .env, database,"
 echo "memoria e token non vengono toccati."

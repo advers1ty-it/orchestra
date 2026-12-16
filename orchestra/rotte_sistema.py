@@ -17,12 +17,19 @@ import sys
 import threading
 from typing import Any
 
-from .percorsi import ENV_PATH
+from .percorsi import percorso_env
 from .providers import load_env
 from .rotte import rotta
 # /api/chiavi mostra anche il budget configurato, perche' e' la pagina in
 # cui si decide quanto spendere: l'helper sta con la rotta del budget.
 from .rotte_chat import _budget_per_pannello
+
+# Override del percorso .env per i test; vuoto = .env dell'istanza.
+ENV_PATH = ""
+
+
+def _env_path() -> str:
+    return ENV_PATH or percorso_env()
 
 
 # Le rotte: percorso e metodo nel decoratore, il corpo
@@ -82,7 +89,7 @@ class RotteSistema:
                 self.app.env["ORCHESTRA_PROVIDER"] = "nous"
                 try:
                     from . import keys as keys_mod
-                    keys_mod.scrivi(ENV_PATH, "ORCHESTRA_PROVIDER", "nous")
+                    keys_mod.scrivi(_env_path(), "ORCHESTRA_PROVIDER", "nous")
                 except Exception:
                     pass
                 try:
@@ -146,7 +153,7 @@ class RotteSistema:
         # devono aspettarle. Vengono in /api/locali, che il browser
         # chiede per conto suo.
         self._json({
-            "chiavi": keys_mod.stato(ENV_PATH, self.app.env),
+            "chiavi": keys_mod.stato(_env_path(), self.app.env),
             "servizi_gratis": servizi_gratis,
             "nota_gratis": keys_mod.NOTA_FREE,
             "catalogo": {
@@ -380,7 +387,7 @@ class RotteSistema:
         if not k:
             self._json({"error": "indica quale chiave"}, 400)
             return
-        ok, msg = keys_mod.scrivi(ENV_PATH, k, v)
+        ok, msg = keys_mod.scrivi(_env_path(), k, v)
         if not ok:
             self._json({"error": msg}, 400)
             return
@@ -388,7 +395,7 @@ class RotteSistema:
         # non verrebbe usata fino al prossimo avvio, e l'utente
         # proverebbe a chiamare e riceverebbe 401
         self.app.env.clear()
-        self.app.env.update(load_env(ENV_PATH))
+        self.app.env.update(load_env(_env_path()))
         self.app.env.setdefault("ORCHESTRA_PROVIDER", "openrouter")
         # la risposta porta solo lo stato, mai il valore
         # se la sessione mancava e abbiamo ora la chiave per il
@@ -416,5 +423,5 @@ class RotteSistema:
                     self.app.ready = False
                     self.app.error = str(e)
         self._json({"ok": True, "messaggio": msg,
-                                "chiavi": keys_mod.stato(ENV_PATH, self.app.env),
+                                "chiavi": keys_mod.stato(_env_path(), self.app.env),
                                 "ready": self.app.ready})

@@ -308,11 +308,11 @@ class RotteModelli:
         avviso = ""
         try:
             from . import keys as keys_mod
-            from .percorsi import ENV_PATH
+            from .percorsi import percorso_env
             valore = "on" if attivo else "off"
             self.app.env["ORCHESTRA_ROUTING"] = valore
             avviso = keys_mod.scrivi_o_avviso(
-                ENV_PATH, "ORCHESTRA_ROUTING", valore)
+                percorso_env(), "ORCHESTRA_ROUTING", valore)
         except Exception as e:  # noqa: BLE001
             avviso = str(e)
         risposta = {"ok": True, "routing": bool(

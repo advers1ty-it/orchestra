@@ -156,6 +156,11 @@ check("senza tariffa lo dichiara sconosciuto",
 # fabbrica finta: verificano che il tetto funziona se qualcuno scrive
 # la fabbrica bene. Questo verifica che qualcuno l'ha scritta bene.
 print("\n[7] Sull'app vera: il padre ha delega, il figlio no")
+chiavi_provider = ("ORCHESTRA_PROVIDER", "ORCHESTRA_MODEL")
+prima_provider = {k: os.environ.get(k) for k in chiavi_provider}
+# Provider locale: l'app si costruisce senza chiavi e senza rete esterna.
+os.environ["ORCHESTRA_PROVIDER"] = "ollama"
+os.environ["ORCHESTRA_MODEL"] = "llama3.2"
 try:
     from orchestra.webapp import OrchestraApp
     app = OrchestraApp.create()
@@ -173,6 +178,12 @@ try:
           str(getattr(f.provider, "model", "")))
 except Exception as e:  # noqa: BLE001
     check("l'app si costruisce", False, str(e)[:90])
+finally:
+    for k, v in prima_provider.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
 
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:

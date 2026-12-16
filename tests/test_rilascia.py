@@ -95,15 +95,17 @@ check("senza titolo non si inventa niente",
 
 note = rilascia.note_da_commit([
     ("abc1234", "Il fallback e' manuale", "Spiegazione.\n\n"
-     "Generated with Codebuff 🤖\nCo-Authored-By: Codebuff <x@y>"),
-], "0.5.100", "Un titolo", "v0.5.99")
+     "ðŸ¤– Generated with Codebuff\nCo-Authored-By: Codebuff <x@y>"),
+], "0.5.100", "Un titolo")
 check("le note hanno il titolo giusto", note.startswith("# v0.5.100 — Un titolo"),
       note.splitlines()[:1])
-check("dicono da dove vengono", "v0.5.99" in note, note[:200])
+check("non contengono promemoria interni",
+      "rileggile" not in note.lower()
+      and "costruite dai messaggi" not in note.lower(), note[:200])
 check("un paragrafo per commit", "## Il fallback e' manuale" in note)
 check("con il perche' del commit", "Spiegazione." in note)
 check("senza l'attribuzione di Codebuff",
-      "Codebuff" not in note, note)
+      "Codebuff" not in note and "Generated with" not in note, note)
 check("e senza riga di chiusura vuota", note.endswith("\n")
       and not note.endswith("\n\n"))
 

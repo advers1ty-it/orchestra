@@ -32,7 +32,8 @@ in una release: nessuna riga arriva qui senza che qualcuno l'abbia capita.
    partire. Si apre il browser su `http://127.0.0.1:8737`.
 
 Se hai già installato Orchestra, rilanciare l'installer **aggiorna** senza
-toccare `orchestra/.env`, i database, il token di Telegram o le skill.
+toccare `.env` nella cartella dati dell'istanza, i database, il token di
+Telegram o le skill.
 
 ## Installazione (Linux, la via semplice)
 
@@ -74,7 +75,9 @@ esterno sarebbe più rischioso che utile.
    `~/.local/share/orchestra/Orchestra.sh ferma`.
 
 Rilanciare l'installer aggiorna il codice senza toccare `.env`, database,
-memoria, token o skill. I dati restano in `~/.orchestra`. Le funzioni
+memoria, token o skill. I dati e la configurazione restano nella cartella
+dati dell'istanza (`~/.orchestra/<codice>`, oppure `ORCHESTRA_HOME` se
+impostata). Le funzioni
 aggiuntive si possono installare anche dopo da **Opzioni → Dipendenze**.
 
 Su Linux l'automazione del mouse, della tastiera e delle finestre richiede
@@ -83,7 +86,220 @@ computer dicono cosa manca invece di fallire in silenzio. Il rendering e gli scr
 Chrome o Chromium (il fetch testuale funziona lo stesso). La trascrizione
 audio (`faster-whisper`) e `cloudflared` per il tunnel sono opzionali e si
 installano a parte. L'avvio automatico usa `~/.config/autostart`, quindi
-funziona sui desktop che rispettano lo standard XDG (GNOME, KDE, XFCE).
+funziona sui desktop che rispettano lo standard XDG (GNOME, KDE, XFCE);
+ogni istanza ha una sua voce, distinta da quella delle altre.
+
+## Più istanze sullo stesso computer
+
+Guida pratica per tenere accese insieme due o più istanze di Orchestra
+usando lo stesso codice. Ogni istanza è un processo separato, con la sua
+cartella dati, la sua porta, la sua configurazione e i suoi log.
+
+### 1. Cartella dati e porta
+
+Scegli per ogni istanza una cartella dati e una porta diverse. Per esempio:
+
+- **Istanza A**: `ORCHESTRA_HOME=$HOME/.orchestra/cliente-a`,
+  `ORCHESTRA_PORT=8737`, indirizzo `http://127.0.0.1:8737`.
+- **Istanza B**: `ORCHESTRA_HOME=$HOME/.orchestra/cliente-b`,
+  `ORCHESTRA_PORT=8738`, indirizzo `http://127.0.0.1:8738`.
+
+Su Windows usa per esempio `ORCHESTRA_HOME=%LOCALAPPDATA%\orchestra\cliente-a`
+e `%LOCALAPPDATA%\orchestra\cliente-b`. Le cartelle devono essere diverse e
+fuori dalla cartella del codice: contengono `.env`, storico, memoria, skill
+personali, log e backup. Non fare usare la stessa cartella dati a due
+processi accesi.
+
+`ORCHESTRA_HOME` va impostata nell'ambiente prima di avviare il processo.
+Se manca, vale la cartella dati normale dell'installazione: una sola istanza
+può usare quella cartella.
+
+La porta si sceglie in quest'ordine: `--port N` sulla riga di comando, poi
+`ORCHESTRA_PORT` nell'ambiente, poi `ORCHESTRA_PORT` nel `.env` della
+cartella dati, altrimenti `8737`. Il numero deve essere fra 1 e 65535 e non
+deve essere già occupato. Scrivi per esempio `ORCHESTRA_PORT=8738` nel
+`.env` dell'istanza B, così la porta resta la stessa con il launcher e
+l'avvio automatico.
+
+Su Linux o macOS, in due terminali:
+
+```bash
+# Istanza A
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-a" \
+ORCHESTRA_PORT=8737 \
+ORCHESTRA_ROOT="$HOME/progetti/cliente-a" \
+  python3 -m orchestra.cli web --no-browser
+
+# Istanza B
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-b" \
+ORCHESTRA_PORT=8738 \
+ORCHESTRA_ROOT="$HOME/progetti/cliente-b" \
+  python3 -m orchestra.cli web --no-browser
+```
+
+Su Windows, in due finestre PowerShell:
+
+```powershell
+# Istanza A
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-a"
+$env:ORCHESTRA_PORT="8737"
+$env:ORCHESTRA_ROOT="$env:USERPROFILE\progetti\cliente-a"
+python -m orchestra.cli web --no-browser
+
+# Istanza B
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-b"
+$env:ORCHESTRA_PORT="8738"
+$env:ORCHESTRA_ROOT="$env:USERPROFILE\progetti\cliente-b"
+python -m orchestra.cli web --no-browser
+```
+
+Apri `http://127.0.0.1:8737` e `http://127.0.0.1:8738`. Chiavi, budget,
+storico, memoria, skill personali, log e backup restano separati nelle due
+cartelle dati. Con `ORCHESTRA_HOME` impostata non partono le copie
+automatiche del vecchio `.env` né delle vecchie skill personali dalla
+cartella del codice: un'istanza nuova non eredita chiavi né skill condivise.
+
+### 2. ORCHESTRA_ROOT: la cartella di lavoro
+
+`ORCHESTRA_ROOT` dice in quale cartella l'agente legge e scrive quando non
+c'è un progetto attivo. Non è la cartella dati: non impostarla su
+`ORCHESTRA_HOME`. Se manca, vale la cartella da cui è partito il processo
+(con i launcher, quella del codice), e due istanze potrebbero lavorare
+sulla stessa cartella. Impostala su una cartella di progetto diversa per
+ogni istanza, come negli esempi qui sopra.
+
+`ORCHESTRA_ROOT` va esportata nell'ambiente (non nel `.env`, che viene letto
+per le altre impostazioni). Nell'interfaccia **Progetti** puoi anche
+scegliere un progetto attivo: quella scelta vince su `ORCHESTRA_ROOT` e
+resta legata alla conversazione.
+
+### 3. Token API separati
+
+Metti un `ORCHESTRA_API_TOKEN` diverso nel `.env` di ogni istanza: scegli
+due token lunghi e distinti e non riusare quello dell'istanza A in B. Le
+API esterne usano il token dell'istanza su cui arrivano la richiesta e la
+porta giusta:
+
+```bash
+# il token di A vale sulla 8737; quello di B vale sulla 8738
+curl -s http://127.0.0.1:8737/api/budget/residuo \
+  -H "Authorization: Bearer TOKEN_A"
+curl -s http://127.0.0.1:8738/api/budget/residuo \
+  -H "X-API-Key: TOKEN_B"
+```
+
+Sostituisci `TOKEN_A` e `TOKEN_B` con i valori scritti nei due `.env`.
+Valgono anche per `POST /api/messaggio`. Senza token configurato l'istanza
+risponde 503; con un token sbagliato 401; dopo 10 tentativi falliti in 60
+secondi risponde 429. Il token remoto (`ORCHESTRA_REMOTE_TOKEN`) è un'altra
+cosa e resta separato.
+
+### 4. Avvio automatico
+
+Attiva l'avvio automatico da **Opzioni → Avvio automatico** dentro ciascuna
+istanza. Orchestra registra una voce distinta per ogni cartella dati
+(`Orchestra-<codice>` nella chiave Run di Windows, un file
+`orchestra-<codice>.desktop` in `~/.config/autostart` su Linux), con
+`ORCHESTRA_HOME` e `ORCHESTRA_PORT` dell'istanza. I log `orchestra.log` e
+`orchestra.err.log` finiscono nella cartella dati. Se esiste ancora la
+vecchia voce globale unica (`Orchestra` nella chiave Run o
+`~/.config/autostart/orchestra.desktop`), attivare o disattivare la voce di
+un'istanza la rimuove: così al login non partono due server. Disattivare
+un'istanza toglie la sua voce e l'eventuale vecchia voce globale, senza
+toccare le voci delle altre istanze.
+
+Scrivi la porta nel `.env` dell'istanza prima di attivare l'avvio
+automatico: la voce registrata fissa la porta di quel momento. Se cambi
+porta dopo, disattiva e riattiva l'avvio automatico di quell'istanza. I
+launcher `Orchestra.sh` e `Orchestra.cmd` usano la cartella dati e la porta
+dell'istanza: per avviare una seconda istanza dal launcher, esporta prima
+`ORCHESTRA_HOME` e `ORCHESTRA_PORT` e poi lancialo.
+
+### 5. Backup e ripristino
+
+Ogni istanza salva i suoi dati e i suoi archivi nella propria cartella
+dati: il backup predefinito va in `<ORCHESTRA_HOME>/backup`. L'archivio
+contiene storico, memoria e configurazione e, se non usi `--senza-chiavi`,
+anche il `.env` con chiavi e token: tienilo al sicuro e non condividerlo.
+
+Per salvare un'istanza, esegui il comando con il suo `ORCHESTRA_HOME`:
+
+```bash
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-a" python3 -m orchestra.cli backup
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-b" python3 -m orchestra.cli backup
+```
+
+Su Windows in PowerShell:
+
+```powershell
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-a"; python -m orchestra.cli backup
+$env:ORCHESTRA_HOME="$env:LOCALAPPDATA\orchestra\cliente-b"; python -m orchestra.cli backup
+```
+
+Puoi anche usare **Opzioni → Backup** dall'interfaccia di ciascuna
+istanza. `--out percorso.zip` sceglie un altro file; `--senza-chiavi`
+esclude il `.env`. Con `ORCHESTRA_HOME` impostata, `backup --elenco` e
+`backup --tutte` considerano solo l'istanza corrente; senza
+`ORCHESTRA_HOME` si riferiscono alle installazioni normali. Per due
+istanze con cartelle dati scelte a mano, fai un backup per ciascuna come
+sopra.
+
+Per ripristinare, ferma prima l'istanza (il server tiene aperti i
+database), poi esegui `restore` con lo stesso `ORCHESTRA_HOME` e l'archivio
+giusto:
+
+```bash
+ORCHESTRA_HOME="$HOME/.orchestra/cliente-a" \
+  python3 -m orchestra.cli restore "$HOME/.orchestra/cliente-a/backup/orchestra-cliente-a-20260101-120000.zip"
+```
+
+Il ripristino salva prima lo stato attuale in `<ORCHESTRA_HOME>/backup` e
+poi sovrascrive; riavvia l'istanza dopo. Non ripristinare l'archivio
+dell'istanza A dentro l'istanza B: porterebbe le chiavi e i token di A in
+B. Nell'interfaccia puoi ripristinare un'altra installazione dell'elenco;
+l'istanza in uso no: fermala e usa il terminale.
+
+### 6. Gestore delle istanze (CLI e menu)
+
+Il gestore crea e governa più istanze senza scrivere a mano variabili e
+percorsi. Ogni istanza riceve una cartella dati, una cartella progetto,
+una porta libera (la prima da 8737) e un token API distinto, salvato nel
+suo `.env`. Il registro e le cartelle predefinite stanno in
+`~/.orchestra/istanze` (su Windows in `%LOCALAPPDATA%\orchestra\istanze`).
+
+Da terminale:
+
+```bash
+python3 -m orchestra.cli istanze crea cliente-a
+python3 -m orchestra.cli istanze crea cliente-b
+python3 -m orchestra.cli istanze avvia cliente-a
+python3 -m orchestra.cli istanze avvia cliente-b
+python3 -m orchestra.cli istanze stato
+python3 -m orchestra.cli istanze ferma cliente-a
+python3 -m orchestra.cli istanze rimuovi cliente-a
+```
+
+`crea` accetta anche `--porta N`, `--cartella PATH`, `--progetto PATH` e
+`--token VALORE`; senza `--porta` sceglie la prima porta libera, senza
+`--cartella` e `--progetto` crea cartelle separate sotto quella del
+gestore, senza `--token` ne genera uno nuovo e distinto. Non sovrascrive
+una cartella dati non vuota e rifiuta porte o token già usati da un'altra
+istanza. `avvia` lancia il server in background, aspetta che la porta
+risponda e scrive PID e log (`orchestra.log`, `orchestra.err.log`) nella
+cartella dati dell'istanza. `stato` mostra per ogni istanza se è accesa,
+PID, porta, indirizzo, cartella dati, cartella progetto e log; `ferma`
+chiude solo il processo riconosciuto come quello dell'istanza. `rimuovi`
+toglie dal gestore un'istanza ferma e chiede conferma; senza
+`--cancella-dati` lascia intatte le cartelle. Con `--cancella-dati`
+cancella la sola cartella dati dopo conferma esplicita; la cartella
+progetto non viene toccata.
+
+Aggiungi la chiave del provider nel `.env` dell'istanza (per esempio
+`<cartella dati>/.env`) e riavviala. Per aprire il menu interattivo con le
+voci stato, crea, avvia, ferma, rimuovi ed esci, lancia `python3 -m orchestra.cli
+istanze` senza altri argomenti oppure `python3 -m orchestra.cli istanze
+menu`. La variabile `ORCHESTRA_ISTANZE_DIR` sposta registro e cartelle
+predefinite del gestore; serve soprattutto per prove isolate.
 
 ## Il primo avvio in tre minuti
 
@@ -221,16 +437,75 @@ dice quando le chat sono più di una.
   risultato attribuito al modello sbagliato.
 - **Livello di ragionamento.** Da `auto` a `max`. Più alto = più pensa e
   più costa.
-- **Tetto di risposta.** `ORCHESTRA_MAX_TOKENS` in `orchestra/.env`, o dal
-  pannello: alzalo se le risposte arrivano troncate.
+- **Tetto di risposta.** `ORCHESTRA_MAX_TOKENS` nel `.env` della cartella
+  dati dell'istanza, o dal pannello: alzalo se le risposte arrivano
+  troncate.
+
+## API esterne (messaggi e budget residuo)
+
+Due rotte per programmi esterni (script, automazioni, altri programmi).
+
+- `POST /api/messaggio` con `{"messaggio": "..."}` manda un messaggio
+  all'agente, aspetta la fine del turno e restituisce `{"ok": true,
+  "risposta": "...", "modello": "...", "provider": "...",
+  "sessione_id": ...}`. Accetta anche `testo` o `text`; `timeout_secondi`
+  (predefinito 120, massimo 300) limita l'attesa. Risponde 400 se il
+  messaggio è vuoto o il timeout non è un numero positivo, 409 se la
+  sessione è occupata, 502 se l'agente non produce testo, 504 se il tempo
+  scade (il turno viene annullato).
+- `GET /api/budget/residuo` restituisce `giorno` e `mese` con speso, limite,
+  residuo, percentuale e `superato`. Un limite 0 vuol dire illimitato e il
+  residuo è `null`.
+
+Tutte e due richiedono il token dell'istanza: metti
+`ORCHESTRA_API_TOKEN=...` nel `.env` della sua cartella dati e mandalo con
+`Authorization: Bearer <token>` oppure `X-API-Key: <token>`. Senza token
+configurato rispondono 503; con un token sbagliato 401. Dopo 10 tentativi
+falliti in 60 secondi dallo stesso indirizzo, le API rispondono 429 con
+`riprova` (secondi di attesa) senza controllare altri token. Se l'accesso
+remoto è attivo, da fuori queste due rotte accettano il solo token
+dell'istanza; il token remoto resta per l'interfaccia e le altre rotte.
+Due istanze con `ORCHESTRA_HOME` diversi hanno token e budget separati.
+
+```bash
+curl -s http://127.0.0.1:8737/api/messaggio \
+  -H "Authorization: Bearer $ORCHESTRA_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"messaggio": "Riassumi il ticket 123"}'
+
+curl -s http://127.0.0.1:8737/api/budget/residuo \
+  -H "X-API-Key: $ORCHESTRA_API_TOKEN"
+```
 
 ## Dati, privacy, sicurezza
 
-- Il server ascolta **solo su `127.0.0.1`** e non ha autenticazione: è
-  pensato per un computer tuo, a casa. Non esporlo su internet senza
+- Il server ascolta **solo su `127.0.0.1`** e l'interfaccia non ha
+  autenticazione: è pensata per un computer tuo, a casa. Le API esterne
+  chiedono invece il token dell'istanza. Non esporlo su internet senza
   proteggerlo.
-- Le chiavi API stanno in `orchestra/.env` sulla tua macchina, e non
-  vengono mai mandate da nessuna parte tranne al provider che hai scelto.
+- Le chiavi API stanno nel `.env` della cartella dati dell'istanza, sulla
+  tua macchina, e non vengono mai mandate da nessuna parte tranne al
+  provider che hai scelto.
+- La configurazione dell'istanza (`.env` con chiavi, modello, budget e
+  token; `budget_global.json` con i contatori di spesa), lo stato del
+  remoto (`.remote_state.json` e `.remote.log`) e le skill personali
+  (`skills/scaricate`, `skills/generate` e `skills/.cestino`) stanno nella
+  cartella dati dell'istanza, non nella cartella del codice:
+  `ORCHESTRA_HOME` se impostata, altrimenti `%LOCALAPPDATA%\orchestra\<codice>`
+  su Windows o `~/.orchestra/<codice>` altrove. Le skill incluse restano
+  nella cartella del codice e si vedono comunque se le cartelle personali
+  mancano. Per un secondo cliente imposta un `ORCHESTRA_HOME` diverso:
+  chiavi, modello, budget, token, stato e log del remoto, e skill personali
+  restano separati. Le copie automatiche dal codice valgono solo per
+  l'installazione normale, senza `ORCHESTRA_HOME`: al primo avvio il vecchio
+  `orchestra/.env` viene copiato nella cartella dati e le vecchie cartelle
+  `skills/scaricate`, `skills/generate` e `skills/.cestino` della cartella
+  del codice vengono copiate in `skills/` della cartella dati. Gli
+  originali restano dove sono, i file gia' presenti nella destinazione non
+  vengono sovrascritti e la copia avviene una volta sola. Con
+  `ORCHESTRA_HOME` impostata nessuna delle due copie automatiche parte:
+  un'istanza nuova non eredita chiavi, memoria o skill personali condivise
+dalla cartella del codice.
 - Lo storico dei turni è in `storico.db`, sempre sul tuo disco.
 - Quello che esce dal computer è solo ciò che serve al modello per
   rispondere: il testo, i file che legge, gli screenshot del browser.
@@ -264,6 +539,21 @@ Serve Python 3.11 o superiore.
 ```bash
 git clone https://github.com/advers1ty-it/orchestra.git
 cd orchestra
+```
+
+Per configurare chiavi e modello, copia il modello nel `.env` della cartella
+dati dell'istanza:
+
+```bash
+ENV_FILE=$(python3 -c "from orchestra.percorsi import percorso_env; print(percorso_env())")
+cp orchestra/.env.example "$ENV_FILE"
+# modifica $ENV_FILE: OPENROUTER_API_KEY, ORCHESTRA_MODEL, ...
+```
+
+In alternativa incolla la chiave da **Opzioni → Servizi**: il pannello scrive
+nello stesso file. Poi avvia:
+
+```bash
 python3 -m orchestra.cli web           # interfaccia web su 127.0.0.1:8737
 ```
 
@@ -284,7 +574,8 @@ immagini, `pypdf` per i PDF) stanno in `requirements.txt`: senza, Orchestra
 funziona lo stesso e ti dice cosa manca quando serve.
 
 Se i motori gratuiti della ricerca web bloccano le richieste, `web_cerca`
-può usare un fallback configurato in `orchestra/.env`:
+può usare un fallback configurato nel `.env` della cartella dati
+dell'istanza:
 `ORCHESTRA_WEB_FALLBACK=searxng|brave|tavily|serper`,
 `ORCHESTRA_WEB_FALLBACK_URL` (per SearXNG o un endpoint alternativo) e
 `ORCHESTRA_WEB_FALLBACK_KEY` (per Brave, Tavily e Serper). Senza queste

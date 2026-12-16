@@ -49,8 +49,24 @@ check("catalog resta una property", isinstance(OrchestraApp.__dict__['catalog'],
       "una property che accetta argomenti e impossibile")
 check("catalogo_ora() esiste", hasattr(OrchestraApp, 'catalogo_ora'))
 
+def _crea_app() -> OrchestraApp:
+    """Crea l'app con un provider locale, senza chiavi ne' rete esterna."""
+    chiavi = ("ORCHESTRA_PROVIDER", "ORCHESTRA_MODEL")
+    prima = {k: os.environ.get(k) for k in chiavi}
+    os.environ["ORCHESTRA_PROVIDER"] = "ollama"
+    os.environ["ORCHESTRA_MODEL"] = "llama3.2"
+    try:
+        return OrchestraApp.create()
+    finally:
+        for k, v in prima.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 print("\n[3] La cache invecchia davvero")
-app = OrchestraApp.create()
+app = _crea_app()
 check("l'app parte", app is not None)
 primo = app.catalog
 check("il catalogo c'e'", primo is not None)
@@ -67,7 +83,7 @@ check("e l'orario si aggiorna", app._catalog_at > t0,
 print("\n[4] Il ricaricamento NON perde i punteggi")
 # Qui e' il punto: i punteggi stanno su disco e vengono riapplicati a
 # ogni fetch. Un catalogo che li perde sembra un benchmark mai fatto.
-app2 = OrchestraApp.create()
+app2 = _crea_app()
 cat = app2.catalog
 misurati = [m for m in cat.models.values() if m.scores]
 if misurati:
@@ -86,7 +102,7 @@ else:
 print("\n[5] Un errore NON cancella il catalogo")
 # Se il provider non risponde e il menu si svuota, sembra che non ci
 # siano piu' modelli. Il catalogo buono resta.
-app3 = OrchestraApp.create()
+app3 = _crea_app()
 _ = app3.catalog  # carica
 buono = app3._catalog
 prima_id = id(buono)
@@ -112,7 +128,7 @@ finally:
     catalog_mod.Catalog.fetch = originale
 
 print("\n[6] Il cambio provider azzera l'orario")
-app4 = OrchestraApp.create()
+app4 = _crea_app()
 _ = app4.catalog
 app4._catalog_at = time.time()
 # non chiamiamo switch_provider (serve la chiave): controlliamo solo

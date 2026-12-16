@@ -32,14 +32,35 @@ setlocal
 
 set "PORTA=8737"
 set "ROOT=%~dp0"
-set "LOGFILE=%~dp0orchestra.log"
-set "LOGERR=%~dp0orchestra.err.log"
+set "DATI=%ROOT%"
+set "LOGFILE=%ROOT%orchestra.log"
+set "LOGERR=%ROOT%orchestra.err.log"
 rem --- quale python? ----------------------------------------------------
 rem  Non si crede a `where`: delega a :trova_python, che prova a
 rem  ESEGUIRE i candidati. Un launcher installato e rotto e' peggio di
 rem  un launcher assente, perche' lo si sceglie.
 call :trova_python
 if "%PY1%"=="" goto :no_python
+
+rem  Cartella dati e porta dell'istanza: ORCHESTRA_HOME (se c'e') e
+rem  ORCHESTRA_PORT da ambiente o .env. I log stanno nella cartella dati,
+rem  non in quella del codice, cosi' due istanze non li condividono.
+set "PYTHONPATH=%ROOT%;%PYTHONPATH%"
+if not defined TEMP set "TEMP=%ROOT%"
+set "INFO_FILE=%TEMP%\orchestra-istanza-%RANDOM%-%RANDOM%.tmp"
+set "_DATI="
+set "_PORTA="
+"%PY1%" %PY2% -c "from orchestra.percorsi import cartella_istanza, porta_istanza; print(cartella_istanza()); print(porta_istanza())" > "%INFO_FILE%" 2>NUL
+if exist "%INFO_FILE%" (
+    for /f "usebackq delims=" %%D in ("%INFO_FILE%") do if not defined _DATI set "_DATI=%%D"
+    for /f "usebackq skip=1 delims=" %%P in ("%INFO_FILE%") do if not defined _PORTA set "_PORTA=%%P"
+    del "%INFO_FILE%" >NUL 2>&1
+)
+if defined _DATI set "DATI=%_DATI%"
+if defined _PORTA set "PORTA=%_PORTA%"
+if not exist "%DATI%" mkdir "%DATI%" >NUL 2>&1
+set "LOGFILE=%DATI%\orchestra.log"
+set "LOGERR=%DATI%\orchestra.err.log"
 
 rem --- l'operazione richiesta -----------------------------------------
 rem  Va letta PRIMA del menu: senza questo, `Orchestra.cmd ferma` apre

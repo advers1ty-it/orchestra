@@ -140,6 +140,19 @@ except RuntimeError as e:
 check("il file fuori posto non e' stato scritto",
       not os.path.exists(os.path.join(casa2, "fuggito.txt")))
 
+print("[5b] ripristina: un dati/.env non entra senza chiavi")
+casa_env = casa_nuova()
+with open(os.path.join(casa_env, "memory.md"), "w", encoding="utf-8") as f:
+    f.write("memoria\n")
+iniettato = os.path.join(casa_env, "iniettato.zip")
+with zipfile.ZipFile(iniettato, "w") as z:
+    z.writestr("MANIFEST.json", '{"formato": 1, "versione": "x", "file": []}')
+    z.writestr("dati/memory.md", "memoria\n")
+    z.writestr("dati/.env", "ORCHESTRA_PROVIDER=iniettato\n")
+bkp.ripristina(iniettato, con_chiavi=False)
+check("dati/.env ignorato con con_chiavi=False",
+      not os.path.exists(bkp.ENV_PATH), bkp.ENV_PATH)
+
 print("[6] ripristina: archivio inesistente e formato sconosciuto")
 try:
     bkp.ripristina(os.path.join(casa2, "non-c-e.zip"), con_chiavi=False)
@@ -314,23 +327,58 @@ try:
         f.write("ORCHESTRA_PROVIDER=mio\n")
     with open(bkp.ENV_PATH, "r", encoding="utf-8") as f:
         env_prima = f.read()
-    # Il ripristino va in una installazione DIVERSA dalla corrente e senza
-    # un .env proprio: li' le chiavi non hanno dove andare, e non devono
-    # finire in quelle di questa — e' il caso che riempiva il .env sbagliato.
+    # Il ripristino va in una installazione DIVERSA dalla corrente: le sue
+    # chiavi vanno nel .env DI QUELL'installazione (nella sua cartella
+    # dati), mai in quello di questa.
     chiavi = bkp.ripristina(con_chiavi["percorso"], con_chiavi=True,
                             installazione="cccc33334444")
     with open(bkp.ENV_PATH, "r", encoding="utf-8") as f:
         env_dopo = f.read()
     check("il .env dell'installazione in uso non viene toccato",
           env_prima == env_dopo)
-    check("le chiavi saltate vengono dichiarate",
-          chiavi["chiavi"] is False and chiavi["chiavi_saltate"] is True,
+    check("le chiavi tornano nell'installazione indicata",
+          chiavi["chiavi"] is True and chiavi["chiavi_saltate"] is False,
           str(chiavi))
+    env_ripristinato = os.path.join(vecchia_inst, ".env")
+    check("il .env viene scritto nella cartella dati di destinazione",
+          os.path.isfile(env_ripristinato), env_ripristinato)
+    if os.path.isfile(env_ripristinato):
+        with open(env_ripristinato, encoding="utf-8") as f:
+            check("contenuto del .env ripristinato",
+                  "ORCHESTRA_PROVIDER=nous" in f.read())
     check("il segnaposto dell'installazione non viene sovrascritto",
           not os.path.isfile(os.path.join(vecchia_inst, dati_mod.SEGNAPOSTO)),
           os.path.join(vecchia_inst, dati_mod.SEGNAPOSTO))
     check("il profilo ripristinato resta quello di destinazione",
           chiavi["profilo"] == vecchia_inst, chiavi["profilo"])
+    # Un'installazione vecchia con il .env ancora nel codice: il ripristino
+    # deve scrivere nella sua cartella dati, non nel vecchio file del codice.
+    radice_c = os.path.join(base, "radice-c")
+    os.makedirs(os.path.join(radice_c, "orchestra"))
+    with open(os.path.join(radice_c, "orchestra", ".env"), "w",
+              encoding="utf-8") as f:
+        f.write("ORCHESTRA_PROVIDER=vecchio\n")
+    nuova_legacy = os.path.join(base, "dddd55556666")
+    os.makedirs(nuova_legacy)
+    with open(os.path.join(nuova_legacy, "memory.md"), "w",
+              encoding="utf-8") as f:
+        f.write("memoria legacy\n")
+    with open(os.path.join(nuova_legacy, dati_mod.SEGNAPOSTO), "w",
+              encoding="utf-8") as f:
+        json.dump({"percorso": radice_c, "versione": "0.5.90"}, f)
+    bkp.ripristina(con_chiavi["percorso"], con_chiavi=True,
+                   installazione="dddd55556666")
+    env_legacy = os.path.join(nuova_legacy, ".env")
+    check("il ripristino legacy scrive nella cartella dati",
+          os.path.isfile(env_legacy), env_legacy)
+    if os.path.isfile(env_legacy):
+        with open(env_legacy, encoding="utf-8") as f:
+            check("nel .env della cartella dati ci sono le chiavi ripristinate",
+                  "ORCHESTRA_PROVIDER=nous" in f.read())
+    with open(os.path.join(radice_c, "orchestra", ".env"),
+              encoding="utf-8") as f:
+        check("il vecchio .env del codice non viene toccato",
+              "ORCHESTRA_PROVIDER=vecchio" in f.read())
     check("per id si trova l'installazione giusta",
           bkp.crea("", con_chiavi=False,
                    installazione="aaaa1111")["dati"] == prima_inst)

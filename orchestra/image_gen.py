@@ -35,8 +35,6 @@ from pathlib import Path
 from . import marcatura
 from .providers import load_env
 
-# Lo stesso .env che legge il resto dell'applicazione.
-ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 
 # Un'immagine puo' metterci decine di secondi: i modelli di qualita' non sono
 # istantanei, e un timeout da chat (30 s) taglierebbe una richiesta che stava
@@ -180,7 +178,9 @@ def ambiente() -> dict[str, str]:
     L'ambiente vince, come in `webapp.py`: una variabile esportata a mano deve
     poter correggere il file senza modificarlo.
     """
-    env = load_env(ENV_PATH)
+    from .percorsi import percorso_env
+
+    env = load_env(percorso_env())
     env.update(os.environ)
     return env
 

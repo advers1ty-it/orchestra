@@ -37,16 +37,33 @@ import shutil
 
 from . import __version__
 from .agent import LoopConfig, impostazioni, valore_da_env
-from .percorsi import ENV_PATH, HERE
+from .percorsi import (HERE, percorso_env, percorso_log_remoto,
+                       percorso_stato_remoto)
 from .prompt_figlio import PROMPT_FIGLIO
 from .providers import (ProviderError, ambiente, build_provider,
                          load_env)
 from .rotte import ROTTE
+from .rotte_api import PERCORSI_API
 from .session import Session
 from .tools import SYSTEM_PROMPT, default_registry
 from .webapp_rotte import Rotte
 
-REMOTE_STATE_PATH = os.path.join(HERE, ".remote_state.json")
+# Override dei percorsi per i test; vuoto = cartella dati dell'istanza.
+ENV_PATH = ""
+REMOTE_STATE_PATH = ""
+REMOTE_LOG_PATH = ""
+
+
+def _env_path() -> str:
+    return ENV_PATH or percorso_env()
+
+
+def _stato_remoto_path() -> str:
+    return REMOTE_STATE_PATH or percorso_stato_remoto()
+
+
+def _log_remoto_path() -> str:
+    return REMOTE_LOG_PATH or percorso_log_remoto()
 
 # Header presenti su OGNI risposta, non solo sull'HTML. La UI usa script e
 # stili inline (diagnostica, pannelli): per questo `unsafe-inline` resta,
@@ -528,7 +545,7 @@ class OrchestraApp:
         # remoto e' attivo (o forza=True, es. avvio da UI), ne genero uno
         # e lo salvo, poi lo stampo a console.
         tok = (self.env.get("ORCHESTRA_REMOTE_TOKEN")
-               or load_env(ENV_PATH).get("ORCHESTRA_REMOTE_TOKEN")
+               or load_env(_env_path()).get("ORCHESTRA_REMOTE_TOKEN")
                or "").strip()
         if tok:
             self.env["ORCHESTRA_REMOTE_TOKEN"] = tok
@@ -540,14 +557,14 @@ class OrchestraApp:
         # persisti in .env
         try:
             righe = []
-            if os.path.isfile(ENV_PATH):
-                with open(ENV_PATH, "r", encoding="utf-8") as f:
+            if os.path.isfile(_env_path()):
+                with open(_env_path(), "r", encoding="utf-8") as f:
                     righe = f.read().splitlines()
             # rimuovi eventuale riga vuota/esistente
             righe = [r for r in righe if not r.strip().startswith("ORCHESTRA_REMOTE_TOKEN=")]
             righe.append(f"ORCHESTRA_REMOTE_TOKEN={tok}")
             from .segreti import scrivi_privato
-            scrivi_privato(ENV_PATH, "\n".join(righe) + "\n")
+            scrivi_privato(_env_path(), "\n".join(righe) + "\n")
         except Exception:
             pass
         self.env["ORCHESTRA_REMOTE_TOKEN"] = tok
@@ -872,7 +889,7 @@ class OrchestraApp:
                 "non è ammesso. Usa OpenRouter, Mistral o un motore locale."
             )
         key_env = KNOWN_PROVIDERS[provider_name][1]
-        chiave_presente = bool(self.env.get(key_env) or load_env(ENV_PATH).get(key_env)) if key_env else True
+        chiave_presente = bool(self.env.get(key_env) or load_env(_env_path()).get(key_env)) if key_env else True
         if provider_name == "nous" and not chiave_presente:
             # Il collegamento OAuth scrive il JWT in un file separato, non
             # una riga NOUS_API_KEY: se il token esiste, la chiave e' ok.
@@ -898,7 +915,7 @@ class OrchestraApp:
         from . import keys as keys_mod
         avvisi: list[str] = []
         avviso = keys_mod.scrivi_o_avviso(
-            ENV_PATH, "ORCHESTRA_PROVIDER", provider_name)
+            _env_path(), "ORCHESTRA_PROVIDER", provider_name)
         if avviso:
             # Il servizio vale adesso ma non al prossimo avvio: senza
             # dirlo, il pannello mostra un servizio e il file un altro.
@@ -1205,7 +1222,7 @@ class OrchestraApp:
             from . import keys as keys_mod
             self.env["ORCHESTRA_ROUTING"] = "off"
             avviso = keys_mod.scrivi_o_avviso(
-                ENV_PATH, "ORCHESTRA_ROUTING", "off")
+                _env_path(), "ORCHESTRA_ROUTING", "off")
             if avviso:
                 # Non si butta: `switch_model` lo unisce ai suoi avvisi, ed
                 # e' li' che l'utente legge "modello cambiato". Senza,
@@ -1239,7 +1256,7 @@ class OrchestraApp:
                 f"modello sconosciuto: {model_id}. "
                 f"Disponibili: {', '.join(sorted(cat.models)[:5])}…")
         self.env["ORCHESTRA_MODEL_FIGLIO"] = model_id
-        return keys_mod.scrivi_o_avviso(ENV_PATH, "ORCHESTRA_MODEL_FIGLIO",
+        return keys_mod.scrivi_o_avviso(_env_path(), "ORCHESTRA_MODEL_FIGLIO",
                                         model_id)
 
     def switch_model(self, model_id: str, *, provider: str | None = None,
@@ -1277,7 +1294,7 @@ class OrchestraApp:
         avvisi: list[str] = []
 
         def _salva(chiave: str, valore: str) -> None:
-            avviso = keys_mod.scrivi_o_avviso(ENV_PATH, chiave, valore)
+            avviso = keys_mod.scrivi_o_avviso(_env_path(), chiave, valore)
             if avviso:
                 avvisi.append(avviso)
 
@@ -1333,7 +1350,7 @@ class OrchestraApp:
         from .providers import build_provider
         from .fallback import catena_manuale, config_da_env
 
-        env = ambiente(ENV_PATH)
+        env = ambiente(_env_path())
         prov = build_provider(provider_name, model=model_id, env=env)
         self.session.agent.provider = prov
         # Il riassunto della compaction segue il modello, non il provider
@@ -1703,7 +1720,7 @@ class OrchestraApp:
             if not nome:
                 return None, "", ""
             prov = build_provider(nome, model=modello,
-                                  env=load_env(ENV_PATH) | os.environ)
+                                  env=load_env(_env_path()) | os.environ)
             return prov, nome, modello or getattr(prov, "model", "")
         except Exception:  # noqa: BLE001 - il consiglio ha un ripiego
             return None, "", ""
@@ -1765,7 +1782,7 @@ class OrchestraApp:
                 "residenza non valida: usa '', 'eu' o 'eu-region'")
         if self.session is not None and getattr(self.session, "busy", False):
             raise RuntimeError("l'agente sta lavorando: attendi o annulla prima")
-        avviso = keys_mod.scrivi_o_avviso(ENV_PATH, residenza.VAR_ENV, valore)
+        avviso = keys_mod.scrivi_o_avviso(_env_path(), residenza.VAR_ENV, valore)
         self.env[residenza.VAR_ENV] = valore
         # Il catalogo appartiene alla modalita': quello di prima puo'
         # contenere modelli che adesso non sono ammessi (o viceversa).
@@ -1825,7 +1842,7 @@ class OrchestraApp:
                   ("ORCHESTRA_FALLBACK_MODELS", stringa_da_ripieghi(ripieghi)))
         avvisi: list[str] = []
         for chiave, valore in coppie:
-            avviso = keys_mod.scrivi_o_avviso(ENV_PATH, chiave, valore)
+            avviso = keys_mod.scrivi_o_avviso(_env_path(), chiave, valore)
             if avviso:
                 avvisi.append(avviso)
             self.env[chiave] = valore
@@ -1850,7 +1867,7 @@ class OrchestraApp:
         # il server, questo codice leggeva os.environ (che non ha il valore)
         # e perdeva il salvataggio. Ora legge la stessa fonte che usa il
         # resto del server, cosi' il riavvio non cancella niente.
-        _env = load_env(ENV_PATH)
+        _env = load_env(_env_path())
         # Le impostazioni con la precedenza gia' applicata (ambiente sopra
         # `.env`). Nota bene: `os.environ` e' fuso qui una volta sola, non
         # rifatto a mano in ogni punto che legge un valore.
@@ -1904,7 +1921,7 @@ class OrchestraApp:
         prompt_con_memoria = identita_mod.componi_prompt(
             prompt_con_memoria, nome_bot, persona, bot=e_bot)
         _provider = build_provider(provider_name, model=model,
-                                   env=load_env(ENV_PATH) | os.environ)
+                                   env=load_env(_env_path()) | os.environ)
         # Il riassunto del contesto usa un modello vero. Prima `summarize`
         # restava None e la compaction ripiegava sul troncamento
         # testa/coda: in una conversazione lunga spariva il centro, cioe'
@@ -3176,7 +3193,7 @@ class OrchestraApp:
         if sess.busy:
             return ("C'e' un turno in corso: /stop, poi "
                     "/reasoning <livello>.")
-        avviso = keys_mod.scrivi_o_avviso(ENV_PATH, "ORCHESTRA_REASONING",
+        avviso = keys_mod.scrivi_o_avviso(_env_path(), "ORCHESTRA_REASONING",
                                           livello)
         self.env["ORCHESTRA_REASONING"] = livello
         sess.agent.config.reasoning_level = livello or None
@@ -4231,7 +4248,7 @@ class OrchestraApp:
         try:
             from . import keys as keys_mod
 
-            keys_mod.scrivi(ENV_PATH, "ORCHESTRA_BOT", nome)
+            keys_mod.scrivi(_env_path(), "ORCHESTRA_BOT", nome)
         except Exception:  # noqa: BLE001
             pass
 
@@ -4439,7 +4456,7 @@ class OrchestraApp:
                         and getattr(sess.agent.provider, "name", ""))
         nome_provider = nome_provider or self.env.get("ORCHESTRA_PROVIDER",
                                                        "openrouter")
-        env_chiavi = ambiente(ENV_PATH)
+        env_chiavi = ambiente(_env_path())
 
         def fabbrica(obiettivo: str):
             # Il figlio nasce nel progetto in cui sta lavorando il
@@ -4623,7 +4640,7 @@ class OrchestraApp:
         non e' configurato. La UI deve poter mostrare l'errore invece di
         fallire all'avvio."""
         cls._pulizia_tools_obsoleti()
-        env = ambiente(ENV_PATH)
+        env = ambiente(_env_path())
         try:
             app = cls(
                 env,
@@ -4958,7 +4975,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
 
     def _leggi_stato_remoto(self) -> dict[str, Any]:
         try:
-            with open(REMOTE_STATE_PATH, "r", encoding="utf-8") as f:
+            with open(_stato_remoto_path(), "r", encoding="utf-8") as f:
                 return json.loads(f.read())
         except (OSError, ValueError):
             return {}
@@ -4966,7 +4983,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
     def _scrivi_stato_remoto(self, stato: dict[str, Any]) -> None:
         try:
             from .segreti import scrivi_privato
-            scrivi_privato(REMOTE_STATE_PATH, json.dumps(stato))
+            scrivi_privato(_stato_remoto_path(), json.dumps(stato))
         except OSError:
             pass
 
@@ -4979,7 +4996,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         vivo = self._pid_vivo(pid)
         if stato and not vivo:
             try:
-                os.remove(REMOTE_STATE_PATH)
+                os.remove(_stato_remoto_path())
             except OSError:
                 pass
             stato = {}
@@ -5020,7 +5037,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         # Senza, il remoto LAN non parte: HTTP in chiaro non e' piu' un
         # default. Il tunnel non ne ha bisogno (TLS lo fa cloudflared).
         try:
-            da_file = load_env(ENV_PATH)
+            da_file = load_env(_env_path())
         except Exception:  # noqa: BLE001
             da_file = {}
         cert = str(corpo.get("tls_cert") or "").strip() \
@@ -5062,7 +5079,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         # persisti token in env del subprocess tramite .env (gia' scritto)
         try:
             import subprocess
-            log_path = os.path.join(HERE, ".remote.log")
+            log_path = _log_remoto_path()
             lf = open(log_path, "a", encoding="utf-8")
             flags = 0
             if os.name == "nt":
@@ -5143,7 +5160,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
                     except Exception as e:  # noqa: BLE001
                         motivo = f"impossibile terminare il pid {pid}: {e}"
         try:
-            os.remove(REMOTE_STATE_PATH)
+            os.remove(_stato_remoto_path())
         except OSError:
             pass
         if motivo:
@@ -5284,21 +5301,36 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
 
         return _norm(o.netloc.lower()) == _norm(host)
 
-    def _limite(self, chiave: str, massimo: int, finestra: float) -> float:
-        """Finestra scorrevole. Torna 0 se si puo' passare, o i secondi."""
+    def _limite(self, chiave: str, massimo: int, finestra: float,
+                *, registra: bool = True) -> float:
+        """Finestra scorrevole. Torna 0 se si puo' passare, o i secondi.
+
+        Con `registra=False` controlla soltanto, senza occupare uno slot:
+        serve a chi deve verificare un token prima di contare il fallimento.
+        """
         ora = time.monotonic()
         with self._RATE_LOCK:
-            voci = self._RATE.setdefault(chiave, [])
-            voci[:] = [t for t in voci if ora - t < finestra]
+            voci = self._RATE.get(chiave)
+            if voci is None:
+                if not registra:
+                    return 0.0
+                voci = []
+                self._RATE[chiave] = voci
+            else:
+                voci[:] = [t for t in voci if ora - t < finestra]
+                if not voci and not registra:
+                    del self._RATE[chiave]
+                    return 0.0
             if len(voci) >= massimo:
                 return max(0.1, finestra - (ora - voci[0]))
-            voci.append(ora)
-            # Pulizia opportunistica: senza, un IP che cambia chiave a
-            # ogni richiesta fa crescere il dizionario per sempre.
-            if len(self._RATE) > 512:
-                for k in [k for k, v in self._RATE.items()
-                          if not v or ora - v[-1] > 3600]:
-                    self._RATE.pop(k, None)
+            if registra:
+                voci.append(ora)
+                # Pulizia opportunistica: senza, un IP che cambia chiave a
+                # ogni richiesta fa crescere il dizionario per sempre.
+                if len(self._RATE) > 512:
+                    for k in [k for k, v in self._RATE.items()
+                              if not v or ora - v[-1] > 3600]:
+                        self._RATE.pop(k, None)
             return 0.0
 
     def _troppe_richieste(self, chiave: str, massimo: int,
@@ -5336,6 +5368,12 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         if not getattr(self.app, "remoto_attivo", False):
             self._nega_remoto(path)
             return False
+        # Le API esterne hanno il proprio token per istanza: il gate le
+        # lascia passare, e il gestore controlla quel token. Il token
+        # remoto apre l'interfaccia intera, che un'integrazione non deve
+        # avere per chiamare due rotte.
+        if path in PERCORSI_API:
+            return True
         tok = getattr(self.app, "token_remoto", "") or ""
 
         def _uguale(a: str, b: str) -> bool:
@@ -5798,6 +5836,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         # senza sessione, altrimenti senza chiave non si puo' salvare
         # nessuna chiave e l'app resta bloccata per sempre.
         if path in ("/api/nous/auth/start", "/api/chiavi",
+                    *PERCORSI_API,
                     "/api/provider", "/api/residenza", "/api/memoria/cerca",
                     "/api/memoria/aggiungi", "/api/memoria/elimina",
                     "/api/memoria/modifica", "/api/memoria/ottimizza",
@@ -5973,13 +6012,14 @@ def _avvia_tunnel(port: int, app: Any, schema: str = "http") -> None:
                     # aggiorna il file stato condiviso col processo padre
                     try:
                         import json as _json
+                        percorso_stato = _stato_remoto_path()
                         st = {}
-                        if os.path.isfile(REMOTE_STATE_PATH):
-                            with open(REMOTE_STATE_PATH, encoding="utf-8") as _f:
+                        if os.path.isfile(percorso_stato):
+                            with open(percorso_stato, encoding="utf-8") as _f:
                                 st = _json.loads(_f.read())
                         st["tunnel_url"] = url
                         from .segreti import scrivi_privato as _scrivi_privato
-                        _scrivi_privato(REMOTE_STATE_PATH, _json.dumps(st))
+                        _scrivi_privato(percorso_stato, _json.dumps(st))
                     except Exception:
                         pass
                     # QR code via servizio esterno (stampa URL)
@@ -6104,7 +6144,7 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
                       "token": app.token_remoto or "",
                       "mode": "tunnel" if tunnel else "remote"}
             from .segreti import scrivi_privato as _scrivi_privato
-            _scrivi_privato(REMOTE_STATE_PATH, _json.dumps(_stato))
+            _scrivi_privato(_stato_remoto_path(), _json.dumps(_stato))
         except Exception:
             pass
 
@@ -6126,7 +6166,7 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
                 import json as _json
                 _stato["tunnel_url"] = getattr(app, "tunnel_url", "") or ""
                 from .segreti import scrivi_privato as _scrivi_privato
-                _scrivi_privato(REMOTE_STATE_PATH, _json.dumps(_stato))
+                _scrivi_privato(_stato_remoto_path(), _json.dumps(_stato))
             except Exception:
                 pass
 
@@ -6149,7 +6189,7 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
     print(f"\n  Orchestra {__version__}  ->  {url}\n")
     if not app.ready:
         print(f"  ATTENZIONE: {app.error}")
-        print(f"  Configura orchestra/.env, poi riavvia.\n")
+        print(f"  Configura il .env nella cartella dati, poi riavvia.\n")
     else:
         print(f"  modello: {app.env.get('ORCHESTRA_MODEL')} "
               f"({app.env.get('ORCHESTRA_PROVIDER')})")
@@ -6167,9 +6207,10 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
         httpd.server_close()
         if remoto_attivo:
             try:
-                st = json.loads(open(REMOTE_STATE_PATH, encoding="utf-8").read())
+                percorso_stato = _stato_remoto_path()
+                st = json.loads(open(percorso_stato, encoding="utf-8").read())
                 if st.get("pid") == os.getpid():
-                    os.remove(REMOTE_STATE_PATH)
+                    os.remove(percorso_stato)
             except Exception:
                 pass
 

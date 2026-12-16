@@ -108,6 +108,16 @@ def avvia(porta: int | None = None) -> tuple[ServerDiTest | None, str]:
 
     home = os.path.join(HERE, "_dati_test_server")
     os.makedirs(home, exist_ok=True)
+    # La configurazione sta nella cartella dati dell'istanza: senza un
+    # .env minimo il server di test nasce senza provider e ogni rotta
+    # risponde 503. I test non chiamano la rete: provider finto o rotte
+    # che non lo usano.
+    env_file = os.path.join(home, ".env")
+    if not os.path.isfile(env_file):
+        with open(env_file, "w", encoding="utf-8") as fh:
+            fh.write("ORCHESTRA_PROVIDER=openrouter\n"
+                     "ORCHESTRA_MODEL=prova/modello\n"
+                     "OPENROUTER_API_KEY=chiave-di-prova\n")
 
     env = dict(os.environ)
     env["ORCHESTRA_HOME"] = home

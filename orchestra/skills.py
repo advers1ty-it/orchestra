@@ -29,6 +29,17 @@ state riviste dagli sviluppatori invece che copiate da uno
 store esterno. La categoria si dichiara nel frontmatter
 (`categoria: base`).
 
+Le tre cartelle utente (`scaricate`, `generate`, `.cestino`) stanno
+nella cartella dati dell'istanza, non in quella del codice: se mancano,
+l'indice usa comunque le skill incluse, come ripiego. Due istanze con
+`ORCHESTRA_HOME` diversi hanno cosi' skill personali separate.
+
+Al primo avvio dell'installazione normale (senza `ORCHESTRA_HOME`) le
+eventuali vecchie cartelle personali rimaste nella cartella del codice
+vengono copiate una volta sola nella cartella dati. Con `ORCHESTRA_HOME`
+quella copia automatica non parte: un'istanza nuova non deve ereditare
+le skill personali condivise dalla cartella del codice.
+
 La distinzione non e' cosmetica ed e' percio' nel formato: `origine` e
 `prove` stanno nel frontmatter, e chi le legge deve poter dire quanto
 vale cid' che sta leggendo. Una skill scaricata dice "questa e' la
@@ -67,10 +78,124 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Radice delle skill incluse con il codice. Le cartelle utente
+# (`scaricate`, `generate`, `.cestino`) stanno invece nella cartella
+# dati dell'istanza: vedi `radice_utente()`.
 RADICE = os.environ.get("ORCHESTRA_SKILLS") or os.path.join(
     os.path.dirname(HERE), "skills")
 CARTELLA_SCARICATE = "scaricate"
 CARTELLA_GENERATE = "generate"
+CARTELLA_CESTINO = ".cestino"
+CARTELLE_UTENTE = (CARTELLA_SCARICATE, CARTELLA_GENERATE, CARTELLA_CESTINO)
+_MARCA_MIGRAZIONE = ".skill_migrati"
+
+
+def radice_utente() -> str:
+    """La radice delle skill personali dell'istanza.
+
+    Contiene `scaricate/`, `generate/` e `.cestino/`. Si legge a ogni
+    chiamata, non all'import, cosi' segue `ORCHESTRA_HOME` anche se
+    cambia durante un test o un'operazione.
+    """
+    from .percorsi import cartella_skill_utente
+
+    return cartella_skill_utente()
+
+
+def _sotto(percorso: str, radice: str) -> bool:
+    """True se `percorso` sta dentro `radice`."""
+    try:
+        p = os.path.normcase(os.path.abspath(percorso))
+        r = os.path.normcase(os.path.abspath(radice))
+        return os.path.commonpath([p, r]) == r
+    except ValueError:
+        return False
+
+
+def _copia_mancanti(src: str, dst: str) -> tuple[bool, bool]:
+    """Copia i file di `src` che mancano in `dst`, senza sovrascrivere.
+
+    Restituisce (copiato, errore). Le cartelle vuote vengono ricreate
+    comunque, perche' `generate/` vuota e' comunque una cartella da
+    portare dall'altra parte.
+    """
+    copiato = False
+    errore = False
+    for dirpath, _dirs, files in os.walk(src):
+        rel = os.path.relpath(dirpath, src)
+        ddir = dst if rel == os.curdir else os.path.join(dst, rel)
+        try:
+            if not os.path.isdir(ddir):
+                os.makedirs(ddir, exist_ok=True)
+                copiato = True
+        except OSError:
+            errore = True
+            continue
+        for nome in files:
+            destinazione = os.path.join(ddir, nome)
+            if os.path.exists(destinazione):
+                continue
+            try:
+                shutil.copy2(os.path.join(dirpath, nome), destinazione)
+                copiato = True
+            except OSError:
+                errore = True
+    return copiato, errore
+
+
+def migra_skill_da_vecchio(origine: str | None = None,
+                           destinazione: str | None = None) -> list[str]:
+    """Copia le vecchie cartelle personali nella cartella dati.
+
+    Al primo avvio dell'installazione normale (senza `ORCHESTRA_HOME`)
+    le skill personali (`scaricate`, `generate` e `.cestino`) scritte
+    nella cartella del codice vengono copiate nella cartella dati
+    dell'istanza, senza cancellare gli originali. I file gia' presenti
+    nella destinazione non si sovrascrivono: un import o una generazione
+    fatti dopo l'aggiornamento restano quelli.
+
+    La copia automatica (senza percorsi espliciti) non parte quando
+    `ORCHESTRA_HOME` e' impostata: quella cartella e' di un'istanza a
+    parte e non deve ricevere le skill personali condivise dalla
+    cartella del codice, come gia' succede per il `.env`. Una chiamata
+    esplicita con `origine` e `destinazione` resta possibile.
+
+    La copia avviene una volta sola, segnata da un file nella cartella
+    delle skill dell'istanza. Se qualcosa va storto il segno non viene
+    scritto, cosi' il primo avvio successivo riprova i file mancanti.
+    Restituisce i nomi delle cartelle in cui ha copiato qualcosa.
+    """
+    if origine is None and destinazione is None and os.environ.get("ORCHESTRA_HOME"):
+        return []
+    vecchia = origine or RADICE
+    nuova = destinazione or radice_utente()
+    if os.path.normcase(os.path.abspath(nuova)) == os.path.normcase(
+            os.path.abspath(vecchia)):
+        return []
+    if os.path.exists(os.path.join(nuova, _MARCA_MIGRAZIONE)):
+        return []
+    try:
+        os.makedirs(nuova, exist_ok=True)
+    except OSError:
+        return []
+    migrati: list[str] = []
+    errore = False
+    for nome in CARTELLE_UTENTE:
+        src = os.path.join(vecchia, nome)
+        if not os.path.isdir(src):
+            continue
+        provato, male = _copia_mancanti(src, os.path.join(nuova, nome))
+        if provato:
+            migrati.append(nome)
+        errore = errore or male
+    if not errore:
+        try:
+            with open(os.path.join(nuova, _MARCA_MIGRAZIONE), "w",
+                      encoding="utf-8") as f:
+                f.write("skill migrate dalla cartella del codice\n")
+        except OSError:
+            pass
+    return migrati
 
 # Una skill appena generata dal lavoro non entra nel prompt: prima la
 # vede chi usa Orchestra e decide. Il modello scrive procedure plausibili
@@ -275,7 +400,17 @@ class Indice:
     """
 
     def __init__(self, radice: str | None = None) -> None:
-        self.radice = radice or RADICE
+        if radice is not None:
+            # Radice esplicita (test e chiamate legacy): equivalente a
+            # prima, con skill utente e incluse nella stessa cartella.
+            self.radice = radice
+            self.radice_incluse = radice
+        else:
+            # Le skill personali stanno nella cartella dati dell'istanza;
+            # quelle incluse restano nella cartella del codice e fanno da
+            # ripiego se le cartelle utente mancano.
+            self.radice = radice_utente()
+            self.radice_incluse = RADICE
         # L'indice appena creato non ha mai letto niente, e non
         # deve rimandare la prima lettura: si puo' costruire, scrivere
         # una skill e chiedere subito — ed e' esattamente cio' che fa
@@ -346,26 +481,46 @@ class Indice:
                     p, dirpath, os.path.join(self.radice, cartella),
                     origine)
                 trovate[nome] = skill
-        # Skill di base: dentro skills/ senza sottocartelle. Stessa
-        # regola dei punti, e si saltano le cartelle gestite
-        # (scaricate/generate) per non indicizzare due volte.
+        # Skill di base: dentro la radice delle incluse, senza
+        # sottocartelle. Stessa regola dei punti, e si saltano le
+        # cartelle gestite (scaricate/generate) per non indicizzare due
+        # volte. Se una skill utente ha lo stesso nome, resta quella:
+        # le incluse sono il ripiego, non una copia da sovrapporre.
         try:
-            voci = sorted(os.listdir(self.radice))
+            voci = sorted(os.listdir(self.radice_incluse))
         except OSError:
             voci = []
         for voce in voci:
             if voce.startswith(".") or voce in (CARTELLA_SCARICATE,
                                                 CARTELLA_GENERATE):
                 continue
-            p = os.path.join(self.radice, voce, "SKILL.md")
+            p = os.path.join(self.radice_incluse, voce, "SKILL.md")
             if not os.path.isfile(p):
                 continue
             nome, skill = self._skill_da_file(
-                p, os.path.join(self.radice, voce), self.radice,
-                "scaricata")
-            trovate[nome] = skill
+                p, os.path.join(self.radice_incluse, voce),
+                self.radice_incluse, "scaricata")
+            if nome not in trovate:
+                trovate[nome] = skill
         self._cache = trovate
         self._leggibile = time.time()
+
+    def percorso_relativo(self, percorso: str) -> str:
+        """Il percorso di una skill rispetto alla radice che la contiene.
+
+        Le skill personali stanno nella cartella dati, le incluse in
+        quella del codice: si sceglie la radice che contiene davvero il
+        file, cosi' il payload del pannello resta relativo e non espone
+        ne' percorsi assoluti ne' `..`.
+        """
+        for base in (self.radice, self.radice_incluse):
+            if _sotto(percorso, base):
+                return os.path.relpath(percorso, base).replace(os.sep, "/")
+        return os.path.basename(percorso)
+
+    def e_utente(self, percorso: str) -> bool:
+        """True se la skill sta nella radice utente dell'istanza."""
+        return _sotto(percorso, self.radice)
 
     def _invalida(self) -> None:
         self._leggibile = 0.0

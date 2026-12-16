@@ -406,6 +406,9 @@ SUITES = [
     ("riavvio", "test_riavvio.py", True),
     ("qr", "test_qr.py", True),
     ("skill-tools", "test_skill_tools.py", True),
+    # Le cartelle personali delle skill stanno nella cartella dati
+    # dell'istanza, non in quella del codice, con ripiego sulle incluse.
+    ("skill-istanza", "test_skill_istanza.py", True),
     # Era scritto e non girava: nel runner non c'era, e senza un
     # test che passa sembra che copra quello che copre.
     ("skill-ui", "test_skill_ui.py", True),
@@ -440,6 +443,18 @@ SUITES = [
     # senza una ragione scritta.
     ("certificati", "test_certificati.py", True),
     ("chiavi", "test_chiavi.py", True),
+    # La configurazione appartiene all'istanza: .env e budget_global.json
+    # nella cartella dati, cosi' due clienti sullo stesso codice non
+    # condividono chiavi, modello, budget e token.
+    ("config-istanza", "test_config_istanza.py", True),
+    # API esterne (messaggi e budget residuo), con il token dell'istanza.
+    ("api-esterna", "test_api_esterna.py", True),
+    # Due istanze vere insieme su porte diverse: token, budget, storico,
+    # backup e ripristino restano nella rispettiva cartella dati.
+    ("due-istanze", "test_due_istanze.py", True),
+    # Il gestore multi-istanza: crea, avvia, ferma e mostra lo stato di
+    # istanze con porte, cartelle dati e cartelle progetto separate.
+    ("istanze-gestore", "test_istanze_gestore.py", True),
     ("compila", "test_compila.py", True),
     # Il debito che ruff misura non cresce: la fotografia sta in
     # `lint-baseline.json`, e questo test è il motivo per cui vale.

@@ -19,16 +19,13 @@ set -u
 
 PORTA="${ORCHESTRA_PORT:-8737}"
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd -P)"
+DATI="$ROOT"
 PIDFILE="$ROOT/orchestra.pid"
 LOGFILE="$ROOT/orchestra.log"
 LOGERR="$ROOT/orchestra.err.log"
 URL="http://127.0.0.1:$PORTA"
 NO_BROWSER="${ORCHESTRA_NO_BROWSER:-0}"
 PY=""
-
-case "$PORTA" in
-    ''|*[!0-9]*) echo "Porta non valida: $PORTA" >&2; exit 2 ;;
-esac
 
 _trova_python() {
     local candidato
@@ -53,6 +50,38 @@ if ! _trova_python; then
     echo "Installa python3 e il modulo venv, poi rilancia l'installer." >&2
     exit 1
 fi
+
+_risolvi_istanza() {
+    # La cartella dati e la porta vengono dall'istanza: ORCHESTRA_HOME
+    # (se c'e'), altrimenti la cartella dell'installazione, e ORCHESTRA_PORT
+    # da ambiente o .env. Cosi' due istanze hanno log, PID e porta distinti.
+    local info="" dati="" porta=""
+    export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+    info="$(cd "$ROOT" && "$PY" - 2>/dev/null <<'PY'
+from orchestra.percorsi import cartella_istanza, porta_istanza
+print(cartella_istanza())
+print(porta_istanza())
+PY
+)" || info=""
+    dati="$(printf '%s\n' "$info" | sed -n '1p')"
+    porta="$(printf '%s\n' "$info" | sed -n '2p')"
+    [ -n "$dati" ] || dati="$ROOT"
+    [ -n "$porta" ] || porta="${ORCHESTRA_PORT:-8737}"
+    DATI="$dati"
+    PORTA="$porta"
+    PIDFILE="$DATI/orchestra.pid"
+    LOGFILE="$DATI/orchestra.log"
+    LOGERR="$DATI/orchestra.err.log"
+    URL="http://127.0.0.1:$PORTA"
+    mkdir -p "$DATI" 2>/dev/null || true
+    case "$PORTA" in
+        ''|*[!0-9]*) echo "Porta non valida: $PORTA" >&2; exit 2 ;;
+    esac
+    if [ "$PORTA" -lt 1 ] || [ "$PORTA" -gt 65535 ]; then
+        echo "Porta non valida: $PORTA" >&2
+        exit 2
+    fi
+}
 
 _porta_in_ascolto() {
     "$PY" - "$PORTA" <<'PY' >/dev/null 2>&1
@@ -304,7 +333,8 @@ Uso: $(basename "$0") [comando] [--no-browser]
   aiuto, help       questo testo
 
 Senza comando: avvia se spento, apre l'interfaccia se gia' acceso.
-Porta: $PORTA (cambiala con ORCHESTRA_PORT).
+Porta: $PORTA (ORCHESTRA_PORT nell'ambiente o nel .env dell'istanza;
+       default 8737). Cartella dati: $DATI.
 EOF
 }
 
@@ -323,12 +353,17 @@ for arg in "$@"; do
     esac
 done
 
+if [ "$AZIONE" = "aiuto" ]; then
+    _aiuto
+    exit 0
+fi
+_risolvi_istanza
+
 case "$AZIONE" in
     avvia|start) _avvia_server ;;
     ferma|stop) _ferma_server ;;
     riavvia|restart) _ferma_server && _avvia_server ;;
     log) _mostra_log ;;
     stato|status) _stato ;;
-    aiuto) _aiuto ;;
     '') if _porta_in_ascolto; then _apri_browser; _stato; else _avvia_server; fi ;;
 esac

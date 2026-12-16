@@ -42,8 +42,15 @@ from typing import Any
 
 from . import __version__
 from .dati import SEGNAPOSTO, cartella_dati, installazioni
-from .percorsi import ENV_PATH
+from .percorsi import percorso_env
 from .segreti import rendi_privato, scrivi_privato_bytes
+
+# Override del percorso .env per i test; vuoto = .env dell'istanza.
+ENV_PATH = ""
+
+
+def _env_path() -> str:
+    return ENV_PATH or percorso_env()
 
 # La versione del formato dell'archivio. Un archivio con un numero
 # diverso non si apre "sperando che vada": si dice che e' di un'altra
@@ -150,22 +157,37 @@ def _dati(installazione: str | None) -> str:
         "per vedere quali ci sono, con i loro percorsi.")
 
 
-def _env_per(percorso_dati: str) -> str:
-    """Il `.env` di quella installazione, se si sa dov'e'.
+def _stessa_cartella(a: str, b: str) -> bool:
+    return (os.path.normcase(os.path.abspath(a)) ==
+            os.path.normcase(os.path.abspath(b)))
 
-    Il `.env` sta nella cartella del codice, non in quella dei dati: per
-    una installazione diversa dalla corrente lo si ricava dal percorso
-    registrato. Se non c'e', si salva senza chiavi invece di prendere
-    per sbaglio quelle di un'altra installazione.
+
+def _env_per(percorso_dati: str) -> str:
+    """Il `.env` da salvare per quella installazione, se c'e'.
+
+    Il `.env` sta nella cartella dati dell'istanza. Per un'installazione
+    vecchia, che lo teneva ancora nella cartella del codice, si guarda
+    anche li': e' un ripiego in lettura, non una seconda destinazione.
     """
-    if os.path.abspath(percorso_dati) == os.path.abspath(cartella_dati()):
-        return ENV_PATH
+    if _stessa_cartella(percorso_dati, cartella_dati()):
+        return _env_path()
+    canonico = os.path.join(percorso_dati, ".env")
+    if os.path.isfile(canonico):
+        return canonico
     voce = _voce(percorso_dati)
     radice = str(voce.get("percorso") or "")
-    if not radice:
-        return ""
-    candidato = os.path.join(radice, "orchestra", ".env")
-    return candidato if os.path.isfile(candidato) else ""
+    if radice:
+        vecchio = os.path.join(radice, "orchestra", ".env")
+        if os.path.isfile(vecchio):
+            return vecchio
+    return ""
+
+
+def _env_destinazione(percorso_dati: str) -> str:
+    """Dove scrivere il `.env` ripristinato: sempre nella cartella dati."""
+    if _stessa_cartella(percorso_dati, cartella_dati()):
+        return _env_path()
+    return os.path.join(percorso_dati, ".env")
 
 
 def _nome_sicuro(testo: str) -> str:
@@ -215,6 +237,10 @@ def elenco(con_chiavi: bool = True,
         if not os.path.isfile(pieno):
             continue
         if any(nome.lower().endswith(j) for j in JOURNAL):
+            continue
+        # Il .env si elenca a parte, con `chiavi: True`: qui dentro
+        # finirebbe due volte e senza il segno che e' un segreto.
+        if nome.lower() == ".env":
             continue
         try:
             byte = os.path.getsize(pieno)
@@ -457,20 +483,21 @@ def ripristina(archivio: str, *, con_chiavi: bool = True,
     if not os.path.isfile(archivio):
         raise RuntimeError(f"archivio non trovato: {archivio}")
     destinazione_dati = _dati(installazione)
-    # Il `.env` di destinazione si decide PRIMA di estrarre qualunque cosa.
-    # Il segnaposto dell'installazione dice dove sta il suo `.env`, e se lo
-    # si copia prima di leggerlo il ripristino di un altro profilo scrive
-    # le chiavi nel `.env` di quello sbagliato.
-    env_target = _env_per(destinazione_dati)
+    # Il `.env` ripristinato va sempre nella cartella dati di destinazione,
+    # mai nel vecchio `.env` rimasto nella cartella del codice di
+    # un'installazione non ancora migrata.
+    env_target = _env_destinazione(destinazione_dati)
     with zipfile.ZipFile(archivio) as z:
         manifesto = _manifesto(z)
         # `installazione.json` NON si ripristina: descrive questa
         # installazione, non i dati. Copiarlo vorrebbe dire che i dati di
         # B, ripristinati in B, si presentano come quelli di A — e da li'
-        # in poi ogni `.env` cercato e' quello di A.
+        # in poi ogni `.env` cercato e' quello di A. Anche un `dati/.env`
+        # nell'archivio si ignora: le chiavi passano solo da `config/.env`
+        # e solo quando `con_chiavi` e' vero.
         nomi = [n for n in z.namelist()
                 if n.startswith("dati/") and _sicuro(n)
-                and os.path.basename(n) != SEGNAPOSTO]
+                and os.path.basename(n) not in (SEGNAPOSTO, ".env")]
         if not nomi:
             raise RuntimeError("l'archivio non contiene dati")
 

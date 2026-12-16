@@ -40,8 +40,10 @@ SE QUALCOSA NON VA
 - Il browser non si apre: vai a mano su http://127.0.0.1:8737
 - "Chiave mancante": rimetti la chiave API nel pannello Opzioni.
 - L'app non risponde: riapri "Avvia Orchestra" e scegli Riavvia.
-  Dettagli tecnici in orchestra.log e orchestra.err.log (il comando
-  "Orchestra.cmd log" li mostra tutti e due).
+  Dettagli tecnici in orchestra.log e orchestra.err.log nella cartella
+  dati dell'istanza (il comando "Orchestra.cmd log" li mostra tutti e due).
+- La porta predefinita e' 8737; per usare un'altra porta imposta
+  ORCHESTRA_PORT nel .env della cartella dati (o passa --port alla CLI).
 - Telegram risponde "rete non raggiungibile" o un errore di
   certificato: sul computer mancano le radici di Windows. Rilancia
   Installa-Orchestra.bat e rispondi S alla domanda sui certificati.

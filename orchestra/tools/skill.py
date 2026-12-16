@@ -33,23 +33,26 @@ def _indice() -> sk.Indice:
     tre o quattro per turno. La cache dentro l'indice fa gia' il suo
     lavoro, quindi qui basta non crearne uno nuovo ogni volta.
 
-    Se ORCHESTRA_SKILLS cambia, l'indice viene rifatto. Il motivo e'
-    che la radice si legge una volta sola: un test (o un utente che
-    cambia la variabile per un'operazione) si ritroverebbe a scrivere
-    dove non sta guardando, e la skill finirebbe in una cartella
-    invisibile a ogni altro.
+    Se ORCHESTRA_SKILLS o ORCHESTRA_HOME cambiano, l'indice viene
+    rifatto. Il motivo e' che le radici si leggono una volta sola: un
+    test (o un utente che cambia la variabile per un'operazione) si
+    ritroverebbe a scrivere dove non sta guardando, e la skill
+    finirebbe in una cartella invisibile a ogni altro.
     """
     global _INDICE
-    if _INDICE is not None and _INDICE.radice == sk.RADICE:
+    utente = sk.radice_utente()
+    if (_INDICE is not None
+            and _INDICE.radice == utente
+            and _INDICE.radice_incluse == sk.RADICE):
         return _INDICE
-    _INDICE = sk.Indice(sk.RADICE)
+    _INDICE = sk.Indice()
     return _INDICE
 
 
 _INDICE: sk.Indice | None = None
 
 
-def _testo(testo: str, *, limite: int = 30000) -> str:
+def _testo(testo: str, *, limite: int = 30000, dove: str = "") -> str:
     """Taglia e dice che ha tagliato.
 
     Una procedura lunga che entra per intero puo' mangiare il contesto
@@ -62,7 +65,7 @@ def _testo(testo: str, *, limite: int = 30000) -> str:
         return testo
     return (testo[:limite]
             + f"\n\n... [tagliato: {len(testo) - limite} caratteri. "
-              f"Il resto e' in {sk.RADICE}]")
+              f"Il resto e' in {dove or sk.RADICE}]")
 
 
 # --------------------------------------------------------------------------
@@ -145,7 +148,7 @@ def tool_skill_leggi() -> Tool:
                     f"quindi non fa parte delle procedure disponibili. "
                     f"Si accetta dal pannello Opzioni \u2192 Skill.")
         i.segna_usata(nome)
-        return _testo(s.per_uso())
+        return _testo(s.per_uso(), dove=os.path.dirname(s.percorso))
 
     return Tool(
         name="skill_leggi",

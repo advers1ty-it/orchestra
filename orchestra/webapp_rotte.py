@@ -7,6 +7,7 @@ si sposta — da solo.
 
 from __future__ import annotations
 
+from .rotte_api import RotteApi
 from .rotte_automazione import RotteAutomazione
 from .rotte_backup import RotteBackup
 from .rotte_chat import RotteChat
@@ -18,6 +19,6 @@ from .rotte_storia import RotteStoria
 from .rotte_telegram import RotteTelegram
 
 
-class Rotte(RotteAutomazione, RotteBackup, RotteChat, RotteModelli, RotteProgetti,
-            RotteSistema, RotteSkill, RotteStoria, RotteTelegram):
+class Rotte(RotteApi, RotteAutomazione, RotteBackup, RotteChat, RotteModelli,
+            RotteProgetti, RotteSistema, RotteSkill, RotteStoria, RotteTelegram):
     """I gestori di tutte le rotte, composti per dominio."""

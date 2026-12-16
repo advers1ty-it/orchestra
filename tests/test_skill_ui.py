@@ -107,6 +107,15 @@ check("e i nomi", set(d5.get("nomi", [])) == {"prova-ui-una", "prova-ui-due"},
 check("l'elenco torna aggiornato",
       any(s["nome"] == "prova-ui-una" for s in d5["elenco"]["lista_scaricate"]),
       "non nell'elenco")
+home_server = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "_dati_test_server")
+radice_utente = os.path.join(home_server, "skills")
+check("le skill importate stanno nella cartella dati dell'istanza",
+      any("prova-ui-una" == os.path.basename(dp)
+          and os.path.isfile(os.path.join(dp, "SKILL.md"))
+          for dp, _dirs, _files in os.walk(
+              os.path.join(radice_utente, "scaricate"))),
+      "non nella cartella del codice")
 check("con la categoria giusta",
       any(s["nome"] == "prova-ui-una" and "prova" in s["categoria"]
           for s in d5["elenco"]["lista_scaricate"]),
@@ -131,30 +140,23 @@ except urllib.error.HTTPError as e:
     check("una inesistente è rifiutata", e.code == 404, f"HTTP {e.code}")
 
 print("\n[6] Cancellare va nel cestino, non via")
-radice_skill = os.path.join(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))), "skills")
 stato, d6 = post({"azione": "cancella", "nome": "prova-ui-due"})
 check("cancella", stato == 200 and d6.get("ok"), f"HTTP {stato}: {str(d6)[:90]}")
 check("non c'è più nell'elenco",
       not any(s["nome"] == "prova-ui-due" for s in d6["elenco"]["lista_scaricate"]))
-cestini = []
-for dp, dirs, _f in os.walk(radice_skill):
-    if os.path.basename(dp) == ".cestino":
-        cestini.append(dp)
-check("i file sono da qualche parte", cestini, "nessun cestino")
-if cestini:
+cestino = os.path.join(radice_utente, ".cestino")
+check("il cestino e' nella cartella dati dell'istanza",
+      os.path.isdir(cestino), cestino)
+trovato = False
+if os.path.isdir(cestino):
     # Ogni cancellazione ha il suo timestamp, quindi la skill sta sotto
-    # uno dei sotto-cartelle: si guarda sotto, non al primo livello. Il
-    # check guardava list(cestino) e trovava solo i timestamp, e non
-    # diceva perche' quello che cercava non c'era.
-    trovato = False
-    for cestino in cestini:
-        for ts in os.listdir(cestino):
-            dentro = os.path.join(cestino, ts)
-            if os.path.isdir(dentro) and "prova-ui-due" in os.listdir(dentro):
-                trovato = True
-    check("e dentro al cestino c'è la skill", trovato,
-          str([os.listdir(c) for c in cestini])[:110])
+    # uno dei sotto-cartelle: si guarda sotto, non al primo livello.
+    for ts in os.listdir(cestino):
+        dentro = os.path.join(cestino, ts)
+        if os.path.isdir(dentro) and "prova-ui-due" in os.listdir(dentro):
+            trovato = True
+check("e dentro al cestino c'è la skill", trovato,
+      str(os.listdir(cestino))[:110] if os.path.isdir(cestino) else "")
 
 print("\n[7] Il DOM: il pannello esiste e si disegna")
 # Il bundle gira davvero, in Node, con il DOM finto che gli altri test

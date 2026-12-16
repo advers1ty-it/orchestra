@@ -20,6 +20,7 @@ fatto rispettare da nessuno.
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 from dataclasses import dataclass, field
@@ -285,7 +286,9 @@ class BudgetGuard:
 
     @property
     def _percorso(self) -> str:
-        return os.path.join(os.path.dirname(__file__), "budget_global.json")
+        from .percorsi import percorso_budget_globale
+
+        return percorso_budget_globale()
 
     def _load_global(self) -> None:
         if os.path.exists(self._percorso):
@@ -420,9 +423,10 @@ class BudgetGuard:
         Chiave assente, vuota o illeggibile -> limiti di default. Nessun
         limite configurato e' una scelta legittima, non un errore.
         """
+        from .percorsi import percorso_env
         from .providers import load_env
         try:
-            env = load_env(os.path.join(os.path.dirname(__file__), ".env"))
+            env = load_env(percorso_env())
             raw = (env.get("ORCHESTRA_BUDGET") or "").strip()
             if not raw:
                 return BudgetLimits()
@@ -466,6 +470,47 @@ class BudgetGuard:
                 "pct": round(self.global_monthly_cost
                              / max(0.01, self.stato.limits.max_cost_usd_per_month) * 100, 1),
             },
+        }
+
+    def residuo(self) -> dict[str, Any]:
+        """Speso e residuo di giorno e mese per l'API esterna.
+
+        I limiti si leggono dall'`.env` dell'istanza, non dallo stato in
+        memoria: un tetto cambiato o azzerato deve valere subito anche
+        per chi chiede solo il residuo. Limite 0 = illimitato, quindi
+        residuo `None` invece di un numero inventato.
+        """
+        self._reset_if_new_period()
+        limiti = self.limits_da_env()
+
+        def _voce(speso: float, limite: Any) -> dict[str, Any]:
+            speso_r = round(max(0.0, float(speso or 0.0)), 4)
+            try:
+                limite_f = float(limite or 0.0)
+            except (TypeError, ValueError):
+                limite_f = 0.0
+            if not math.isfinite(limite_f) or limite_f < 0:
+                limite_f = 0.0
+            if limite_f > 0:
+                residuo = round(max(0.0, limite_f - speso_r), 4)
+                pct = round(speso_r / limite_f * 100, 1)
+            else:
+                residuo = None
+                pct = 0.0
+            return {
+                "speso_usd": speso_r,
+                "limite_usd": limite_f,
+                "residuo_usd": residuo,
+                "percentuale": pct,
+                "superato": bool(limite_f > 0 and speso_r > limite_f),
+            }
+
+        return {
+            "valuta": "USD",
+            "giorno": _voce(self.global_daily_cost,
+                            limiti.max_cost_usd_per_day),
+            "mese": _voce(self.global_monthly_cost,
+                          limiti.max_cost_usd_per_month),
         }
 
 

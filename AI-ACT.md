@@ -28,7 +28,7 @@ rispondere, e va al provider che hai scelto in Opzioni:
 - le immagini di riferimento, quando ne modifica una.
 
 Vale l'informativa di quel provider: è lui che tratta quei dati. Le
-chiavi API restano nel tuo `orchestra/.env`, lo storico dei turni nel
+chiavi API restano nel `.env` della cartella dati dell'istanza, lo storico dei turni nel
 tuo `storico.db` — sono file tuoi, sulla tua macchina, e puoi cancellarli
 quando vuoi. Se preferisci non far uscire niente, puoi usare un motore
 locale (Ollama o simile) e quei dati non lasciano il computer.

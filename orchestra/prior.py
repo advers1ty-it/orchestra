@@ -53,7 +53,6 @@ from .providers import ambiente, load_env
 # si apre, e dice una cosa falsa. Un modulo che non trova la
 # configurazione dovrebbe dirlo guardando la stessa fonte da cui
 # gliela metti.
-_ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 
 API_URL = "https://artificialanalysis.ai/api/v2/data/llms/models"
 CACHE_TTL = 24 * 3600  # un giorno: i punteggi muovono lentamente
@@ -107,7 +106,9 @@ def _normalizza(v: Any) -> float | None:
 
 
 def chiave() -> str:
-    return ambiente(_ENV_PATH).get("ARTIFICIAL_ANALYSIS_KEY", "").strip()
+    from .percorsi import percorso_env
+
+    return ambiente(percorso_env()).get("ARTIFICIAL_ANALYSIS_KEY", "").strip()
 
 
 def _cache_path() -> str:

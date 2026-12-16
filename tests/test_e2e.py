@@ -39,8 +39,10 @@ def skip(name: str, why: str) -> None:
     print(f"  SKIP {name} — {why}")
 
 
+from orchestra.percorsi import percorso_env  # noqa: E402
+
 env = dict(os.environ)
-env.update(load_env(os.path.join(ROOT, "orchestra", ".env")))
+env.update(load_env(percorso_env()))
 
 provider_name = env.get("ORCHESTRA_PROVIDER", "")
 model = env.get("ORCHESTRA_MODEL", "")

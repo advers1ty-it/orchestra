@@ -22,7 +22,7 @@ from .dati import CartellaVietata
 from .providers import ambiente, KNOWN_PROVIDERS, NO_KEY_PROVIDERS, base_url_for, ProviderError, build_provider, load_env
 from .tools import SYSTEM_PROMPT, default_registry
 
-ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+from .percorsi import percorso_env, porta_istanza
 
 def _env() -> dict[str, str]:
     """Chiavi di configurazione: l'ambiente vince sul .env.
@@ -42,7 +42,7 @@ def _env() -> dict[str, str]:
     subito. Il bisogno di un comando diverso dal default e' un evento
     continuo, e senza questo non c'e' modo di soddisfarlo.
     """
-    return ambiente(ENV_PATH)
+    return ambiente(percorso_env())
 
 
 def _config(env: dict[str, str]) -> LoopConfig:
@@ -149,7 +149,7 @@ def _build_agent(env: dict[str, str], extra_prompt: str = "") -> Agent:
     if not model:
         raise SystemExit(
             "ORCHESTRA_MODEL non impostato. Copia orchestra/.env.example "
-            "in orchestra/.env e scegli un modello."
+            "nel .env della cartella dati e scegli un modello."
         )
     provider = build_provider(provider_name, model=model, env=env)
     # Il progetto va impostato PRIMA delle istruzioni: `blocco_prompt`
@@ -246,7 +246,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     ok = True
 
     print("Configurazione")
-    print(f"  .env letto:       {'sì' if load_env(ENV_PATH) else 'NO'}")
+    print(f"  .env letto:       {'sì' if load_env(percorso_env()) else 'NO'}")
     print(f"  provider:         {env.get('ORCHESTRA_PROVIDER', '(non impostato)')}")
     print(f"  modello:          {env.get('ORCHESTRA_MODEL', '(non impostato)')}")
     from . import residenza as _residenza
@@ -433,7 +433,7 @@ def _write_model(model_id: str) -> None:
     """Scrive ORCHESTRA_MODEL nel .env, sostituendo la riga se c'è."""
     import re
 
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    path = percorso_env()
     try:
         with open(path, encoding="utf-8") as f:
             content = f.read()
@@ -760,11 +760,20 @@ def cmd_eval(args: argparse.Namespace) -> int:
 def cmd_web(args: argparse.Namespace) -> int:
     env = _env()
     if not env.get("ORCHESTRA_MODEL"):
-        print(f"{C['r']}ORCHESTRA_MODEL non impostato.{C['x']} Copia orchestra/.env.example in orchestra/.env")
+        print(f"{C['r']}ORCHESTRA_MODEL non impostato.{C['x']} Copia orchestra/.env.example nel .env della cartella dati")
         return 2
     from .webapp import serve
 
-    serve(args.host, args.port, open_browser=not args.no_browser,
+    if getattr(args, "port", None) is None:
+        porta = porta_istanza(env)
+    else:
+        porta = int(args.port)
+        if not 1 <= porta <= 65535:
+            print(f"Porta non valida: {porta} (deve essere fra 1 e 65535)",
+                  file=sys.stderr)
+            return 2
+
+    serve(args.host, porta, open_browser=not args.no_browser,
           remoto=getattr(args, "remote", False),
           tunnel=getattr(args, "tunnel", False),
           tls_cert=getattr(args, "tls_cert", "") or "",
@@ -955,6 +964,80 @@ def cmd_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_istanze(args: argparse.Namespace) -> int:
+    """Gestisce piu' istanze: crea, avvia, ferma, rimuove, stato e menu."""
+    from . import istanze as gestore
+
+    azione = getattr(args, "azione", None) or "menu"
+    try:
+        if azione in ("stato", "elenco"):
+            nome = getattr(args, "nome", "") or ""
+            if nome:
+                print(gestore.formatta_dettaglio(gestore.stato(nome)))
+            else:
+                elenco_stati = gestore.stati()
+                print(gestore.formatta_elenco(elenco_stati))
+            return 0
+        if azione == "crea":
+            s = gestore.crea(
+                args.nome,
+                porta=getattr(args, "porta", None),
+                cartella=getattr(args, "cartella", "") or "",
+                progetto=getattr(args, "progetto", "") or "",
+                token=getattr(args, "token", "") or "",
+            )
+            print(f"Istanza '{s['nome']}' creata.")
+            print(gestore.formatta_dettaglio(s))
+            print(f"Configurazione: {os.path.join(s['home'], '.env')}")
+            print("Aggiungi la chiave del provider in quel .env, poi avviala con "
+                  f"`python -m orchestra.cli istanze avvia {s['nome']}`.")
+            return 0
+        if azione == "avvia":
+            s = gestore.avvia(
+                args.nome,
+                attesa=float(getattr(args, "attesa", 40.0) or 40.0),
+            )
+            if s.get("gia_avviata"):
+                print(f"L'istanza '{s['nome']}' e' gia' accesa.")
+            else:
+                print(f"Istanza '{s['nome']}' avviata.")
+            print(gestore.formatta_dettaglio(s))
+            return 0
+        if azione == "ferma":
+            s = gestore.ferma(
+                args.nome,
+                attesa=float(getattr(args, "attesa", 10.0) or 10.0),
+            )
+            if s.get("gia_ferma"):
+                print(f"L'istanza '{s['nome']}' era gia' ferma.")
+            else:
+                print(
+                    f"Istanza '{s['nome']}' fermata "
+                    f"(PID {s.get('pid_fermato')})."
+                )
+            print(gestore.formatta_dettaglio(s))
+            return 0
+        if azione == "rimuovi":
+            s = gestore.controlla_rimozione(args.nome)
+            cancella = bool(getattr(args, "cancella_dati", False))
+            if cancella:
+                domanda = (f"Rimuovere l'istanza '{s['nome']}' e cancellare "
+                           f"i dati in {s['home']}?")
+            else:
+                domanda = (f"Rimuovere l'istanza '{s['nome']}' dal gestore? "
+                           f"I dati restano in {s['home']}.")
+            if not gestore.chiedi_conferma(domanda):
+                print("Rimozione annullata.")
+                return 0
+            r = gestore.rimuovi(args.nome, cancella_dati=cancella)
+            print(gestore.formatta_rimozione(r))
+            return 0
+        return gestore.menu()
+    except gestore.GestoreError as e:
+        print(f"istanze: {e}", file=sys.stderr)
+        return 1
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     from . import update as upd
     repo = getattr(args, "repo", None) or "advers1ty-it/orchestra"
@@ -1036,7 +1119,8 @@ def main(argv: list[str] | None = None) -> int:
     w = sub.add_parser("web", help="interfaccia web in locale")
     w.add_argument("--host", default="127.0.0.1",
                    help="default 127.0.0.1; non esporre su rete (nessuna autenticazione)")
-    w.add_argument("--port", type=int, default=8737)
+    w.add_argument("--port", type=int, default=None,
+                   help="porta del server (default: ORCHESTRA_PORT o 8737)")
     w.add_argument("--no-browser", action="store_true", help="non aprire il browser")
     w.add_argument("--remote", action="store_true",
                    help="abilita accesso remoto (auth con token) e bind su 0.0.0.0; richiede TLS o --proxy")
@@ -1177,6 +1261,44 @@ def main(argv: list[str] | None = None) -> int:
     rs.add_argument("--profilo", default="",
                     help="dove ripristinare (default: l'installazione corrente)")
     rs.set_defaults(func=cmd_restore)
+
+    iz = sub.add_parser("istanze", help="gestisce piu' istanze con porte e cartelle separate")
+    izs = iz.add_subparsers(dest="azione")
+    izc = izs.add_parser("crea", help="crea una nuova istanza")
+    izc.add_argument("nome", help="nome breve dell'istanza (es. cliente-a)")
+    izc.add_argument("--porta", type=int, default=None,
+                     help="porta del server (default: prima libera da 8737)")
+    izc.add_argument("--cartella", default="",
+                     help="cartella dati (default: cartella del gestore/dati/nome)")
+    izc.add_argument("--progetto", default="",
+                     help="cartella di lavoro (default: cartella del gestore/progetti/nome)")
+    izc.add_argument("--token", default="",
+                     help="token API (default: uno nuovo, distinto per istanza)")
+    izc.set_defaults(func=cmd_istanze)
+    iza = izs.add_parser("avvia", help="avvia l'istanza in background")
+    iza.add_argument("nome", help="nome dell'istanza")
+    iza.add_argument("--attesa", type=float, default=40.0,
+                     help="secondi da aspettare per la porta (default 40)")
+    iza.set_defaults(func=cmd_istanze)
+    izf = izs.add_parser("ferma", help="ferma l'istanza")
+    izf.add_argument("nome", help="nome dell'istanza")
+    izf.add_argument("--attesa", type=float, default=10.0,
+                     help="secondi da aspettare per l'uscita (default 10)")
+    izf.set_defaults(func=cmd_istanze)
+    izr = izs.add_parser("rimuovi", help="rimuove un'istanza ferma dal gestore")
+    izr.add_argument("nome", help="nome dell'istanza")
+    izr.add_argument("--cancella-dati", action="store_true",
+                     help="cancella anche la cartella dati dell'istanza")
+    izr.set_defaults(func=cmd_istanze)
+    izst = izs.add_parser("stato", help="mostra lo stato di un'istanza o di tutte")
+    izst.add_argument("nome", nargs="?", default="",
+                      help="nome dell'istanza (vuoto = tutte)")
+    izst.set_defaults(func=cmd_istanze)
+    izel = izs.add_parser("elenco", help="elenca le istanze e il loro stato")
+    izel.set_defaults(func=cmd_istanze, azione="elenco")
+    izm = izs.add_parser("menu", help="apre il menu interattivo del gestore")
+    izm.set_defaults(func=cmd_istanze, azione="menu")
+    iz.set_defaults(func=cmd_istanze)
 
     u = sub.add_parser("update", help="aggiorna l'app dall'ultima release GitHub")
     u.add_argument("--check", action="store_true",

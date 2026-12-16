@@ -12,7 +12,6 @@ from typing import Any, Callable
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(HERE, 'council_data')
 ROSTER_PATH = os.path.join(DATA_DIR, 'roster.json')
-ENV_PATH = os.path.join(HERE, '.env')
 
 
 def load_roster() -> list[dict[str, Any]]:
@@ -205,8 +204,9 @@ def _slugify(text: str) -> str:
 def _ensure_provider(provider: Any = None):
     if provider is not None:
         return provider
+    from .percorsi import percorso_env
     from .providers import build_provider, ambiente
-    env = ambiente(ENV_PATH)
+    env = ambiente(percorso_env())
     for k, v in os.environ.items():
         env.setdefault(k, v)
     chiavi = {'nvidia': 'NVIDIA_API_KEY', 'openrouter': 'OPENROUTER_API_KEY',

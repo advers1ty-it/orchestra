@@ -494,7 +494,8 @@ def _env() -> dict[str, str]:
 
     from .providers import load_env
 
-    here = os.path.dirname(os.path.abspath(__file__))
+    from .percorsi import percorso_env
+
     env = dict(os.environ)
-    env.update(load_env(os.path.join(here, ".env")))
+    env.update(load_env(percorso_env()))
     return env

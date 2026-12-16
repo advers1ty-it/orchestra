@@ -24,6 +24,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault(
     "ORCHESTRA_ROOT", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Chiave finta: `_make_session` costruisce il provider ma non lo chiama.
+os.environ.setdefault("OPENROUTER_API_KEY", "chiave-di-prova")
 
 from orchestra.fallback import (  # noqa: E402
     MAX_RIPIEGHI, catena_manuale, config_da_env, ripieghi_da_stringa,

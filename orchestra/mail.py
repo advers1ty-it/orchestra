@@ -83,13 +83,13 @@ def configurazione(env: dict[str, str] | None = None) -> dict[str, Any]:
     """
     e = dict(env) if env is not None else dict(os.environ)
     try:
-        from .percorsi import ENV_PATH
+        from .percorsi import percorso_env
         from .providers import load_env
 
         # Il .env sotto l'ambiente vero: in chat le variabili non sono
         # esportate, e senza questa lettura una casella configurata in
         # Opzioni risulterebbe "non configurata".
-        e = {**load_env(ENV_PATH), **e}
+        e = {**load_env(percorso_env()), **e}
     except Exception:  # noqa: BLE001 - la configurazione non deve crashare
         pass
     indirizzo = (e.get("ORCHESTRA_MAIL_INDIRIZZO") or "").strip()

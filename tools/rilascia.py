@@ -55,7 +55,8 @@ class ErroreRelease(SystemExit):
 
 
 def esegui(cmd: list[str], cwd: str) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
 
 
 def git(root: str, *argomenti: str) -> str:
@@ -113,24 +114,21 @@ def titolo_da_note(testo: str) -> str:
 
 def _pulisci_corpo(corpo: str) -> str:
     """Toglie le righe di attribuzione dai messaggi dei commit."""
-    tenute = [r for r in (corpo or "").splitlines()
-              if not r.strip().startswith(("🤖", "Co-Authored-By: Codebuff",
-                                          "Generated with Codebuff"))]
+    tenute = []
+    for riga in (corpo or "").splitlines():
+        pulita = riga.strip()
+        if (pulita.startswith("🤖")
+                or "Generated with Codebuff" in pulita
+                or pulita.startswith("Co-Authored-By: Codebuff")):
+            continue
+        tenute.append(riga)
     return "\n".join(tenute).strip()
 
 
 def note_da_commit(voci: list[tuple[str, str, str]], ver: str,
-                   titolo: str, da: str) -> str:
-    """Le note minime: un paragrafo per commit, con il suo perche'.
-
-    I messaggi dei commit qui spiegano gia' il perche' (e' la regola del
-    repository), quindi non si inventa prosa: si impagina quella che c'e'
-    e si dice che va riletta.
-    """
+                   titolo: str) -> str:
+    """Le note minime per chi usa Orchestra: un paragrafo per commit."""
     righe = [f"# v{ver} — {titolo}", ""]
-    if da:
-        righe += [f"_Note costruite dai messaggi dei commit dopo `{da}`: "
-                  "rileggile prima di pubblicarle._", ""]
     for _hash, oggetto, corpo in voci:
         righe.append(f"## {oggetto}")
         righe.append("")
@@ -288,11 +286,11 @@ def main(argv: list[str] | None = None) -> int:
         titolo = a.titolo.strip() or titolo_da_note(_leggi(note))
         print(f"[3/7] note: {os.path.relpath(note, root)}")
     else:
-        voci, ultimo = commit_da_ultimo_tag(root)
+        voci, _ = commit_da_ultimo_tag(root)
         titolo = a.titolo.strip() or (voci[0][1] if voci
                                       else f"Versione {ver}")
         with open(note, "w", encoding="utf-8", newline="") as f:
-            f.write(note_da_commit(voci, ver, titolo, ultimo))
+            f.write(note_da_commit(voci, ver, titolo))
         print(f"[3/7] note create da {len(voci)} commit: "
               f"{os.path.relpath(note, root)} (rileggile)")
     if not titolo:

@@ -30,6 +30,13 @@ os.makedirs(os.environ["ORCHESTRA_HOME"], exist_ok=True)
 
 from orchestra import LLMResponse, Tool, ToolRegistry  # noqa: E402
 from orchestra import webapp  # noqa: E402
+
+# La configurazione sta nella cartella dati dell'istanza: qui serve una
+# chiave finta per il provider, altrimenti il cambio modello rifiuta.
+_ENV_DI_PROVA = os.path.join(WORK, ".env")
+with open(_ENV_DI_PROVA, "w", encoding="utf-8") as _fh:
+    _fh.write("OPENROUTER_API_KEY=chiave-di-prova\n")
+webapp.ENV_PATH = _ENV_DI_PROVA
 from orchestra.catalog import Catalog, ModelInfo, ModelProfile  # noqa: E402
 from orchestra.session import Session  # noqa: E402
 from orchestra.types import ToolCall  # noqa: E402

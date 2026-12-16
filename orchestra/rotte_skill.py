@@ -64,9 +64,10 @@ def _skill_elenco(indice) -> dict[str, Any]:
             "usata": s.volte_usata,
             "caratteri": len(s.corpo),
             # Il percorso arriva per poterlo aprire, ma relativo alla
-            # radice: un percorso assoluto nel payload finisce nella
-            # pagina, e la pagina non deve dire dove sta il disco.
-            "percorso": os.path.relpath(s.percorso, indice.radice),
+            # radice che contiene la skill: un percorso assoluto nel
+            # payload finisce nella pagina, e la pagina non deve dire
+            # dove sta il disco.
+            "percorso": indice.percorso_relativo(s.percorso),
         }
 
     categorie: dict[str, int] = {}
@@ -289,6 +290,12 @@ def _skill_cancella(indice, nome: str) -> bool:
     import time
     s = indice.get(nome)
     if not s:
+        return False
+    # Le skill incluse stanno nella cartella del codice, condivisa da
+    # tutte le istanze: cancellarle da qui toglierebbe un file del
+    # pacchetto, non una copia dell'utente. Si cancellano solo quelle
+    # personali, che vivono nella cartella dati dell'istanza.
+    if not indice.e_utente(s.percorso):
         return False
     cartella = os.path.dirname(s.percorso)
     cestino = os.path.join(indice.radice, CARTELLA_CESTINO,

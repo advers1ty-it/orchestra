@@ -50,8 +50,15 @@ import urllib.request
 from typing import Any
 from urllib.parse import urlencode, urljoin, urlparse
 
-from ..percorsi import ENV_PATH
+from ..percorsi import percorso_env
 from ..types import Tool
+
+# Override del percorso .env per i test; vuoto = .env dell'istanza.
+ENV_PATH = ""
+
+
+def _env_path() -> str:
+    return ENV_PATH or percorso_env()
 
 
 def _rete_locale(host: str) -> bool:
@@ -253,7 +260,7 @@ def _env_ricerca() -> dict[str, str]:
     env: dict[str, str] = {}
     try:
         from ..providers import load_env
-        env = load_env(ENV_PATH)
+        env = load_env(_env_path())
     except Exception:  # noqa: BLE001 - configurazione assente non blocca
         env = {}
     env.update(os.environ)

@@ -13,6 +13,11 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+RADICE = tempfile.mkdtemp(prefix="skilltool-")
+HOME = tempfile.mkdtemp(prefix="skilltool-home-")
+os.environ["ORCHESTRA_HOME"] = HOME
+os.environ["ORCHESTRA_SKILLS"] = RADICE
+
 import orchestra.skills as sk
 # I tool delle skill stanno in orchestra/tools/ dal 0.5.14 ("tutti i tool
 # nel pacchetto orchestra/tools/"). Il test importava ancora il vecchio
@@ -24,9 +29,8 @@ from orchestra.tools import skill as st
 from orchestra.tools import default_registry
 
 PASS, FAIL = [], []
-RADICE = tempfile.mkdtemp(prefix="skilltool-")
-sk.RADICE = RADICE
-st._INDICE = sk.Indice(RADICE)
+st._INDICE = sk.Indice()
+UTENTE = sk.radice_utente()
 
 
 def check(nome, cond, dettaglio=""):
@@ -57,7 +61,7 @@ def crea(nome, descrizione, corpo="Procedura. " * 40,
          categoria="test", origine="scaricata", prove=0):
     cartella = (sk.CARTELLA_SCARICATE if origine == "scaricata"
                 else sk.CARTELLA_GENERATE)
-    p = os.path.join(RADICE, cartella, categoria, nome, "SKILL.md")
+    p = os.path.join(UTENTE, cartella, categoria, nome, "SKILL.md")
     sk._scrivi(p, {"name": nome, "description": descrizione,
                    "categoria": categoria, "origine": origine}, corpo)
     if prove:
@@ -143,11 +147,11 @@ vuoto2 = chiama("skill_leggi")
 check("senza nome chiede", "esatto" in vuoto2 or "Che skill" in vuoto2, vuoto2[:80])
 
 print("\n[4] skill_leggi segna che e' stata usata")
-prima = sk.Indice(RADICE).get("estrai-pdf").volte_usata
+prima = sk.Indice().get("estrai-pdf").volte_usata
 chiama("skill_leggi", nome="estrai-pdf")
-dopo = sk.Indice(RADICE).get("estrai-pdf").volte_usata
+dopo = sk.Indice().get("estrai-pdf").volte_usata
 check("il contatore sale", dopo == prima + 1, f"{prima} -> {dopo}")
-campi, _ = sk._leggi(os.path.join(RADICE, sk.CARTELLA_SCARICATE, "test",
+campi, _ = sk._leggi(os.path.join(UTENTE, sk.CARTELLA_SCARICATE, "test",
                                  "estrai-pdf", "SKILL.md"))
 check("e resta su disco", campi.get("volte_usata") == str(dopo), str(campi)[:110])
 
@@ -168,9 +172,9 @@ out = chiama("skill_genera", nome="build-rn",
              esito="APK firmato, 24 MB")
 check("davvero salvata, non solo dichiarata",
       out.strip().startswith("Skill salvata"), out[:130])
-p = os.path.join(RADICE, sk.CARTELLA_GENERATE, "build-rn", "SKILL.md")
+p = os.path.join(UTENTE, sk.CARTELLA_GENERATE, "build-rn", "SKILL.md")
 check("il file esiste", os.path.exists(p), p)
-s = sk.Indice(RADICE).get("build-rn")
+s = sk.Indice().get("build-rn")
 check("l'indice la vede", s is not None)
 check("e porta le prove", s and s.con_prove and len(s.prove) == 1, str(s.prove)[:70] if s else "")
 check("le prove hanno i comandi",
@@ -189,7 +193,7 @@ check("e non dichiara il falso",
       not out.strip().startswith("Skill salvata"), out[:110])
 check("spiega perche'", "prove" in out.lower(), out[:130])
 check("il file non c'e'",
-      not os.path.exists(os.path.join(RADICE, sk.CARTELLA_GENERATE, "senza-prove", "SKILL.md")))
+      not os.path.exists(os.path.join(UTENTE, sk.CARTELLA_GENERATE, "senza-prove", "SKILL.md")))
 
 # Una procedura sotto i 200 caratteri non e' una procedura: e' un
 # comando. Il rifiuto deve arrivare per un motivo solo e dichiarato,
@@ -222,8 +226,8 @@ out = chiama("skill_importa", cartella=store, categoria="estratte")
 check("importa", "3 skill" in out, out[:110])
 check("e le nomina", "typer" in out and "pillow" in out, out[:110])
 check("sono nell'indice",
-      sk.Indice(RADICE).get("typer") is not None)
-dest = os.path.join(RADICE, sk.CARTELLA_SCARICATE, "estratte", "web", "typer")
+      sk.Indice().get("typer") is not None)
+dest = os.path.join(UTENTE, sk.CARTELLA_SCARICATE, "estratte", "web", "typer")
 check("conserva la sottocategoria dello store", os.path.isdir(dest), dest)
 check("e porta gli script", os.path.exists(os.path.join(dest, "scripts", "a.py")))
 vuoto4 = chiama("skill_importa", cartella=os.path.join(RADICE, "non-esiste"))
@@ -231,7 +235,7 @@ check("una cartella che non c'e' lo dice", "Nessuna skill" in vuoto4, vuoto4[:10
 # Importare non deve far cadere l'indice, ne' far perdere quelle
 # gia' presenti.
 check("le skill precedenti ci sono ancora",
-      sk.Indice(RADICE).get("build-rn") is not None)
+      sk.Indice().get("build-rn") is not None)
 
 print("\n[9] Una skill lunga viene tagliata, e lo dice")
 crea("enorme", "Una skill lunghissima.", corpo="parola " * 20000)
@@ -240,7 +244,7 @@ check("non riempie il contesto", len(out) < 40000, f"{len(out)} caratteri")
 check("e dichiara il taglio", "tagliato" in out, out[-160:])
 
 print("\n[10] Il prompt del sistema")
-i = sk.Indice(RADICE)
+i = sk.Indice()
 p = i.prompt("estrai tabelle da un pdf")
 check("le skill ci sono nel prompt", "estrai-pdf" in p, p[:150])
 check("e i loro tool si spiegano", "skill_leggi" in p, p[:200])
@@ -275,5 +279,6 @@ print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)
 shutil.rmtree(RADICE, ignore_errors=True)
+shutil.rmtree(HOME, ignore_errors=True)
 shutil.rmtree(store, ignore_errors=True)
 sys.exit(1 if FAIL else 0)

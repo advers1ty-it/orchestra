@@ -169,7 +169,8 @@ def cartella_dati() -> str:
 
 # File di stato che possono esistere nei percorsi vecchi e vanno ereditati.
 # Whitelist chiusa: dalla cartella del pacchetto si prendono SOLO questi,
-# mai il codice e mai il .env (le chiavi non si copiano fra installazioni).
+# mai il codice. Il `.env` segue la stessa regola, solo per l'installazione
+# normale (senza ORCHESTRA_HOME): vedi `migra_da_vecchio`.
 FILE_STATO = {
     "memory.md", "memoria_config.json", "budget_global.json",
     "nous_auth.json", "goals.json", "cron.json", "token.txt",
@@ -223,8 +224,14 @@ def migra_da_vecchio() -> list[str]:
     I file non vengono cancellati dalle fonti: se qualcosa va storto,
     si puo' tornare indietro. Idempotente.
 
+    Con `ORCHESTRA_HOME` impostata non si eredita niente: quella cartella
+    e' l'istanza di un cliente, scelta a mano, e non deve ricevere chiavi,
+    memoria o contatori di spesa di un'altra installazione.
+
     Restituisce la lista dei file migrati.
     """
+    if os.environ.get("ORCHESTRA_HOME"):
+        return []
     nuovo = cartella_dati()
     migrati = []
     for vecchio in _percorsi_vecchi():
@@ -233,7 +240,10 @@ def migra_da_vecchio() -> list[str]:
         if not os.path.isdir(vecchio):
             continue
         for nome in sorted(os.listdir(vecchio)):
-            if nome not in FILE_STATO:
+            # Il `.env` storicamente stava nella cartella del codice: ora
+            # appartiene all'istanza, nella sua cartella dati. Si eredita
+            # con la stessa regola degli altri file, e con permessi privati.
+            if nome not in FILE_STATO and nome != ".env":
                 continue
             src = os.path.join(vecchio, nome)
             dst = os.path.join(nuovo, nome)
@@ -246,6 +256,11 @@ def migra_da_vecchio() -> list[str]:
                     continue
                 os.makedirs(nuovo, exist_ok=True)
                 shutil.copy2(src, dst)
+                if nome == ".env":
+                    try:
+                        os.chmod(dst, 0o600)
+                    except OSError:
+                        pass
                 migrati.append(nome)
             except OSError:
                 pass
@@ -280,7 +295,7 @@ SEGNAPOSTO = "installazione.json"
 # i test e perfino un Python — e "Salva tutti" non deve zippare 370 MB
 # di node_modules perche' hanno un budget_global.json dentro.
 NOMI_DATI = FILE_STATO | {
-    "bots.db", "telegram.db", "lavori.db", "progetti.db",
+    ".env", "bots.db", "telegram.db", "lavori.db", "progetti.db",
     "memoria_indice.db", "permessi.json", "identita.json",
 }
 

@@ -17,8 +17,15 @@ import uuid
 from typing import Any
 
 from . import __version__
-from .percorsi import ENV_PATH
+from .percorsi import percorso_env
 from .rotte import rotta
+
+# Override del percorso .env per i test; vuoto = .env dell'istanza.
+ENV_PATH = ""
+
+
+def _env_path() -> str:
+    return ENV_PATH or percorso_env()
 
 
 def _budget_per_pannello(env: dict[str, str]) -> dict[str, Any]:
@@ -537,7 +544,7 @@ class RotteChat:
                                  "attendi o annulla prima"}, 409)
             return
         from . import keys as keys_mod
-        avviso = keys_mod.scrivi_o_avviso(ENV_PATH, "ORCHESTRA_REASONING", r)
+        avviso = keys_mod.scrivi_o_avviso(_env_path(), "ORCHESTRA_REASONING", r)
         self.app.env["ORCHESTRA_REASONING"] = r
         self.app.session.agent.config.reasoning_level = r or None
         # Applicato a caldo comunque, ma se il .env non l'ha preso la
@@ -566,7 +573,7 @@ class RotteChat:
             return
         from . import keys as keys_mod
         avviso = keys_mod.scrivi_o_avviso(
-            ENV_PATH, "ORCHESTRA_MAX_ITERS", str(n))
+            _env_path(), "ORCHESTRA_MAX_ITERS", str(n))
         self.app.env["ORCHESTRA_MAX_ITERS"] = str(n)
         self.app.session.agent.config.max_iterations = n
         self._json({"ok": True, "max_iterations": n, **(
@@ -607,7 +614,7 @@ class RotteChat:
         # valore che al riavvio non c'era piu' — il limite spariva in
         # silenzio, che per un tetto di sicurezza e' il difetto peggiore.
         ok, messaggio = keys_mod.scrivi(
-            ENV_PATH, "ORCHESTRA_MAX_SECONDI_TURNO", testo)
+            _env_path(), "ORCHESTRA_MAX_SECONDI_TURNO", testo)
         if not ok:
             self._json({"error": messaggio or "salvataggio non riuscito"}, 500)
             return
@@ -671,7 +678,7 @@ class RotteChat:
         })
         from . import keys as keys_mod
         avviso = keys_mod.scrivi_o_avviso(
-            ENV_PATH, "ORCHESTRA_BUDGET", budget_json)
+            _env_path(), "ORCHESTRA_BUDGET", budget_json)
         self.app.env["ORCHESTRA_BUDGET"] = budget_json
         if avviso:
             # Un tetto di spesa che non e' stato scritto e' peggio di un
@@ -687,7 +694,7 @@ class RotteChat:
         from .budget import budget_guard
         from . import keys as keys_mod
         budget_guard()._instance = None
-        avviso = keys_mod.scrivi_o_avviso(ENV_PATH, "ORCHESTRA_BUDGET", "")
+        avviso = keys_mod.scrivi_o_avviso(_env_path(), "ORCHESTRA_BUDGET", "")
         self.app.env.pop("ORCHESTRA_BUDGET", None)
         if avviso:
             self._json({"error": "Budget azzerato, ma il valore non e' stato "

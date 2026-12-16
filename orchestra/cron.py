@@ -400,8 +400,9 @@ def _env_default(env=None):
     if env is not None:
         return env
     try:
+        from .percorsi import percorso_env
         from .providers import ambiente
-        return ambiente("orchestra/.env")
+        return ambiente(percorso_env())
     except Exception:
         import os as _os
         return dict(_os.environ)

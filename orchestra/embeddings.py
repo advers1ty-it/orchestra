@@ -317,10 +317,10 @@ class EmbedderHTTP:
 def _controllo_residenza_ue(provider: str) -> None:
     """Blocca gli embedder HTTP non coperti dalla modalita' endpoint UE."""
     from . import residenza
-    from .percorsi import ENV_PATH
+    from .percorsi import percorso_env
     from .providers import ambiente
 
-    if residenza.attiva(ambiente(ENV_PATH)) \
+    if residenza.attiva(ambiente(percorso_env())) \
             and not residenza.provider_ammesso(provider):
         raise RuntimeError(
             f"modalità endpoint UE attiva: l'embedder '{provider}' non è "

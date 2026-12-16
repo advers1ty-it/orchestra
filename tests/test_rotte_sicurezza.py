@@ -47,17 +47,21 @@ def check(nome, cond, dettaglio=""):
           + (f" — {dettaglio}" if dettaglio and not cond else ""))
 
 
-# Le rotte che salvano un'impostazione scrivono in `ENV_PATH`, che e'
-# un percorso FISSO dentro il repo (`orchestra/.env`): senza questo, il
-# test avrebbe riscritto la configurazione vera dell'utente. Il file
-# temporaneo e' anche la prova che il salvataggio funziona davvero,
-# invece di fidarsi della risposta 200.
+# La configurazione dell'istanza sta nella sua cartella dati
+# (ORCHESTRA_HOME). Se ne scrive una minima prima di creare l'app: senza,
+# l'app nasce senza provider e modello e ogni rotta risponde 503.
+with open(os.path.join(os.environ["ORCHESTRA_HOME"], ".env"), "w",
+          encoding="utf-8") as _fh:
+    _fh.write("ORCHESTRA_PROVIDER=openrouter\n"
+              "ORCHESTRA_MODEL=prova/modello\n"
+              "OPENROUTER_API_KEY=chiave-di-prova\n")
+
+# Le rotte che salvano un'impostazione scrivono in `ENV_PATH`: qui si
+# sposta la destinazione in un file temporaneo, cosi' il test non tocca
+# la configurazione dell'istanza. Il file temporaneo e' anche la prova che
+# il salvataggio funziona davvero, invece di fidarsi della risposta 200.
 ENV_DI_TEST = os.path.join(_ROOT_TEST, "env-test")
 
-# Prima si crea l'app (che LEGGE il .env vero per sapere provider e
-# modello), poi si sposta solo la destinazione delle SCRITTURE: se si
-# sposta prima, l'app nasce senza configurazione e ogni rotta risponde
-# 503 — un test che descrive un'app rotta invece del codice.
 app = webapp.OrchestraApp.create(remoto_attivo=False)
 rotte_chat.ENV_PATH = ENV_DI_TEST
 webapp.Handler.app = app
