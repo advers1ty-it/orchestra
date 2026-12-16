@@ -11,6 +11,7 @@
 #    ./Orchestra.sh riavvia
 #    ./Orchestra.sh log
 #    ./Orchestra.sh stato
+#    ./Orchestra.sh istanze [comando]
 #
 #  Senza argomento: se il server e' gia' acceso apre l'interfaccia,
 #  altrimenti lo avvia. Un doppio avvio non crea due server.
@@ -330,6 +331,7 @@ Uso: $(basename "$0") [comando] [--no-browser]
   riavvia, restart  ferma e riavvia
   log               mostra gli ultimi log
   stato, status     dice se e' acceso e su quale porta
+  istanze [comando] gestisce le istanze (menu se senza comando)
   aiuto, help       questo testo
 
 Senza comando: avvia se spento, apre l'interfaccia se gia' acceso.
@@ -337,6 +339,13 @@ Porta: $PORTA (ORCHESTRA_PORT nell'ambiente o nel .env dell'istanza;
        default 8737). Cartella dati: $DATI.
 EOF
 }
+
+if [ "${1:-}" = "istanze" ]; then
+    shift
+    export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+    cd "$ROOT" || exit 1
+    exec "$PY" -m orchestra.cli istanze "$@"
+fi
 
 AZIONE=""
 for arg in "$@"; do

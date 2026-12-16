@@ -11,6 +11,7 @@ rem    Orchestra.cmd avvia
 rem    Orchestra.cmd ferma
 rem    Orchestra.cmd riavvia
 rem    Orchestra.cmd log
+rem    Orchestra.cmd istanze [comando]
 rem
 rem  Senza argomento decide dallo stato: se il server non c'e' parte
 rem  subito (e' il doppio click), se c'e' chiede se aprire, riavviare o
@@ -41,6 +42,8 @@ rem  ESEGUIRE i candidati. Un launcher installato e rotto e' peggio di
 rem  un launcher assente, perche' lo si sceglie.
 call :trova_python
 if "%PY1%"=="" goto :no_python
+
+if /i "%~1"=="istanze" goto :istanze
 
 rem  Cartella dati e porta dell'istanza: ORCHESTRA_HOME (se c'e') e
 rem  ORCHESTRA_PORT da ambiente o .env. I log stanno nella cartella dati,
@@ -257,10 +260,7 @@ if errorlevel 1 (
     echo.
     goto :avvia
 )
-echo   Riavvio: fermo quello che c'e' e riparto pulito.
-echo   Lo faccio perche' un riavvio a meta' — processo nuovo, vecchio
-echo   ancora in ascolto e' il caso peggiore: due server che si
-echo   contendono la stessa porta e il primo che arriva risponde.
+echo   Riavvio in corso...
 echo.
 call :uccidi %PORTA%
 call :aspetta_libera %PORTA% 10
@@ -368,13 +368,25 @@ rem  menu, perche' quel menu sceglierebbe lui cosa fare e poi servirebbe
 rem  riscriverlo come argomento — due modi per la stessa cosa.
 :comandi
 echo.
-echo   Comandi: Orchestra.cmd avvia / ferma / riavvia / log
+echo   Comandi: Orchestra.cmd avvia / ferma / riavvia / log / istanze
 echo.
 echo   Senza argomenti: parte se il server non c'e', altrimenti chiede
 echo   se aprire, riavviare o fermare.
 echo.
 pause
 exit /b 0
+
+
+rem ===================================================================
+rem  Istanze
+rem ===================================================================
+:istanze
+rem  Passa la parola e gli altri argomenti al gestore delle istanze: senza
+rem  altri argomenti apre il menu, con crea/avvia/ferma/rimuovi/stato
+rem  esegue il comando.
+set "PYTHONPATH=%ROOT%;%PYTHONPATH%"
+"%PY1%" %PY2% -m orchestra.cli istanze %2 %3 %4 %5 %6 %7 %8 %9
+exit /b %errorlevel%
 
 
 rem ===================================================================

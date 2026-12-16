@@ -298,8 +298,11 @@ Aggiungi la chiave del provider nel `.env` dell'istanza (per esempio
 `<cartella dati>/.env`) e riavviala. Per aprire il menu interattivo con le
 voci stato, crea, avvia, ferma, rimuovi ed esci, lancia `python3 -m orchestra.cli
 istanze` senza altri argomenti oppure `python3 -m orchestra.cli istanze
-menu`. La variabile `ORCHESTRA_ISTANZE_DIR` sposta registro e cartelle
-predefinite del gestore; serve soprattutto per prove isolate.
+menu`. Anche i launcher conoscono il comando: `Orchestra.cmd istanze`
+su Windows e `./Orchestra.sh istanze` su Linux aprono lo stesso menu;
+gli argomenti dopo `istanze` passano alla CLI. La variabile
+`ORCHESTRA_ISTANZE_DIR` sposta registro e cartelle predefinite del
+gestore; serve soprattutto per prove isolate.
 
 ## Il primo avvio in tre minuti
 
