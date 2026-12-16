@@ -28,12 +28,11 @@ from typing import Any
 
 # confini: il modello non può leggere fuori da qui, per quanto chieda.
 #
-# ROOT è valutato all'import e ricalcolato solo se cambia
-# ORCHESTRA_ROOT. Senza questo, il benchmark — che cambia la root per ogni
-# task — avrebbe tool che scrivono nella directory del primo import, e
-# ogni verifica fallirebbe guardando il posto sbagliato. Il sintomo era un
-# benchmark intero a 0.00: sembrava che i modelli fossero pessimi, quando
-# il codice non aveva mai scritto dove credevamo.
+# La radice si valuta A OGNI CHIAMATA, non all'import: il benchmark cambia
+# la root per ogni task, e soprattutto calcolarla all'import leggerebbe la
+# cartella dati (e potrebbe rifiutare un ORCHESTRA_HOME vietato) prima che
+# qualcuno usi davvero dei dati. Il rifiuto deve arrivare al primo uso,
+# non durante `import orchestra`.
 def _root() -> Path:
     """La cartella di lavoro di ADESSO.
 
@@ -76,7 +75,12 @@ def _root() -> Path:
     return Path(cartella_lavoro()).resolve()
 
 
-ROOT = _root()
+def __getattr__(name: str) -> Any:
+    """Compatibilita' per il vecchio attributo `ROOT`: lo calcola solo se letto."""
+    if name == "ROOT":
+        return _root()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Il gate dei permessi, impostato dalla web UI all'avvio. None in CLI e
 # benchmark: senza nessuno a cui chiedere, la risposta e' negare.

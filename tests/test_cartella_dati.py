@@ -98,10 +98,11 @@ try:
     ambiente["ORCHESTRA_PROVIDER"] = "ollama"
     ambiente["ORCHESTRA_MODEL"] = "finto"
     importato = subprocess.run(
-        [sys.executable, "-c", "import orchestra"], cwd=radice_codice,
-        capture_output=True, text=True, env=ambiente)
-    check("import orchestra non fallisce", importato.returncode == 0,
-          (importato.stderr or "")[-300:])
+        [sys.executable, "-c",
+         "import orchestra; import orchestra.tools._guard"],
+        cwd=radice_codice, capture_output=True, text=True, env=ambiente)
+    check("import orchestra e _guard non falliscono",
+          importato.returncode == 0, (importato.stderr or "")[-300:])
     check("e non stampa un traceback",
           "Traceback" not in (importato.stderr or ""))
 
