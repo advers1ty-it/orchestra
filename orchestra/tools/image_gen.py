@@ -218,6 +218,9 @@ def tool_image_gen() -> Tool:
             return ToolResult(text=f"ERRORE: {e}")
         except OSError as e:
             return ToolResult(text=f"ERRORE: non leggo l'immagine: {e}")
+        from .. import pulizia
+
+        pulizia.registra(img.percorso, "creato")
 
         # Il percorso relativo e' quello che l'utente riconosce; l'assoluto
         # non aggiunge niente dentro il progetto.

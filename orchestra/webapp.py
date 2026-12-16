@@ -6121,6 +6121,12 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
     Handler.app = app
     app.porta = port
 
+    # Pulizia automatica dei file temporanei dell'agente (screenshot e
+    # catture vecchie nella cartella dati): all'avvio, senza chiedere.
+    from . import pulizia as _pulizia_mod
+
+    _pulizia_mod.automatica()
+
     # I bot Telegram salvati ripartono con il server: chi ha collegato
     # una chat si aspetta di trovarla viva dopo un riavvio, senza
     # riaprire il pannello. Se la rete non c'e', il ponte riprova da

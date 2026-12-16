@@ -103,12 +103,15 @@ def _run_pw(script: str, timeout: int = 30) -> tuple[int, str, str]:
 
 
 def _scratch_path(name: str) -> Path:
-    try:
-        from orchestra.tools import _root
-        base = _root()
-    except Exception:
-        base = Path(tempfile.gettempdir())
-    return base / name
+    """Screenshot e catture stanno nella cartella temporanea dell'istanza.
+
+    Prima finivano nella cartella di lavoro: dopo qualche settimana la
+    radice del progetto era piena di schermo.png, finestra.png e simili.
+    La cartella temporanea viene pulita da sola all'avvio del server.
+    """
+    from .. import pulizia
+
+    return pulizia.percorso_temporaneo(name)
 
 
 def _cattura_linux(comandi: tuple[tuple[str, list[str]], ...], out: Path,

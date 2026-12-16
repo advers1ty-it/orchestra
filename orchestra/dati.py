@@ -167,6 +167,18 @@ def cartella_dati() -> str:
     return base
 
 
+def cartella_lavoro() -> str:
+    """La cartella stabile dove lavora l'agente senza un progetto attivo.
+
+    Sta nella cartella dati, separata da `tmp/agente` (che contiene solo
+    file temporanei e viene pulita da sola). Cosi' la cartella di
+    installazione di Orchestra non raccoglie i file di lavoro.
+    """
+    p = os.path.join(cartella_dati(), "lavoro")
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
 # File di stato che possono esistere nei percorsi vecchi e vanno ereditati.
 # Whitelist chiusa: dalla cartella del pacchetto si prendono SOLO questi,
 # mai il codice. Il `.env` segue la stessa regola, solo per l'installazione

@@ -21,6 +21,8 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+os.environ.setdefault("ORCHESTRA_HOME",
+                      tempfile.mkdtemp(prefix="orchestra_inpainting_"))
 
 from orchestra import image_gen as ig  # noqa: E402
 from orchestra import montaggio as mo  # noqa: E402

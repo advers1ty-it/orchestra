@@ -263,7 +263,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"  max_iterations:   {cfg.max_iterations}")
     print(f"  context_limit:    {cfg.context_limit}")
     print(f"  keep_recent:      {cfg.keep_recent}")
-    print(f"  root:             {os.environ.get('ORCHESTRA_ROOT', os.getcwd())}")
+    from .dati import cartella_lavoro
+    _radice_doctor = os.environ.get("ORCHESTRA_ROOT") or cartella_lavoro()
+    print(f"  root:             {_radice_doctor}")
 
     print("\nChiavi")
     dim, reset = C["dim"], C["x"]
@@ -1038,6 +1040,33 @@ def cmd_istanze(args: argparse.Namespace) -> int:
         return 1
 
 
+def cmd_pulizia(args: argparse.Namespace) -> int:
+    """Elenca o cancella i file temporanei creati dall'agente."""
+    from . import pulizia as pul
+    from .dati import cartella_lavoro
+
+    _nome, percorso_progetto = _progetto_da_cartella(os.environ)
+    radice = (percorso_progetto or os.environ.get("ORCHESTRA_ROOT")
+              or cartella_lavoro())
+    try:
+        esito = pul.pulisci(
+            radice, giorni=args.giorni, tipo=args.tipo or "tutti",
+            estensioni=args.estensioni or "", cartella=args.cartella or "",
+            ricorsivo=args.ricorsivo, file=args.file or None,
+            applica=args.applica,
+        )
+    except (ValueError, OSError) as e:
+        print(f"pulizia: {e}", file=sys.stderr)
+        return 1
+    if args.applica:
+        print(pul.formatta_esito(esito, radice))
+        return 0
+    print(pul.formatta_elenco(esito.get("candidati") or [], radice))
+    if esito.get("candidati"):
+        print("Anteprima: nessun file cancellato. Per cancellare: --applica.")
+    return 0
+
+
 def cmd_update(args: argparse.Namespace) -> int:
     from . import update as upd
     repo = getattr(args, "repo", None) or "advers1ty-it/orchestra"
@@ -1261,6 +1290,23 @@ def main(argv: list[str] | None = None) -> int:
     rs.add_argument("--profilo", default="",
                     help="dove ripristinare (default: l'installazione corrente)")
     rs.set_defaults(func=cmd_restore)
+
+    pu = sub.add_parser("pulizia", help="pulisce i file temporanei creati dall'agente")
+    pu.add_argument("--giorni", type=int, default=7,
+                    help="eta' minima in giorni (default 7; 0 = tutti)")
+    pu.add_argument("--tipo", default="tutti",
+                    help="tutti oppure creato, scaricato, screenshot, temporaneo")
+    pu.add_argument("--estensioni", default="",
+                    help="estensioni da cercare, separate da virgola (es. png,pdf)")
+    pu.add_argument("--cartella", default="",
+                    help="sottocartella della radice (default: la radice)")
+    pu.add_argument("--ricorsivo", action="store_true",
+                    help="cerca anche nelle sottocartelle")
+    pu.add_argument("--file", action="append", default=[],
+                    help="file esplicito da pulire (ripetibile)")
+    pu.add_argument("--applica", action="store_true",
+                    help="cancella davvero (senza: solo anteprima)")
+    pu.set_defaults(func=cmd_pulizia)
 
     iz = sub.add_parser("istanze", help="gestisce piu' istanze con porte e cartelle separate")
     izs = iz.add_subparsers(dest="azione")

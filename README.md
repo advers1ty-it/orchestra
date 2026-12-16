@@ -89,6 +89,32 @@ installano a parte. L'avvio automatico usa `~/.config/autostart`, quindi
 funziona sui desktop che rispettano lo standard XDG (GNOME, KDE, XFCE);
 ogni istanza ha una sua voce, distinta da quella delle altre.
 
+## Pulizia dei file temporanei
+
+Gli screenshot e le catture dell'agente (schermo, finestre, regioni, pagine
+web) finiscono in `<cartella dati>/tmp/agente`, non nella cartella del
+codice. All'avvio del server i file di quella cartella più vecchi di 7
+giorni vengono rimossi da soli: `ORCHESTRA_PULIZIA_GIORNI` cambia i giorni
+(e `0` spegne la pulizia automatica).
+
+I file creati o scaricati dall'agente nel progetto vengono registrati in
+`<cartella dati>/file_agente.json` e **non** si cancellano da soli. Senza
+un progetto attivo la cartella di lavoro è `<cartella dati>/lavoro`, non
+quella di installazione di Orchestra. Per vederli e rimuoverli usa il tool
+`pulizia` oppure il terminale:
+
+```bash
+python3 -m orchestra.cli pulizia                    # anteprima, non cancella
+python3 -m orchestra.cli pulizia --giorni 14
+python3 -m orchestra.cli pulizia --estensioni png,jpg,pdf --cartella output --ricorsivo
+python3 -m orchestra.cli pulizia --file vecchio.txt --applica
+```
+
+Senza `--applica` (e senza `conferma=true` nel tool) mostra solo l'anteprima.
+La scansione per estensioni cerca i file vecchi anche se non sono nel
+registro; la cancellazione non tocca `.env`, chiavi, file dell'applicazione
+e collegamenti simbolici.
+
 ## Più istanze sullo stesso computer
 
 Guida pratica per tenere accese insieme due o più istanze di Orchestra
@@ -163,10 +189,11 @@ cartella del codice: un'istanza nuova non eredita chiavi né skill condivise.
 
 `ORCHESTRA_ROOT` dice in quale cartella l'agente legge e scrive quando non
 c'è un progetto attivo. Non è la cartella dati: non impostarla su
-`ORCHESTRA_HOME`. Se manca, vale la cartella da cui è partito il processo
-(con i launcher, quella del codice), e due istanze potrebbero lavorare
-sulla stessa cartella. Impostala su una cartella di progetto diversa per
-ogni istanza, come negli esempi qui sopra.
+`ORCHESTRA_HOME`. Se manca, la cartella di lavoro stabile è
+`<cartella dati>/lavoro`, separata da `<cartella dati>/tmp/agente` dove
+stanno i file temporanei; la cartella di installazione non viene usata.
+Se vuoi una cartella di progetto esplicita per ogni istanza, impostala
+come negli esempi qui sopra.
 
 `ORCHESTRA_ROOT` va esportata nell'ambiente (non nel `.env`, che viene letto
 per le altre impostazioni). Nell'interfaccia **Progetti** puoi anche

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 # La cartella di lavoro vera non si definisce qui: si riesporta da
 # `._guard`, che la rivaluta a ogni chiamata (progetto attivo del thread,
-# poi ORCHESTRA_ROOT, poi cwd).
+# poi ORCHESTRA_ROOT, poi <cartella dati>/lavoro).
 #
 # Prima in questo file c'era una `_root()` locale che restituiva
 # `Path(__file__).parent.parent`, cioe' `orchestra/`, e OMBREGGIAVA quella
@@ -71,6 +71,7 @@ from .memoria import tool_memoria  # noqa: E402
 from .progetti import tool_progetti  # noqa: E402
 from .web import tool_web_cerca, tool_web_leggi  # noqa: E402
 from .scarica import tool_scarica  # noqa: E402
+from .pulizia import tool_pulizia  # noqa: E402
 from .storico import tool_storico_cerca  # noqa: E402
 from .cron import tool_cron  # noqa: E402
 from .email import tool_email  # noqa: E402
@@ -234,7 +235,7 @@ def default_registry() -> ToolRegistry:
                  tool_run_shell(), tool_processo(), tool_calculate(),
                  tool_memoria(), tool_progetti(),
                  tool_web_cerca(), tool_web_leggi(),
-                 tool_scarica(),
+                 tool_scarica(), tool_pulizia(),
                  tool_storico_cerca(), tool_cron(),
                  tool_skill_cerca(), tool_skill_leggi(),
                  tool_skill_genera(), tool_skill_importa(),

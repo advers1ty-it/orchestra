@@ -80,6 +80,9 @@ SUITES = [
     # consistente anche con il WAL, e che il ripristino rimetta i file
     # senza uscire dalla cartella dati.
     ("backup", "test_backup.py", True),
+    # Pulizia dei file temporanei dell'agente: screenshot in una cartella
+    # dell'istanza, pulizia automatica all'avvio, tool e registro.
+    ("pulizia", "test_pulizia.py", True),
     # Posta con server finti: preset, filtri IMAP e busta SMTP. Nessuna
     # rete, nessuna password vera.
     ("mail", "test_mail.py", True),

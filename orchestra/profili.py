@@ -118,7 +118,7 @@ for _nomi_profilo in _PROFILI.values():
     _nomi_profilo.update({"search_text", "find_files", "ask_user",
                           "proponi_piano", "analisi_python", "run_tests",
                           "email", "telegram_invia", "calendario",
-                          "rubrica", "office", "progetti"})
+                          "rubrica", "office", "progetti", "pulizia"})
 del _nomi_profilo
 
 

@@ -96,6 +96,10 @@ def tool_office() -> Tool:
                 righe=righe, fogli=fogli, intestazione=bool(intestazione),
                 foglio=foglio or "Foglio1")
             _registra(p, "aggiornato" if esisteva else "creato")
+            if not esisteva:
+                from .. import pulizia
+
+                pulizia.registra(p, "creato")
             dettaglio = _dettaglio(p, righe, fogli)
             byte = p.stat().st_size
             return (f"File {'aggiornato' if esisteva else 'creato'}: "

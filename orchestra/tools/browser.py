@@ -9,8 +9,6 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import tempfile
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -599,12 +597,9 @@ def tool_browser_screenshot() -> Tool:
             nome_file = "screenshot_" + u.split("/")[-1].replace("?", "_")
         if not nome_file.lower().endswith(".png"):
             nome_file += ".png"
-        try:
-            from orchestra.tools import _root
-            base = _root()
-        except Exception:
-            base = Path(tempfile.gettempdir())
-        out_path = base / nome_file
+        from .. import pulizia
+
+        out_path = pulizia.percorso_temporaneo(nome_file)
         # Anche lo screenshot passa dal CDP: l'URL finale va controllato
         # PRIMA di catturare, altrimenti un redirect pubblico->locale
         # produrrebbe un'immagine della rete privata. Il vecchio

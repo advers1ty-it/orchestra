@@ -155,6 +155,10 @@ def tool_scarica() -> Tool:
             scrivi_bytes(p, dati)
         except OSError as e:
             return f"SCRITTURA FALLITA: {path}: {e} (il file non e' stato toccato)"
+        if not existed:
+            from .. import pulizia
+
+            pulizia.registra(p, "scaricato")
         verb = "aggiornato" if existed else "creato"
         return f"File scaricato ({verb}): {path} ({len(dati)} byte, {tipo})"
 

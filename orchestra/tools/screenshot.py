@@ -41,8 +41,17 @@ def _risolvi(nome_file: str) -> tuple[Path | None, str]:
       relativo corretto diventava "Non trovo", e il messaggio invitava a
       passarne un altro. `_safe_path` usa la root giusta.
     """
-    from ._guard import _safe_path
+    from ._guard import _safe_path, _root
+    from .. import pulizia
 
+    try:
+        candidato = Path(nome_file)
+        if not candidato.is_absolute():
+            candidato = _root() / candidato
+        if pulizia.e_temporaneo(candidato):
+            return candidato.resolve(), ""
+    except Exception:  # noqa: BLE001, S110 - si prova la strada normale
+        pass
     try:
         return _safe_path(nome_file), ""
     except PermissionError as e:

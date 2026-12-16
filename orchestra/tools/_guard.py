@@ -48,9 +48,10 @@ def _root() -> Path:
        punterebbe al posto sbagliato.
 
     2. ORCHESTRA_ROOT, se l'ambiente lo dice. E' la radice del
-       benchmark, che cambia a ogni task, e la radice della CLI.
+       benchmark, che cambia a ogni task, e la radice esplicita della CLI.
 
-    3. La cartella corrente.
+    3. La cartella di lavoro stabile nella cartella dati
+       (`<cartella dati>/lavoro`), mai la cartella di installazione.
 
     Il primo livello vince perche' e' il piu' specifico: chi ha
     chiesto di lavorare in un progetto ha detto dove, e un progetto
@@ -67,7 +68,12 @@ def _root() -> Path:
             return Path(specifica).resolve()
         except Exception:  # noqa: BLE001
             pass
-    return Path(os.environ.get("ORCHESTRA_ROOT", ".")).resolve()
+    esplicita = (os.environ.get("ORCHESTRA_ROOT") or "").strip()
+    if esplicita:
+        return Path(esplicita).resolve()
+    from ..dati import cartella_lavoro
+
+    return Path(cartella_lavoro()).resolve()
 
 
 ROOT = _root()

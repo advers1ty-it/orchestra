@@ -16,6 +16,8 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+os.environ.setdefault("ORCHESTRA_HOME",
+                      tempfile.mkdtemp(prefix="orchestra_image_gen_"))
 
 from orchestra import Agent, LoopConfig  # noqa: E402
 from orchestra import attachments as att  # noqa: E402

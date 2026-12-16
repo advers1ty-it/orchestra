@@ -81,6 +81,9 @@ def tool_image_edit() -> Tool:
             return ToolResult(text=f"ERRORE: {e}")
         except OSError as e:
             return ToolResult(text=f"ERRORE: non leggo l'immagine: {e}")
+        from .. import pulizia
+
+        pulizia.registra(img.percorso, "creato")
 
         percorso = str(img.percorso)
         try:

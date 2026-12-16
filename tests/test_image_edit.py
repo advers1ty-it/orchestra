@@ -18,6 +18,8 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+os.environ.setdefault("ORCHESTRA_HOME",
+                      tempfile.mkdtemp(prefix="orchestra_image_edit_"))
 
 from orchestra import montaggio as mo  # noqa: E402
 from orchestra.tools import applica_profilo, default_registry  # noqa: E402

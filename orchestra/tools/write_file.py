@@ -55,6 +55,10 @@ def tool_write_file() -> Tool:
             return f"SCRITTURA FALLITA: {path}: {e}"
         verb = "aggiornato" if existed else "creato"
         _registra(p, verb)
+        if not existed:
+            from .. import pulizia
+
+            pulizia.registra(p, "creato")
         return f"File {verb}: {path} ({len(content)} caratteri, {content.count(chr(10))+1} righe)"
 
     return Tool(

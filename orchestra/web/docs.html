@@ -76,6 +76,7 @@
       <li><a href="#conversazione">Parlare con l'agente</a></li>
       <li><a href="#file">Modifiche ai file e undo</a></li>
       <li><a href="#backup">Backup e ripristino</a></li>
+      <li><a href="#pulizia">Pulizia dei file temporanei</a></li>
       <li><a href="#progetti">Progetti</a></li>
       <li><a href="#tool">Cosa può fare l'agente</a></li>
       <li><a href="#cron">Cron (lavori programmati)</a></li>
@@ -265,6 +266,17 @@ python -m orchestra.cli restore percorso\del.zip    # nella corrente, o con --pr
 <p>Nel pannello ogni installazione ha <b>Salva questa</b>, e in cima <b>Salva tutti</b> fa un archivio per ciascuna senza fermarsi alla prima che va male: l'esito dice quali sono riuscite e quali no. Sotto, gli archivi già presenti si possono ripristinare con un clic, dopo una conferma che dice <b>dove</b> si va a scrivere. Il ripristino si rifiuta se c'è un turno in corso: sostituire i database mentre l'agente scrive non è una corsa che si vince.</p>
 <p>Il ripristino <b>salva prima lo stato attuale</b> e poi sovrascrive: se l'archivio è quello sbagliato, il file di prima è nella stessa cartella <code>backup</code>. Un archivio che non ha il manifesto, o che contiene percorsi fuori dalla cartella dati, viene rifiutato invece di essere aperto «sperando che vada». Dopo un ripristino va riavviata Orchestra, perché i dati si leggono all'avvio.</p>
 <div class="nota"><b>Le chiavi:</b> con il <code>.env</code> della cartella dati dentro, l'archivio contiene le tue chiavi API. Serve per non doverle reinserire una per una su un computer nuovo, ma quel file va tenuto come un portachiavi: non condividerlo e non metterlo in un repository.</div>
+</section>
+
+<section id="pulizia">
+<h2>Pulizia dei file temporanei</h2>
+<p>Screenshot e catture dell'agente (schermo, finestre, regioni, pagine web) vanno in <code>&lt;cartella dati&gt;/tmp/agente</code>, non nella cartella del progetto. All'avvio del server quelli più vecchi di 7 giorni vengono rimossi da soli; <code>ORCHESTRA_PULIZIA_GIORNI</code> cambia i giorni e <code>0</code> spegne la pulizia automatica.</p>
+<p>I file creati o scaricati dall'agente nella cartella di lavoro (il progetto attivo, oppure <code>&lt;cartella dati&gt;/lavoro</code> se non c'è un progetto attivo) vengono registrati in <code>&lt;cartella dati&gt;/file_agente.json</code> e non si cancellano da soli: per rimuoverli chiedi all'agente di usare il tool <code>pulizia</code> (prima <code>azione="elenca"</code>, poi <code>azione="pulisci"</code> con <code>conferma=true</code>) oppure usa il comando:</p>
+<pre><code>python3 -m orchestra.cli pulizia                    # anteprima, non cancella
+python3 -m orchestra.cli pulizia --giorni 14
+python3 -m orchestra.cli pulizia --estensioni png,jpg,pdf --cartella output --ricorsivo
+python3 -m orchestra.cli pulizia --file vecchio.txt --applica</code></pre>
+<p>Senza <code>--applica</code> il comando mostra solo l'anteprima. La pulizia non tocca <code>.env</code>, chiavi, file dell'applicazione e collegamenti simbolici.</p>
 </section>
 
 <section id="progetti">
@@ -478,7 +490,7 @@ python -m orchestra.cli web --no-browser</code></pre>
 <p>Apri <code>http://127.0.0.1:8737</code> e <code>http://127.0.0.1:8738</code>. Chiavi, budget, storico, memoria, skill personali, log e backup restano separati nelle due cartelle dati. Con <code>ORCHESTRA_HOME</code> impostata non partono le copie automatiche del vecchio <code>.env</code> né delle vecchie skill personali dalla cartella del codice: un'istanza nuova non eredita chiavi né skill condivise.</p>
 
 <h3>2. ORCHESTRA_ROOT: la cartella di lavoro</h3>
-<p><code>ORCHESTRA_ROOT</code> dice in quale cartella l'agente legge e scrive quando non c'è un progetto attivo. Non è la cartella dati: non impostarla su <code>ORCHESTRA_HOME</code>. Se manca, vale la cartella da cui è partito il processo (con i launcher, quella del codice), e due istanze potrebbero lavorare sulla stessa cartella. Impostala su una cartella di progetto diversa per ogni istanza, come negli esempi qui sopra.</p>
+<p><code>ORCHESTRA_ROOT</code> dice in quale cartella l'agente legge e scrive quando non c'è un progetto attivo. Non è la cartella dati: non impostarla su <code>ORCHESTRA_HOME</code>. Se manca, la cartella di lavoro stabile è <code>&lt;cartella dati&gt;/lavoro</code>, separata da <code>&lt;cartella dati&gt;/tmp/agente</code> dove stanno i file temporanei; la cartella di installazione non viene usata. Se vuoi una cartella di progetto esplicita per ogni istanza, impostala come negli esempi qui sopra.</p>
 <p><code>ORCHESTRA_ROOT</code> va esportata nell'ambiente (non nel <code>.env</code>, che viene letto per le altre impostazioni). Nell'interfaccia <b>Progetti</b> puoi anche scegliere un progetto attivo: quella scelta vince su <code>ORCHESTRA_ROOT</code> e resta legata alla conversazione.</p>
 
 <h3>3. Token API separati</h3>

@@ -115,7 +115,16 @@ class Gate:
 
     def __init__(self, root: str | os.PathLike[str] | None = None,
                  chiedi: Callable[[Richiesta], Risposta] | None = None) -> None:
-        self.root = Path(root or os.environ.get("ORCHESTRA_ROOT", ".")).resolve()
+        if root:
+            self.root = Path(root).resolve()
+        else:
+            esplicita = (os.environ.get("ORCHESTRA_ROOT") or "").strip()
+            if esplicita:
+                self.root = Path(esplicita).resolve()
+            else:
+                from .dati import cartella_lavoro
+
+                self.root = Path(cartella_lavoro()).resolve()
         self.chiedi = chiedi
         # id di richiesta -> risposta. Il tool aspetta su questo.
         self._risposte: dict[str, Risposta] = {}
