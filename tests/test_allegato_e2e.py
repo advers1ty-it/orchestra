@@ -222,12 +222,26 @@ print("\n[4] Un modello SENZA visione viene detto, non accettato in silenzio")
 # E' la cosa piu' importante: un modello senza visione su una foto
 # risponde con confidenza inventata, e quella la scopri quando hai gia'
 # scritto il sito con i dati sbagliati.
-from orchestra.catalog import Catalog  # noqa: E402
-# Catalog("x") e' un contenitore VUOTO: i modelli arrivano con
-# fetch(). Usarlo cosi' sembrerebbe "nessun modello con visione", che
-# e' una conclusione falsa — e un test che conclude il contrario della
-# verita' perche' ha dimenticato una riga e' peggio di nessun test.
-cat = Catalog.fetch("openrouter")
+from orchestra.catalog import Catalog, ModelInfo, ModelProfile  # noqa: E402
+# Dati finti nel formato di OpenRouter: nessuna chiave e nessuna rete.
+# Catalog.fetch() qui dipenderebbe dal .env dell'istanza e da un servizio
+# esterno; il contratto da verificare e' come il catalogo distingue chi
+# legge le immagini, e si verifica con dati costruiti qui.
+cat = Catalog("finto")
+for i in range(120):
+    mid = f"finto/modello-vista-{i}"
+    cat.models[mid] = ModelProfile(info=ModelInfo.from_api({
+        "id": mid,
+        "architecture": {"input_modalities": ["text", "image"]},
+        "supported_parameters": ["tools"],
+    }))
+for i in range(5):
+    mid = f"finto/modello-testo-{i}"
+    cat.models[mid] = ModelProfile(info=ModelInfo.from_api({
+        "id": mid,
+        "architecture": {"input_modalities": ["text"]},
+        "supported_parameters": ["tools"],
+    }))
 senza = [m for m, p in cat.models.items() if p.info.supports_vision is False]
 con = [m for m, p in cat.models.items() if p.info.supports_vision is True]
 print(f"   catalogo: {len(con)} con visione, {len(senza)} senza")
