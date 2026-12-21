@@ -75,6 +75,10 @@ SUITES = [
     # Aggiornamenti dal web: note della release GitHub come changelog,
     # cache del controllo, installa con riavvio e notifica nell'interfaccia.
     ("aggiornamento-web", "test_aggiornamento_web.py", True),
+    # Aggiornamento dal web end-to-end: copia temporanea dell'installazione,
+    # zip scaricato da un server locale finto, applicazione, riavvio vero e
+    # ricarica della pagina nel bundle della UI.
+    ("aggiornamento-web-e2e", "test_aggiornamento_web_e2e.py", True),
     # L'installer Linux e' uno script autonomo: un CRLF o una parentesi
     # sbagliata si vedono solo su Linux, e solo quando l'utente prova a
     # installare. Meglio qui.
