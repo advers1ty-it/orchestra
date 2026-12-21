@@ -213,25 +213,39 @@ class RotteBackup:
             # viene segnato e applicato al prossimo avvio, prima che il
             # server nuovo apra qualsiasi connessione. Il processo attuale
             # si riavvia da solo dopo la risposta.
+            app = self.app
+            # Il lock si prende PRIMA di scrivere la richiesta: due clic
+            # ravvicinati non devono sovrascrivere o annullare il
+            # ripristino gia' programmato dal primo.
+            prendi = getattr(app, "_prende_manutenzione", None)
+            if callable(prendi) and not prendi():
+                self._json({"error": "un aggiornamento o un riavvio e' gia' "
+                                     "in corso: riprova fra poco"}, 409)
+                return
+            preso = callable(prendi)
+
+            def lascia_lock() -> None:
+                if not preso:
+                    return
+                lascia = getattr(app, "_lascia_manutenzione", None)
+                if callable(lascia):
+                    lascia()
+
             try:
                 bkp.programma_ripristino(
                     archivio, con_chiavi=bool(body.get("con_chiavi", False)))
             except RuntimeError as e:
+                lascia_lock()
                 self._json({"error": str(e)}, 400)
                 return
-            app = self.app
-            prendi = getattr(app, "_prende_manutenzione", None)
-            if callable(prendi) and not prendi():
-                bkp.annulla_ripristino_pendente()
-                self._json({"error": "un aggiornamento o un riavvio e' gia' "
-                                     "in corso: riprova fra poco"}, 409)
+            except Exception as e:  # noqa: BLE001 - errore imprevisto
+                lascia_lock()
+                self._json({"error": f"{type(e).__name__}: {e}"}, 500)
                 return
             programmare = getattr(app, "_programma_riavvio", None)
             if not callable(programmare):
                 bkp.annulla_ripristino_pendente()
-                lascia = getattr(app, "_lascia_manutenzione", None)
-                if callable(lascia):
-                    lascia()
+                lascia_lock()
                 self._json({
                     "error": "il server non puo' riavviarsi da solo: ferma "
                              "Orchestra e usa `orchestra restore` da terminale",
@@ -241,9 +255,7 @@ class RotteBackup:
                 programmare()
             except Exception as e:  # noqa: BLE001 - il riavvio non e' partito
                 bkp.annulla_ripristino_pendente()
-                lascia = getattr(app, "_lascia_manutenzione", None)
-                if callable(lascia):
-                    lascia()
+                lascia_lock()
                 self._json({"error": f"riavvio non programmato: {e}"}, 500)
                 return
             self._json({

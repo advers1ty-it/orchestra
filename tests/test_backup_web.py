@@ -297,6 +297,18 @@ def main() -> int:
                   stato == 200 and ripristino.get("ok") is True
                   and ripristino.get("riavvio") is True,
                   f"{stato} {ripristino}")
+            # Secondo clic ravvicinato: il lock e' gia' preso, quindi la
+            # rotta deve rifiutare SENZA toccare la richiesta gia' scritta.
+            stato2, secondo = _json_http(
+                porta, "POST", "/api/backup/ripristina",
+                body={"archivio": archivio_caricato, "profilo": HOME,
+                      "con_chiavi": True}, timeout=60.0)
+            check("un secondo clic ravvicinato non cancella il ripristino",
+                  stato2 == 409
+                  and "in corso" in str(secondo.get("error", ""))
+                  and os.path.isfile(os.path.join(
+                      HOME, "ripristino_pendente.json")),
+                  f"{stato2} {secondo}")
             ultimo = _attendi_ripristino(porta, 60.0)
             check("il server riparte e applica il ripristino",
                   ultimo.get("ok") is True
