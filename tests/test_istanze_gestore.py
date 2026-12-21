@@ -213,7 +213,9 @@ try:
     finally:
         s_occ.close()
     if tok_a:
-        r = _cli("crea", "cliente-c", "--token", tok_a)
+        # Con "=" e non con lo spazio: un token generato puo' iniziare con
+        # '-', e argparse lo leggerebbe come un'opzione invece che come valore.
+        r = _cli("crea", "cliente-c", f"--token={tok_a}")
         check("lo stesso token API non si riusa in un'altra istanza",
               r.returncode != 0 and "gia' usato" in r.stderr,
               f"{r.returncode} {r.stderr[-300:]}")

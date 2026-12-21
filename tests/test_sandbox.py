@@ -86,7 +86,19 @@ if os.name != "nt":
                 "ORCHESTRA_BWRAP": "/percorso/inesistente/bwrap"})
     if sys.platform.startswith("linux"):
         motivo = sandbox.motivo_non_disponibile()
-        check("il motivo nomina bubblewrap", "bubblewrap" in motivo, motivo)
+        check("un ORCHESTRA_BWRAP errato si spiega nel motivo",
+              "ORCHESTRA_BWRAP" in motivo and "inesistente" in motivo,
+              motivo)
+        # Senza override il motivo deve nominare il pacchetto: qui bwrap
+        # puo' esserci, quindi si simula la sua assenza per un istante.
+        _bwrap_vero = sandbox._bwrap
+        sandbox._bwrap = lambda: ""
+        _metti_env({"ORCHESTRA_BWRAP": None})
+        motivo_senza = sandbox.motivo_non_disponibile()
+        sandbox._bwrap = _bwrap_vero
+        _metti_env({"ORCHESTRA_BWRAP": "/percorso/inesistente/bwrap"})
+        check("senza bubblewrap il motivo lo nomina",
+              "bubblewrap" in motivo_senza, motivo_senza)
         try:
             sandbox.popen(["true"], radice=_TMP_DATI)
             rifiutato = False
