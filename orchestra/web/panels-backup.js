@@ -29,6 +29,66 @@ function backupChiavi() {
   return c ? !!c.checked : true;
 }
 
+function backupTestoUltimo(u) {
+  if (!u) return "";
+  if (u.ok === false) {
+    return "Ultimo ripristino non riuscito: " + (u.errore || "errore")
+      + (u.quando ? " (" + String(u.quando).replace("T", " ") + ")" : "");
+  }
+  let t = "Ultimo ripristino: " + (u.ripristinati || 0) + " file ripristinati in "
+    + (u.profilo || u.dati || "installazione corrente") + ".";
+  if (u.chiavi) t += " Ripristinate anche le chiavi.";
+  if (u.sicurezza) t += " Stato precedente salvato in " + u.sicurezza + ".";
+  if (u.quando) t += " (" + String(u.quando).replace("T", " ") + ")";
+  return t;
+}
+
+function backupUltimo(u) {
+  const box = $("backup-ultimo-ripristino");
+  if (box) box.textContent = backupTestoUltimo(u);
+}
+
+function backupScarica(percorso) {
+  if (!percorso) return;
+  window.location.href = "/api/backup/scarica?archivio=" + encodeURIComponent(percorso);
+}
+
+function backupMostraDownload(esiti) {
+  const box = $("backup-scarica-ultimo");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const e of esiti || []) {
+    if (!e || e.esito === "errore" || !e.percorso) continue;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ghost";
+    const nome = e.nome || String(e.percorso).split(/[\\/]/).pop();
+    b.textContent = "Scarica " + nome + " (" + backupNumero(e.byte) + ")";
+    b.onclick = () => backupScarica(e.percorso);
+    box.appendChild(b);
+  }
+}
+
+function backupPopolaProfili(installazioni) {
+  const sel = $("backup-carica-profilo");
+  if (!sel) return;
+  const scelto = sel.value;
+  sel.innerHTML = "";
+  for (const v of installazioni) {
+    const opt = document.createElement("option");
+    opt.value = v.dati;
+    opt.textContent = (v.percorso || v.dati)
+      + (v.corrente ? " (questa installazione)" : "");
+    sel.appendChild(opt);
+  }
+  if (scelto && installazioni.some((v) => v.dati === scelto)) {
+    sel.value = scelto;
+  } else {
+    const qui = installazioni.find((v) => v.corrente);
+    if (qui) sel.value = qui.dati;
+  }
+}
+
 async function caricaBackup() {
   const elenco = $("backup-elenco");
   const archiviBox = $("backup-archivi");
@@ -49,6 +109,13 @@ async function caricaBackup() {
   elenco.innerHTML = "";
   const corrente = d.corrente || "";
   const installazioni = d.installazioni || [];
+  backupUltimo(d.ultimo_ripristino);
+  backupPopolaProfili(installazioni);
+  const notaCarica = $("backup-carica-limite");
+  if (notaCarica && d.max_caricamento_mb) {
+    notaCarica.textContent = "File .zip fino a " + d.max_caricamento_mb
+      + " MB. L'archivio viene controllato prima di essere aggiunto.";
+  }
   if (!installazioni.length) {
     elenco.textContent = "Nessuna installazione trovata.";
     return;
@@ -103,8 +170,8 @@ async function caricaBackup() {
   if (!archivi.length) {
     const vuoto = document.createElement("p");
     vuoto.className = "small dim";
-    vuoto.textContent = "Nessun archivio: salva un'installazione, o copia uno zip "
-                      + "in una cartella backup.";
+    vuoto.textContent = "Nessun archivio: salva un'installazione, carica uno zip "
+                      + "o copialo in una cartella backup.";
     archiviBox.appendChild(vuoto);
     return;
   }
@@ -144,19 +211,17 @@ async function caricaBackup() {
 
     const barra = document.createElement("div");
     barra.className = "backup-barra";
-    if (corrente && a.dati === corrente) {
-      // Il ripristino dell'installazione in uso va fatto a server chiuso: le connessioni sqlite restano aperte, e
-      // sostituire i file sotto chi scrive e' peggio che non ripristinare.
-      const nota = document.createElement("span");
-      nota.className = "small dim";
-      nota.textContent = "installazione in uso: ferma Orchestra e usa "
-                       + "orchestra restore da terminale";
-      barra.appendChild(nota);
-    } else {
+    if (!a.rotto) {
+      const scarica = document.createElement("button");
+      scarica.className = "ghost";
+      scarica.textContent = "Scarica";
+      scarica.onclick = () => backupScarica(a.percorso);
+      barra.appendChild(scarica);
       const ripristina = document.createElement("button");
       ripristina.className = "ghost";
       ripristina.textContent = "Ripristina";
-      ripristina.onclick = () => backupRipristina(a, ripristina);
+      const inUso = !!corrente && a.dati === corrente;
+      ripristina.onclick = () => backupRipristina(a, ripristina, inUso);
       barra.appendChild(ripristina);
     }
     riga.appendChild(barra);
@@ -167,6 +232,7 @@ async function caricaBackup() {
 
 async function backupCrea(profilo, bottone) {
   if (bottone) bottone.disabled = true;
+  backupMostraDownload([]);
   backupEsito("Salvataggio in corso…");
   try {
     const r = await fetch("/api/backup/crea", {
@@ -185,6 +251,7 @@ async function backupCrea(profilo, bottone) {
       return;
     }
     backupEsito("Salvato in " + e.percorso + " (" + backupNumero(e.byte) + ").");
+    backupMostraDownload([e]);
     await caricaBackup();
   } catch (e) {
     backupEsito("Errore di rete: " + e);
@@ -195,6 +262,7 @@ async function backupCrea(profilo, bottone) {
 
 async function backupTutte(bottone) {
   if (bottone) bottone.disabled = true;
+  backupMostraDownload([]);
   backupEsito("Salvataggio di tutte le installazioni…");
   try {
     const r = await fetch("/api/backup/crea", {
@@ -216,6 +284,7 @@ async function backupTutte(bottone) {
         male.map((e) => (e.profilo || e.dati) + " (" + (e.errore || "") + ")").join(", ");
     }
     backupEsito(testo);
+    backupMostraDownload(esiti);
     await caricaBackup();
   } catch (e) {
     backupEsito("Errore di rete: " + e);
@@ -224,12 +293,75 @@ async function backupTutte(bottone) {
   }
 }
 
-async function backupRipristina(archivio, bottone) {
+async function backupCarica(bottone) {
+  const input = $("backup-carica-file");
+  const sel = $("backup-carica-profilo");
+  const file = input && input.files && input.files[0];
+  if (!file) {
+    backupEsito("Scegli prima un file .zip da caricare.");
+    return;
+  }
+  if (!/\.zip$/i.test(file.name || "")) {
+    backupEsito("Il file deve essere un archivio .zip.");
+    return;
+  }
+  if (bottone) bottone.disabled = true;
+  backupEsito("Caricamento di " + file.name + " in corso…");
+  try {
+    const q = new URLSearchParams();
+    q.set("profilo", sel ? sel.value : "");
+    q.set("nome", file.name || "backup.zip");
+    const r = await fetch("/api/backup/carica?" + q.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/zip" },
+      body: file,
+    });
+    const d = await r.json();
+    if (d.error) {
+      backupEsito("Errore: " + d.error);
+      return;
+    }
+    const a = d.archivio || {};
+    backupEsito("Caricato " + (a.nome || file.name) + " (" + backupNumero(a.byte)
+      + "). Ora premi «Ripristina».");
+    if (input) input.value = "";
+    await caricaBackup();
+  } catch (e) {
+    backupEsito("Errore di rete: " + e);
+  } finally {
+    if (bottone) bottone.disabled = false;
+  }
+}
+
+async function backupAttendiRiavvio() {
+  // Il ripristino dell'istanza in uso si applica mentre il server riparte:
+  // si aspetta che risponda di nuovo, poi si rilegge l'esito.
+  for (let i = 0; i < 60; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const r = await fetch("/api/backup", { cache: "no-store" });
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (!d || !d.ok) continue;
+      await caricaBackup();
+      backupEsito(d.ultimo_ripristino
+        ? backupTestoUltimo(d.ultimo_ripristino)
+        : "Orchestra è ripartita.");
+      return;
+    } catch (e) {
+      // il server e' ancora chiuso per il riavvio: si riprova
+    }
+  }
+  backupEsito("Orchestra non ha risposto entro un minuto: ricarica la pagina fra poco.");
+}
+
+async function backupRipristina(archivio, bottone, inUso) {
   const dove = archivio.profilo || archivio.dati || "l'installazione corrente";
   const conferma = window.confirm(
     "Ripristinare " + archivio.nome + "?\n\n" +
     "I dati di " + dove + " vengono sostituiti da quelli dell'archivio.\n" +
-    "Prima di toccare, Orchestra salva lo stato attuale nella cartella backup.");
+    "Prima di toccare, Orchestra salva lo stato attuale nella cartella backup." +
+    (inUso ? "\n\nE' l'installazione in uso: dopo il ripristino Orchestra si riavvierà da sola." : ""));
   if (!conferma) return;
   if (bottone) bottone.disabled = true;
   backupEsito("Ripristino in corso…");
@@ -246,6 +378,11 @@ async function backupRipristina(archivio, bottone) {
     const d = await r.json();
     if (d.error) {
       backupEsito("Errore: " + d.error);
+      return;
+    }
+    if (d.riavvio) {
+      backupEsito("Ripristino programmato: Orchestra si sta riavviando…");
+      await backupAttendiRiavvio();
       return;
     }
     let testo = d.ripristinati + " file ripristinati in " + (d.profilo || d.dati) + ".";
@@ -266,4 +403,6 @@ async function backupRipristina(archivio, bottone) {
   if (aggiorna) on(aggiorna, "click", caricaBackup);
   const tutte = $("backup-tutte");
   if (tutte) on(tutte, "click", () => backupTutte(tutte));
+  const carica = $("backup-carica");
+  if (carica) on(carica, "click", () => backupCarica(carica));
 })();

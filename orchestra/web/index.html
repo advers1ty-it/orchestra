@@ -761,10 +761,24 @@
           </div>
           <div id="backup-elenco" class="backup-elenco"></div>
           <div id="backup-esito" class="opzioni-nota" role="status"></div>
+          <div id="backup-scarica-ultimo" class="backup-barra"></div>
+          <div class="backup-carica">
+            <h4>Carica un archivio</h4>
+            <p class="opzioni-nota">Scegli l'installazione di destinazione e lo zip dal computer.
+              Serve per ripristinare su un server (per esempio una VPS) senza copiare file a mano.</p>
+            <div class="goal-bar-inner">
+              <select id="backup-carica-profilo" title="Installazione di destinazione"></select>
+              <input type="file" id="backup-carica-file" accept=".zip,application/zip">
+              <button id="backup-carica" class="ghost">Carica zip</button>
+            </div>
+            <p class="opzioni-nota" id="backup-carica-limite"></p>
+          </div>
           <h4 style="margin-top:16px">Archivi presenti</h4>
           <p class="opzioni-nota">Un ripristino salva prima lo stato attuale, poi sovrascrive.
-            Dopo, riavvia Orchestra: i dati si leggono all'avvio.</p>
+            Se ripristini l'installazione in uso, Orchestra si riavvia da sola e applica
+            il ripristino all'avvio.</p>
           <div id="backup-archivi" class="backup-archivi"></div>
+          <div id="backup-ultimo-ripristino" class="opzioni-nota" role="status"></div>
         </section>
 
       </div>

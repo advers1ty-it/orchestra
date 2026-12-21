@@ -6,10 +6,13 @@ senza lasciare mezzi dati. Per questo il test apre il .db ripristinato e
 ci legge una riga, invece di controllare solo i nomi.
 """
 
+import io
+import json
 import os
 import sqlite3
 import sys
 import tempfile
+import urllib.parse
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -199,7 +202,6 @@ except RuntimeError as e:
     check("home vuota segnalata", "niente da salvare" in str(e), str(e))
 
 print("[9] piu' installazioni: elenco per percorso, e scelta quale salvare")
-import json  # noqa: E402
 import orchestra.dati as dati_mod  # noqa: E402
 
 base = tempfile.mkdtemp(prefix="orch-base-")
@@ -410,6 +412,215 @@ try:
           str(scritto))
 finally:
     os.environ.pop("ORCHESTRA_HOME", None)
+
+print("\n[11] caricamento e download dal pannello")
+casa11 = casa_nuova()
+_prepara(casa11)
+primo = bkp.crea("", con_chiavi=False)["percorso"]
+copia = os.path.join(casa11, "arrivo.zip")
+with open(primo, "rb") as src, open(copia, "wb") as dst:
+    dst.write(src.read())
+info = bkp.salva_archivio_caricato(copia, "mio-backup.zip")
+cartella11 = os.path.join(casa11, "backup")
+check("lo zip caricato entra nella cartella backup",
+      os.path.isfile(info["percorso"])
+      and os.path.dirname(info["percorso"]) == cartella11,
+      str(info))
+check("il nome viene ripulito e resta .zip",
+      info["nome"] == "mio-backup.zip", info["nome"])
+check("lo zip caricato compare nell'elenco",
+      any(a["percorso"] == info["percorso"] for a in bkp.archivi()))
+check("lo zip caricato si rilegge", bkp.valida_archivio(info["percorso"])["file"] >= 2)
+# Stesso nome di nuovo: non si sovrascrive l'archivio precedente.
+copia2 = os.path.join(casa11, "arrivo2.zip")
+with open(primo, "rb") as src, open(copia2, "wb") as dst:
+    dst.write(src.read())
+info2 = bkp.salva_archivio_caricato(copia2, "mio-backup.zip")
+check("un secondo caricamento con lo stesso nome non sovrascrive",
+      info2["nome"] == "mio-backup-2.zip"
+      and os.path.isfile(info["percorso"]), info2["nome"])
+
+straniero11 = os.path.join(casa11, "straniero.zip")
+with zipfile.ZipFile(straniero11, "w") as z:
+    z.writestr("x.txt", "x")
+try:
+    bkp.salva_archivio_caricato(straniero11, "straniero.zip")
+    check("zip senza manifesto rifiutato al caricamento", False)
+except RuntimeError as e:
+    check("zip senza manifesto rifiutato al caricamento",
+          "MANIFEST" in str(e), str(e))
+check("il file rifiutato non entra negli archivi",
+      not any(a["nome"] == "straniero.zip" for a in bkp.archivi()))
+cattivo11 = os.path.join(casa11, "cattivo11.zip")
+with zipfile.ZipFile(cattivo11, "w") as z:
+    z.writestr("MANIFEST.json", '{"formato": 1, "versione": "x"}')
+    z.writestr("dati/../fuggito.txt", "no")
+try:
+    bkp.valida_archivio(cattivo11)
+    check("zip con percorso che esce rifiutato al caricamento", False)
+except RuntimeError as e:
+    check("zip con percorso che esce rifiutato al caricamento",
+          "percorso non valido" in str(e), str(e))
+
+from orchestra import rotte_backup  # noqa: E402
+
+
+class _FintoDownload:
+    def __init__(self, query):
+        self.path = "/api/backup/scarica?" + query
+        self.out = None
+        self.code = None
+        self.headers_out = {}
+        self.wfile = io.BytesIO()
+
+    def _json(self, obj, code=200):
+        self.out, self.code = obj, code
+
+    def send_response(self, code):
+        self.code = code
+
+    def send_header(self, nome, valore):
+        self.headers_out[nome.lower()] = valore
+
+    def end_headers(self):
+        pass
+
+
+finto = _FintoDownload("archivio=" + urllib.parse.quote(info["percorso"]))
+rotte_backup.RotteBackup._r_get_backup_scarica(
+    finto, "/api/backup/scarica", {}, None)
+with open(info["percorso"], "rb") as src:
+    atteso_zip = src.read()
+check("download: risponde 200", finto.code == 200, f"{finto.code} {finto.out}")
+check("download: manda lo stesso zip", finto.wfile.getvalue() == atteso_zip)
+check("download: e' un allegato zip",
+      finto.headers_out.get("content-type") == "application/zip"
+      and "attachment" in finto.headers_out.get("content-disposition", ""),
+      str(finto.headers_out))
+finto2 = _FintoDownload("archivio=" + urllib.parse.quote(straniero11))
+rotte_backup.RotteBackup._r_get_backup_scarica(
+    finto2, "/api/backup/scarica", {}, None)
+check("download: un file fuori elenco viene rifiutato",
+      finto2.code == 400 and "error" in (finto2.out or {}), str(finto2.out))
+
+
+class _FintoUpload:
+    def __init__(self, corpo, profilo="", nome="da-browser.zip"):
+        self.path = "/api/backup/carica?" + urllib.parse.urlencode(
+            {"profilo": profilo, "nome": nome})
+        self.headers = {"Content-Length": str(len(corpo))}
+        self.rfile = io.BytesIO(corpo)
+        self.out = None
+        self.code = None
+        self.close_connection = False
+
+    def _json(self, obj, code=200):
+        self.out, self.code = obj, code
+
+
+finto_up = _FintoUpload(atteso_zip, profilo=casa11, nome="da-browser.zip")
+rotte_backup.RotteBackup._r_post_backup_carica(
+    finto_up, "/api/backup/carica", {}, None)
+archivio_up = (finto_up.out or {}).get("archivio") or {}
+check("carica: risponde 200 con l'archivio",
+      finto_up.code == 200 and (finto_up.out or {}).get("ok") is True
+      and archivio_up.get("nome") == "da-browser.zip", str(finto_up.out))
+check("carica: lo mette nella cartella backup dell'installazione",
+      os.path.dirname(str(archivio_up.get("percorso") or "")) == cartella11,
+      str(archivio_up))
+finto_up2 = _FintoUpload(b"non sono uno zip", profilo=casa11, nome="rotto.zip")
+rotte_backup.RotteBackup._r_post_backup_carica(
+    finto_up2, "/api/backup/carica", {}, None)
+check("carica: un file non zip viene rifiutato",
+      finto_up2.code == 400
+      and "zip" in str((finto_up2.out or {}).get("error", "")), str(finto_up2.out))
+check("carica: nessun temporaneo lasciato nella cartella",
+      not any(n.startswith(".carica-") for n in os.listdir(cartella11)),
+      str(os.listdir(cartella11)))
+
+print("\n[12] ripristino web dell'istanza in uso: si applica al riavvio")
+casa12 = casa_nuova()
+_prepara(casa12)
+with open(bkp.ENV_PATH, "w", encoding="utf-8") as f:
+    f.write("ORCHESTRA_PROVIDER=prima\n")
+archivio12 = bkp.crea("", con_chiavi=True)["percorso"]
+with open(os.path.join(casa12, "memory.md"), "w", encoding="utf-8") as f:
+    f.write("memoria cambiata dopo il backup\n")
+with open(bkp.ENV_PATH, "w", encoding="utf-8") as f:
+    f.write("ORCHESTRA_PROVIDER=dopo\n")
+class _AppFinta:
+    session = None
+
+    def __init__(self):
+        self.riavvio = 0
+        self.manutenzione = False
+
+    def _prende_manutenzione(self):
+        self.manutenzione = True
+        return True
+
+    def _programma_riavvio(self):
+        self.riavvio += 1
+
+    def _lascia_manutenzione(self):
+        self.manutenzione = False
+
+
+class _FintoRipristino:
+    def __init__(self, app):
+        self.app = app
+        self.out = None
+        self.code = None
+
+    def _json(self, obj, code=200):
+        self.out, self.code = obj, code
+
+
+app12 = _AppFinta()
+finto_rip = _FintoRipristino(app12)
+rotte_backup.RotteBackup._r_post_backup_ripristina(
+    finto_rip, "/api/backup/ripristina",
+    {"archivio": archivio12, "profilo": "", "con_chiavi": True}, None)
+check("l'istanza in uso programma il riavvio invece di rifiutare",
+      finto_rip.code == 200 and (finto_rip.out or {}).get("riavvio") is True
+      and app12.riavvio == 1, str(finto_rip.out))
+check("la rotta lascia la richiesta di ripristino pronta",
+      os.path.isfile(os.path.join(casa12, bkp.PENDENTE)))
+bkp.annulla_ripristino_pendente()
+programma = bkp.programma_ripristino(archivio12, con_chiavi=True)
+check("la richiesta di ripristino viene scritta",
+      os.path.isfile(os.path.join(casa12, bkp.PENDENTE))
+      and programma["nome"] == os.path.basename(archivio12), str(programma))
+applicato = bkp.applica_ripristino_pendente()
+check("il ripristino in sospeso si applica",
+      bool(applicato) and applicato.get("ok") is True
+      and applicato.get("ripristinati", 0) >= 2, str(applicato))
+with open(os.path.join(casa12, "memory.md"), encoding="utf-8") as f:
+    check("la memoria torna quella del backup",
+          "ricordo questo" in f.read())
+with open(bkp.ENV_PATH, encoding="utf-8") as f:
+    check("con le chiavi torna anche il .env",
+          "ORCHESTRA_PROVIDER=prima" in f.read())
+check("la richiesta viene consumata",
+      not os.path.exists(os.path.join(casa12, bkp.PENDENTE)))
+check("la sicurezza esiste",
+      os.path.isfile(str((applicato or {}).get("sicurezza") or "")))
+ultimo = bkp.ultimo_ripristino()
+check("l'ultimo esito si rilegge dal pannello",
+      bool(ultimo) and ultimo.get("ok") is True
+      and ultimo.get("ripristinati") == (applicato or {}).get("ripristinati"),
+      str(ultimo))
+check("senza richiesta in sospeso non succede nulla",
+      bkp.applica_ripristino_pendente() is None)
+con_errore = os.path.join(casa12, bkp.PENDENTE)
+with open(con_errore, "w", encoding="utf-8") as f:
+    f.write(json.dumps({"archivio": os.path.join(casa12, "manca.zip")}))
+fallito = bkp.applica_ripristino_pendente()
+check("un ripristino in sospeso che fallisce scrive l'errore",
+      bool(fallito) and fallito.get("ok") is False
+      and "non trovato" in str(fallito.get("errore")), str(fallito))
+check("l'errore resta visibile nel pannello",
+      (bkp.ultimo_ripristino() or {}).get("ok") is False)
 
 print(f"\n{_conta} check, {len(_falliti)} falliti")
 if _falliti:

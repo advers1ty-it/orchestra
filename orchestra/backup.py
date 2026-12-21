@@ -43,7 +43,7 @@ from typing import Any
 from . import __version__
 from .dati import SEGNAPOSTO, cartella_dati, installazioni
 from .percorsi import percorso_env
-from .segreti import rendi_privato, scrivi_privato_bytes
+from .segreti import rendi_privato, scrivi_privato, scrivi_privato_bytes
 
 # Override del percorso .env per i test; vuoto = .env dell'istanza.
 ENV_PATH = ""
@@ -63,6 +63,14 @@ FORMATO = 1
 JOURNAL = ("-wal", "-shm", "-journal")
 
 ESTENSIONI_DB = (".db", ".sqlite3")
+
+# Tetto del caricamento web e di quanto puo' espandersi lo zip aperto: un
+# archivio molto compresso non deve riempire il disco del server.
+MAX_ARCHIVIO = 512 * 1024 * 1024
+MAX_ESTRATTI = 2 * 1024 * 1024 * 1024
+
+PENDENTE = "ripristino_pendente.json"
+ESITO_RIPRISTINO = "ripristino_esito.json"
 
 
 class InstallazioneSconosciuta(RuntimeError):
@@ -324,6 +332,7 @@ def crea(destinazione: str = "", *, con_chiavi: bool = True,
 
     return {
         "percorso": destinazione,
+        "nome": os.path.basename(destinazione),
         "file": len(voci),
         "byte": os.path.getsize(destinazione),
         "con_chiavi": manifesto["con_chiavi"],
@@ -434,6 +443,197 @@ def archivio_ammesso(percorso: str) -> bool:
         if ammesso and os.path.normcase(ammesso) == os.path.normcase(p):
             return True
     return False
+
+
+def valida_archivio(percorso: str) -> dict[str, Any]:
+    """Controlla che lo zip sia un backup apribile, senza toccare i dati."""
+    percorso = os.path.abspath(os.path.expanduser(percorso))
+    if not os.path.isfile(percorso):
+        raise RuntimeError(f"archivio non trovato: {percorso}")
+    try:
+        with zipfile.ZipFile(percorso) as z:
+            manifesto = _manifesto(z)
+            dati: list[str] = []
+            for nome in z.namelist():
+                if nome in ("MANIFEST.json", "config/.env"):
+                    continue
+                if not nome.startswith("dati/") or not _sicuro(nome):
+                    raise RuntimeError(
+                        f"l'archivio contiene un percorso non valido: {nome!r}")
+                if os.path.basename(nome) not in (SEGNAPOSTO, ".env"):
+                    dati.append(nome)
+            if not dati:
+                raise RuntimeError("l'archivio non contiene dati")
+            totale = sum(max(0, int(i.file_size or 0))
+                         for i in z.infolist())
+            if totale > MAX_ESTRATTI:
+                raise RuntimeError(
+                    "l'archivio aperto supera il limite di "
+                    f"{MAX_ESTRATTI // (1024 * 1024)} MB")
+            try:
+                rotto = z.testzip()
+            except Exception as e:  # noqa: BLE001 - zip corrotto o cifrato
+                raise RuntimeError(f"l'archivio e' danneggiato: {e}") from None
+            if rotto:
+                raise RuntimeError(f"l'archivio e' danneggiato: {rotto}")
+    except zipfile.BadZipFile:
+        raise RuntimeError("questo file non e' un archivio zip valido") from None
+    return {
+        "versione": str(manifesto.get("versione") or ""),
+        "creato": str(manifesto.get("creato") or ""),
+        "con_chiavi": bool(manifesto.get("con_chiavi")),
+        "file": len(dati),
+    }
+
+
+def salva_archivio_caricato(percorso_temp: str, nome: str = "",
+                            installazione: str | None = None
+                            ) -> dict[str, Any]:
+    """Valida uno zip caricato e lo mette fra gli archivi dell'installazione."""
+    destinazione_dati = _dati(installazione)
+    valida_archivio(percorso_temp)
+    base = os.path.join(destinazione_dati, "backup")
+    os.makedirs(base, exist_ok=True)
+    originale = os.path.basename((nome or "").replace("\\", "/")).strip()
+    if not originale:
+        originale = "backup.zip"
+    if not originale.lower().endswith(".zip"):
+        originale += ".zip"
+    etichetta = _nome_sicuro(originale[:-4]) + ".zip"
+    destinazione = _nome_libero(os.path.join(base, etichetta))
+    os.replace(percorso_temp, destinazione)
+    rendi_privato(destinazione)
+    voce = _voce(destinazione_dati)
+    return {
+        **_info_archivio(destinazione),
+        "installazione": voce.get("id") or "",
+        "profilo": voce.get("percorso") or destinazione_dati,
+        "dati": destinazione_dati,
+    }
+
+
+def _attendi_processo_vecchio(pid: Any) -> None:
+    """Su Windows il nuovo processo puo' partire prima che il vecchio esca.
+
+    Aspettare che il pid che ha chiesto il ripristino sia finito evita di
+    sostituire i file mentre il vecchio processo ha ancora aperti i
+    database. Su POSIX `execv` tiene lo stesso pid, quindi non si aspetta.
+    """
+    try:
+        vecchio = int(pid or 0)
+    except (TypeError, ValueError):
+        return
+    if vecchio <= 0 or vecchio == os.getpid() or os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        handle = k32.OpenProcess(0x00100000, False, vecchio)
+        if handle:
+            try:
+                k32.WaitForSingleObject(handle, 10000)
+            finally:
+                k32.CloseHandle(handle)
+    except Exception:  # noqa: BLE001 - l'attesa e' una precauzione
+        return
+
+
+def programma_ripristino(archivio: str, *, con_chiavi: bool = False
+                         ) -> dict[str, Any]:
+    """Segna un ripristino da applicare al prossimo avvio del server.
+
+    L'installazione in uso non si tocca a server acceso: i database sono
+    aperti. Il pannello scrive questa richiesta, riavvia Orchestra, e il
+    processo nuovo ripristina prima di aprire qualsiasi cosa.
+    """
+    archivio = os.path.abspath(os.path.expanduser(archivio))
+    info = valida_archivio(archivio)
+    cartella = cartella_dati()
+    os.makedirs(cartella, exist_ok=True)
+    richiesta = {
+        "archivio": archivio,
+        "con_chiavi": bool(con_chiavi),
+        "pid": os.getpid(),
+        "quando": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    scrivi_privato(os.path.join(cartella, PENDENTE),
+                   json.dumps(richiesta, ensure_ascii=False, indent=2))
+    return {
+        "archivio": archivio,
+        "nome": os.path.basename(archivio),
+        "con_chiavi": bool(con_chiavi),
+        "versione": info.get("versione", ""),
+        "creato": info.get("creato", ""),
+    }
+
+
+def annulla_ripristino_pendente() -> None:
+    try:
+        os.remove(os.path.join(cartella_dati(), PENDENTE))
+    except OSError:
+        pass
+
+
+def _scrivi_esito_ripristino(cartella: str, record: dict[str, Any]) -> None:
+    try:
+        scrivi_privato(os.path.join(cartella, ESITO_RIPRISTINO),
+                       json.dumps(record, ensure_ascii=False, indent=2))
+    except OSError:
+        pass
+
+
+def applica_ripristino_pendente() -> dict[str, Any] | None:
+    """Applica il ripristino chiesto dal pannello, prima di aprire i DB."""
+    cartella = cartella_dati()
+    marker = os.path.join(cartella, PENDENTE)
+    if not os.path.isfile(marker):
+        return None
+    richiesta: Any = None
+    errore_lettura = ""
+    try:
+        with open(marker, encoding="utf-8") as f:
+            richiesta = json.load(f)
+    except (OSError, ValueError) as e:
+        errore_lettura = str(e)
+    quando = time.strftime("%Y-%m-%dT%H:%M:%S")
+    if isinstance(richiesta, dict) and richiesta.get("archivio"):
+        _attendi_processo_vecchio(richiesta.get("pid"))
+    try:
+        os.remove(marker)
+    except OSError:
+        pass
+    if not isinstance(richiesta, dict) or not richiesta.get("archivio"):
+        record: dict[str, Any] = {
+            "ok": False, "quando": quando,
+            "errore": "richiesta di ripristino illeggibile"
+            + (f": {errore_lettura}" if errore_lettura else ""),
+        }
+    else:
+        try:
+            esito = ripristina(str(richiesta["archivio"]),
+                               con_chiavi=bool(richiesta.get("con_chiavi")),
+                               installazione=None)
+            campi = ("ripristinati", "chiavi", "chiavi_saltate",
+                     "sicurezza", "versione", "creato", "da",
+                     "profilo", "dati")
+            record = {"ok": True, "quando": quando,
+                      **{k: esito.get(k) for k in campi}}
+        except Exception as e:  # noqa: BLE001 - l'errore va scritto, non perso
+            record = {"ok": False, "quando": quando, "errore": str(e)}
+    _scrivi_esito_ripristino(cartella, record)
+    return record
+
+
+def ultimo_ripristino() -> dict[str, Any] | None:
+    """L'esito dell'ultimo ripristino web, se ce n'e' stato uno."""
+    percorso = os.path.join(cartella_dati(), ESITO_RIPRISTINO)
+    try:
+        with open(percorso, encoding="utf-8") as f:
+            dati = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return dati if isinstance(dati, dict) else None
 
 
 # ---------------------------------------------------------------------------

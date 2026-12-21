@@ -5854,11 +5854,16 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
             s = self._need_session()
             if s is None:
                 return
+        if metodo == "POST" and path == "/api/backup/carica":
+            # Lo zip caricato arriva grezzo, non in JSON: lo legge a pezzi
+            # il gestore della rotta, che lo scrive in un temporaneo.
+            self._instrada(metodo, path, {}, s)
+            return
         try:
-            # /api/allega e' l'unica rotta che puo' ricevere un file:
-            # solo li si permette un corpo grande. Su /api/send il
-            # tetto resta quello dei prompt, e gli allegati che vi
-            # arrivano hanno gia' passato i controlli.
+            # /api/allega riceve file in base64 dentro il JSON: solo li
+            # si permette un corpo grande. Su /api/send il tetto resta
+            # quello dei prompt, e gli allegati che vi arrivano hanno
+            # gia' passato i controlli.
             body = self._body(per_allegato=(path == "/api/allega"))
         except ValueError as e:
             self._json({"error": str(e)}, 400)
@@ -6115,6 +6120,30 @@ def serve(host: str = "127.0.0.1", port: int = 8737, *, open_browser: bool = Tru
         print("  HTTP locale: il TLS deve terminare sul reverse proxy "
               "dichiarato con --proxy. Non esporre questa porta.",
               file=sys.stderr)
+
+    # Un ripristino chiesto dal pannello per l'installazione in uso si
+    # applica qui, prima che l'app apra database e storico: il processo
+    # precedente si e' gia' sostituito, e i file non sono in uso.
+    try:
+        from . import backup as _bkp
+
+        _esito_ripristino = _bkp.applica_ripristino_pendente()
+    except Exception as e:  # noqa: BLE001 - l'avvio non deve morire
+        _esito_ripristino = None
+        print(f"  ripristino pendente non applicato: "
+              f"{type(e).__name__}: {e}", file=sys.stderr, flush=True)
+    if _esito_ripristino:
+        if _esito_ripristino.get("ok"):
+            print(f"  ripristino applicato: "
+                  f"{_esito_ripristino.get('ripristinati', 0)} file "
+                  f"in {_esito_ripristino.get('profilo') or _esito_ripristino.get('dati')}",
+                  flush=True)
+            if _esito_ripristino.get("chiavi"):
+                print("  ripristinate anche le chiavi", flush=True)
+        else:
+            print(f"  ripristino non riuscito: "
+                  f"{_esito_ripristino.get('errore')}",
+                  file=sys.stderr, flush=True)
 
     app = OrchestraApp.create(remoto_attivo=remoto_attivo)
     app.schema = schema

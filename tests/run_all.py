@@ -80,6 +80,9 @@ SUITES = [
     # consistente anche con il WAL, e che il ripristino rimetta i file
     # senza uscire dalla cartella dati.
     ("backup", "test_backup.py", True),
+    # Backup dal pannello con server vero: caricare uno zip, scaricarlo e
+    # ripristinare l'istanza in uso con riavvio automatico.
+    ("backup-web", "test_backup_web.py", True),
     # Pulizia dei file temporanei dell'agente: screenshot in una cartella
     # dell'istanza, pulizia automatica all'avvio, tool e registro.
     ("pulizia", "test_pulizia.py", True),
