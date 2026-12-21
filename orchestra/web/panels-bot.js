@@ -4,6 +4,8 @@
 
 let botElenco = [];
 let botScelto = 0;
+// I bot scelti nel campo "Parla con". Il proprio nome non entra mai.
+let botParlaSel = [];
 let botAttivoOra = false;
 // Il timer che guarda se la chat Telegram si e' collegata.
 let tgTimer = null;
@@ -44,15 +46,57 @@ function botNotaLavoro(testo, errore) {
   botNota(testo, errore);
 }
 
+// Parla con: una casella per ogni bot esistente, cosi' non serve
+// ricordarsi i nomi. Il bot che si sta modificando non compare: un bot
+// non puo' parlare con se stesso.
+function disegnaParla() {
+  const box = $("bot-parla");
+  if (!box) return;
+  box.innerHTML = "";
+  const mine = botScelto
+    ? botElenco.find((x) => String(x.id) === String(botScelto))
+    : null;
+  const mio = (mine ? mine.nome : "").toLowerCase();
+  const disponibili = botElenco.filter(
+    (b) => b.nome.toLowerCase() !== mio);
+  if (!disponibili.length) {
+    const p = document.createElement("span");
+    p.className = "small dim";
+    p.textContent = botElenco.length
+      ? "serve un altro bot per poter parlare con qualcuno"
+      : "nessun bot da scegliere";
+    box.appendChild(p);
+    return;
+  }
+  for (const b of disponibili) {
+    const etichetta = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = b.nome;
+    cb.checked = botParlaSel.some(
+      (n) => n.toLowerCase() === b.nome.toLowerCase());
+    cb.addEventListener("change", () => {
+      const v = b.nome.toLowerCase();
+      botParlaSel = botParlaSel.filter((n) => n.toLowerCase() !== v);
+      if (cb.checked) botParlaSel.push(b.nome);
+    });
+    const testo = document.createElement("span");
+    testo.textContent = b.nome;
+    etichetta.appendChild(cb);
+    etichetta.appendChild(testo);
+    box.appendChild(etichetta);
+  }
+}
+
 function riempiModuloBot(b) {
   botScelto = b && b.id ? b.id : 0;
+  botParlaSel = ((b && b.parla_con) || []).slice();
   const campi = {
     "bot-nome": b ? b.nome : "",
     "bot-provider": b ? (b.provider || "") : "",
     "bot-modello": b ? (b.modello || "") : "",
     "bot-progetto": b ? (b.progetto || "") : "",
     "bot-profilo": b ? (b.profilo || "") : "",
-    "bot-parla": b ? (b.parla_con || []).join(", ") : "",
     "bot-persona": b ? (b.persona || "") : "",
     "bot-policy-tools": b ? ((b.policy || {}).tools || []).join(", ") : "",
     "bot-policy-nega-tools": b ? ((b.policy || {}).nega_tools || []).join(", ") : "",
@@ -63,6 +107,7 @@ function riempiModuloBot(b) {
     const el = $(id);
     if (el) el.value = valore || "";
   }
+  disegnaParla();
   if (typeof tgSvuotaQr === "function") tgSvuotaQr();
   // Cambiando bot si torna a seguire quello che si sta modificando.
   if (typeof tgScelto !== "undefined") tgScelto = null;
@@ -77,6 +122,7 @@ function svuotaModuloBot() {
 
 function disegnaBot(d) {
   botElenco = d.bots || [];
+  disegnaParla();
   const attivo = d.attivo || null;
   botAttivoOra = !!attivo;
   if (d.principale) {
@@ -322,8 +368,17 @@ function listaDaCampo(id) {
 }
 
 function datiModuloBot() {
-  const parla = ($("bot-parla").value || "")
-    .split(",").map((s) => s.trim()).filter(Boolean);
+  // Solo bot che esistono ancora e non se stesso: un nome rimasto da un
+  // bot eliminato farebbe rifiutare il salvataggio dal server.
+  const esistenti = new Set(botElenco.map((b) => b.nome.toLowerCase()));
+  const mine = botScelto
+    ? botElenco.find((x) => String(x.id) === String(botScelto))
+    : null;
+  const mio = (mine ? mine.nome : "").toLowerCase();
+  const parla = botParlaSel.filter((n) => {
+    const k = n.toLowerCase();
+    return k !== mio && esistenti.has(k);
+  });
   return {
     nome: ($("bot-nome").value || "").trim(),
     provider: $("bot-provider").value || "",

@@ -359,7 +359,25 @@ ORCHESTRA_SANDBOX_RETE=1
 <p>Un bot è un'<b>identità salvata</b>: nome, servizio, modello, persona, progetto e conversazione propri. Si crea da <b>Opzioni → Bot</b> o dal menu identità in testa. Servizio e modello vuoti significano «come l'app»: il bot segue la configurazione principale finché non gliene dai una sua.</p>
 <ul>
   <li>Ogni bot ha una sessione e una cronologia separate, etichettate col suo nome: passare da un bot all'altro non perde la conversazione.</li>
-  <li><b>Parla con</b> decide a chi un bot può chiedere aiuto: vuoto significa nessuno. Un bot che chiede a un altro aspetta la risposta dentro il proprio turno; la profondità è limitata a un livello, quindi il destinatario non può richiamare.</li>
+  <li><b>Parla con</b> decide a chi un bot può chiedere aiuto: in Opzioni → Bot è una lista di caselle, una per ogni bot esistente. Spunta i nomi; senza caselle spuntate il bot non può chiedere a nessuno. Un bot che chiede a un altro aspetta la risposta dentro il proprio turno; la profondità è limitata a un livello, quindi il destinatario non può richiamare.</li>
+</ul>
+
+<h3>Due bot che collaborano</h3>
+<p>Esempio: <b>Scout</b> smista le richieste in fretta, <b>Mentore</b> ragiona sui casi dubbi.</p>
+<ol>
+  <li>In <b>Opzioni → Bot</b> premi <b>Nuovo</b> e crea Scout: un modello piccolo e veloce, profilo <code>base</code>, e in <b>Parla con</b> spunta <b>Mentore</b>. Nella persona scrivi: «Smista e riassumi. Se una richiesta è ambigua, chiedi a Mentore con <code>bot_chiedi</code>. Non inventare.» Salva.</li>
+  <li>Crea Mentore: un modello che ragiona, profilo <code>pieno</code>, e <b>Parla con</b> lasciato vuoto. Nella persona scrivi: «Ricevi solo richieste di Scout. Rispondi in modo breve e deciso, con il motivo.» Salva.</li>
+  <li>Dal menu identità in testa alla chat scegli <b>Scout</b> come bot attivo e mandagli le richieste da smistare.</li>
+  <li>Scout risponde subito sui casi chiari. Su un caso dubbio chiama <code>bot_chiedi</code> con destinatario <code>Mentore</code> e un messaggio con la domanda e il contesto. Mentore lavora col suo modello e la sua conversazione, e restituisce la risposta. Scout la riceve e la mette nella risposta finale.</li>
+</ol>
+<p>Il collegamento va in un senso solo: Scout vede Mentore, Mentore non vede Scout. Se Mentore prova a chiamare qualcuno, lo strumento lo rifiuta lo stesso, perché la profondità è di un livello.</p>
+
+<h3>Lo strumento bot_chiedi: nomi, attesa e costo</h3>
+<ul>
+  <li><b>Nomi</b>: in Opzioni → Bot si spuntano solo bot che esistono; il proprio bot non compare, perché un bot non può parlare con se stesso. Il confronto non distingue maiuscole e minuscole, e il nome viene salvato con la grafia del bot scelto. Chi chiama l'API scrive i nomi separati da virgola. Se un bot viene eliminato, sparisce dalle caselle e il suo nome viene tolto al salvataggio successivo. Se al momento della chiamata il destinatario non è nella lista <b>Parla con</b>, lo strumento risponde con un errore e il bot chiamante deve cavarsela da solo.</li>
+  <li><b>Attesa</b>: il parametro <code>attesa</code> dice per quanti secondi il chiamante aspetta la risposta. Il default è 180 secondi; il minimo è 5 e il massimo 600. Mentre aspetta, il turno del chiamante resta fermo. Se il destinatario sta già lavorando per te, il chiamante aspetta che finisca; se non finisce in tempo, riceve un avviso che il bot è ancora al lavoro e risponde con quello che sa.</li>
+  <li><b>Messaggio</b>: al massimo 6000 caratteri. Passa il contesto che serve a quel bot: cosa deve fare, dove e in che formato. Non la tua conversazione intera.</li>
+  <li><b>Costo</b>: ogni chiamata è un turno pagato sul servizio e sul modello del destinatario, quindi consuma token e budget di quel servizio. Usala solo quando l'altro bot sa o può fare qualcosa che tu non puoi, non per chiedere un parere che sai darti da solo. Un bot non si sveglia da solo e non chiama nessuno senza un turno.</li>
 </ul>
 
 <h3>Cosa può fare un bot</h3>

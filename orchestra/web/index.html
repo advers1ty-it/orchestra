@@ -637,11 +637,11 @@
                 <option value="pieno">pieno</option>
               </select>
             </label>
-            <label>Parla con
-              <input id="bot-parla" type="text"
-                     placeholder="nomi, separati da virgola"
-                     autocomplete="off">
-            </label>
+            <div class="bot-parla-campo">
+              <span class="bot-parla-titolo">Parla con</span>
+              <div id="bot-parla" class="bot-parla-lista"
+                   role="group" aria-label="Parla con"></div>
+            </div>
             <label>Tool consentiti
               <input id="bot-policy-tools" type="text"
                      placeholder="vuoto = quelli del profilo"
