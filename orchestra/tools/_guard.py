@@ -250,6 +250,14 @@ def _kill_tree(pid: int) -> None:
     """
     try:
         if os.name == "nt":
+            # Un processo sandbox si chiude dal suo oggetto PopenAC, che
+            # sa dell'AppContainer e dell'albero; altrimenti taskkill.
+            try:
+                from .. import sandbox as _sandbox
+                if _sandbox.uccidi_pid(pid):
+                    return
+            except Exception:  # noqa: S110, BLE001  # il sandbox puo' non essere caricato
+                pass
             subprocess.run(
                 ["taskkill", "/F", "/T", "/PID", str(pid)],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

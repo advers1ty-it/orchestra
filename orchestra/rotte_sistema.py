@@ -218,9 +218,12 @@ class RotteSistema:
         if comando is None:
             self._json({"error": "dipendenza sconosciuta: " + nome}, 400)
             return
-        # winget impiega piu' di pip (scarica un installer, non un wheel),
-        # e il timeout deve dire la stessa cosa del comando che lancia.
-        timeout = 600 if comando[0] == "winget" else 300
+        # winget scarica un installer, pkexec aspetta la finestra di
+        # autorizzazione e i gestori di pacchetti possono essere lenti:
+        # il timeout deve dire la stessa cosa del comando che lancia.
+        timeout = (600 if comando[0] in (
+            "winget", "pkexec", "sudo", "apt-get", "dnf", "yum",
+            "pacman", "zypper", "apk") else 300)
         try:
             r = subprocess.run(comando, text=True, capture_output=True,
                                timeout=timeout)

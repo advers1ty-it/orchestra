@@ -75,6 +75,8 @@ for frammento, perche in (
     (".local/bin", "registra il comando orchestra"),
     ("applications", "crea il launcher del menu"),
     ("ca-certificates", "spiega come riparare i certificati su Linux"),
+    ("bubblewrap", "installa il backend Linux della sandbox dei comandi"),
+    ("Opzioni -> Dipendenze", "dice dove installare bubblewrap dopo"),
 ):
     check(f"contiene {perche}", frammento in testo, frammento)
 
@@ -96,6 +98,7 @@ if bash:
                        capture_output=True, timeout=30)
     check("installer --help: 0", r.returncode == 0, r.stderr[:300])
     check("--help spiega --no-deps", "--no-deps" in r.stdout, r.stdout[:300])
+    check("--help nomina bubblewrap", "bubblewrap" in r.stdout, r.stdout[:300])
     check("--help spiega --no-sistema", "--no-sistema" in r.stdout, r.stdout[:300])
     r2 = subprocess.run([bash, LAUNCH, "aiuto"], text=True,
                         capture_output=True, timeout=30)

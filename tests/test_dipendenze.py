@@ -95,6 +95,20 @@ check("cloudflared è ancora in elenco, con la sua via",
       str(stato.get("cloudflared")))
 check("le opzionali restano visibili",
       "faster-whisper" in stato, str(sorted(stato)))
+_su_linux = os.name == "posix" and sys.platform.startswith("linux")
+if not _su_linux:
+    check("fuori da Linux bwrap non compare (su Windows c'e' AppContainer)",
+          "bwrap" not in stato, str(sorted(stato)))
+else:
+    check("bwrap e' in elenco con il suo perche'",
+          bool(stato.get("bwrap", {}).get("perche")), str(stato.get("bwrap")))
+    check("bwrap dice se c'e' o va installato",
+          stato.get("bwrap", {}).get("stato") in ("ok", "da installare"),
+          str(stato.get("bwrap")))
+    check("bwrap ha una via o e' manuale",
+          stato.get("bwrap", {}).get("via") in (
+              "sistema", "manuale", "apt-get", "dnf", "yum", "pacman",
+              "zypper", "apk", "pkexec", "sudo"), str(stato.get("bwrap")))
 
 print("\n[4] Il comando di installazione è quello giusto")
 cmd = dep.comando_installazione("Pillow")
@@ -122,6 +136,41 @@ check("faster-whisper accetta anche il nome col trattino basso",
       str(dep.comando_installazione("faster_whisper")))
 check("un nome inventato non inventa un comando",
       dep.comando_installazione("pacchetto-inventato") is None)
+print("\n[4b] bubblewrap: il comando giusto per gestore e privilegi")
+check("apt-get con root",
+      dep._bwrap_comando("apt-get", "root") ==
+      ["apt-get", "install", "-y", "bubblewrap"],
+      str(dep._bwrap_comando("apt-get", "root")))
+check("dnf con pkexec (finestra di autorizzazione)",
+      dep._bwrap_comando("dnf", "pkexec") ==
+      ["pkexec", "dnf", "install", "-y", "bubblewrap"],
+      str(dep._bwrap_comando("dnf", "pkexec")))
+check("pacman con sudo non interattivo",
+      dep._bwrap_comando("pacman", "sudo") ==
+      ["sudo", "-n", "pacman", "-S", "--needed", "--noconfirm", "bubblewrap"],
+      str(dep._bwrap_comando("pacman", "sudo")))
+for gestore in ("apt-get", "dnf", "yum", "pacman", "zypper", "apk"):
+    riga = dep._bwrap_comando(gestore, "root") or []
+    check(f"{gestore}: installa il pacchetto bubblewrap",
+          "bubblewrap" in riga, str(riga))
+check("un gestore sconosciuto non inventa un comando",
+      dep._bwrap_comando("gestore-inventato", "root") is None)
+check("senza privilegi non lancia un'installazione muta",
+      dep._bwrap_comando("apt-get", "") is None)
+with tempfile.TemporaryDirectory() as d:
+    finto = os.path.join(d, "bwrap")
+    with open(finto, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\n")
+    vecchio = os.environ.get("ORCHESTRA_BWRAP")
+    os.environ["ORCHESTRA_BWRAP"] = finto
+    try:
+        check("ORCHESTRA_BWRAP indica un bwrap alternativo",
+              dep._trova_bwrap() == finto, dep._trova_bwrap())
+    finally:
+        if vecchio is None:
+            os.environ.pop("ORCHESTRA_BWRAP", None)
+        else:
+            os.environ["ORCHESTRA_BWRAP"] = vecchio
 
 
 class FintaRotta:

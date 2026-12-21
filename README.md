@@ -85,7 +85,9 @@ Su Linux l'automazione del mouse, della tastiera e delle finestre richiede
 computer dicono cosa manca invece di fallire in silenzio. Il rendering e gli screenshot delle pagine web richiedono Google
 Chrome o Chromium (il fetch testuale funziona lo stesso). La trascrizione
 audio (`faster-whisper`) e `cloudflared` per il tunnel sono opzionali e si
-installano a parte. L'avvio automatico usa `~/.config/autostart`, quindi
+installano a parte. Su Linux la sandbox dei comandi (`ORCHESTRA_SANDBOX=1`
+nel `.env`) richiede `bubblewrap`: l'installer Linux lo propone e si
+installa anche da **Opzioni → Dipendenze**. L'avvio automatico usa `~/.config/autostart`, quindi
 funziona sui desktop che rispettano lo standard XDG (GNOME, KDE, XFCE);
 ogni istanza ha una sua voce, distinta da quella delle altre.
 
@@ -539,9 +541,13 @@ dalla cartella del codice.
 - Lo storico dei turni è in `storico.db`, sempre sul tuo disco.
 - Quello che esce dal computer è solo ciò che serve al modello per
   rispondere: il testo, i file che legge, gli screenshot del browser.
-- La sandbox dei file è una guardia sui percorsi, **non** un container: non
-  far eseguire all'agente comandi che non lanceresti tu. Le policy dei bot
-  restringono cosa può fare, ma girano nello stesso processo.
+- La sandbox dei file è una guardia sui percorsi, **non** un container. In
+  più c'è una sandbox del sistema operativo **opzionale** per i comandi
+  (`ORCHESTRA_SANDBOX=1` nel `.env` dell'istanza o nell'ambiente):
+  bubblewrap su Linux, AppContainer su Windows. Spenta di default; se
+  accesa e il backend manca, il comando viene rifiutato. Dettagli e limiti
+  in `/docs` («La sandbox dei comandi»). Le policy dei bot restringono cosa
+  può fare, ma girano nello stesso processo.
 
 ## Trasparenza (Reg. UE 2024/1689, AI Act)
 

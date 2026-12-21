@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 
+from .. import sandbox
 from ..types import Tool
 from ._guard import (
     _detect_posix_shell,
@@ -52,6 +53,63 @@ def tool_run_shell() -> Tool:
         blocco = verifica_comando(command)
         if blocco:
             return blocco
+
+        if sandbox.attivo():
+            # Sandbox del sistema operativo: un percorso che non passa da
+            # qui quando e' accesa. Se il backend manca il comando NON
+            # parte, e il messaggio dice come rimediare.
+            errore_sb = sandbox.motivo_non_disponibile()
+            if errore_sb:
+                return f"NON ESEGUITO: sandbox non disponibile. {errore_sb}"
+            posix_sb = sandbox.shell_adatta(posix)
+            if posix_sb:
+                argv_sb = [posix_sb, "-lc", command]
+            else:
+                argv_sb = [os.environ.get("COMSPEC") or "cmd.exe",
+                           "/c", command]
+            try:
+                proc_sb = sandbox.popen(
+                    argv_sb, radice=str(_root()), cwd=str(_root()),
+                    env=_sandbox_env(), stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, encoding="utf-8",
+                    errors="replace")
+            except (OSError, RuntimeError) as exc:
+                return f"NON ESEGUITO: avvio in sandbox fallito: {exc}"
+            registra_processo(proc_sb)
+            try:
+                out_sb, err_sb = proc_sb.communicate(timeout=timeout)
+                r_sb = subprocess.CompletedProcess(
+                    argv_sb, proc_sb.returncode, out_sb, err_sb)
+            except subprocess.TimeoutExpired:
+                sandbox.termina(proc_sb)
+                try:
+                    proc_sb.wait(timeout=5)
+                except Exception:  # noqa: S110, BLE001  # gia' terminato da termina()
+                    pass
+                return (f"TIMEOUT dopo {timeout}s: comando interrotto e "
+                        f"processo terminato")
+            finally:
+                dimentica_processo(proc_sb)
+            if getattr(proc_sb, "_orchestra_interrotto", False):
+                return (f"INTERROTTO: comando terminato dalla cancellazione "
+                        f"(exit={r_sb.returncode}).\n"
+                        f"{(r_sb.stdout or '')[:2000]}")
+            out = (r_sb.stdout or "") + (
+                ("\n[stderr]\n" + r_sb.stderr) if r_sb.stderr else "")
+            hint = ""
+            if os.name == "nt":
+                hint = (
+                    "\n\n[nota ambiente: sandbox Windows (AppContainer) con "
+                    "shell cmd.exe, non bash. Usa ' && ' per combinare i "
+                    "comandi, il ';' NON funziona e non segnala errore. "
+                    "Le variabili $VAR non vengono espanse. Git Bash e i "
+                    "comandi MSYS non partono dentro la sandbox.]"
+                )
+            testa = out[:8000]
+            if len(out) > len(testa):
+                testa += (f"\n... [output tagliato: {len(out)} caratteri in "
+                          f"totale, qui i primi {len(testa)}]")
+            return f"exit={r_sb.returncode}\n{testa}{hint}"
 
         shell_cmd = command
         if posix:
@@ -143,15 +201,25 @@ def tool_run_shell() -> Tool:
                       f"totale, qui i primi {len(testa)}]")
         return f"exit={r.returncode}\n{testa}{hint}"
 
+    attiva = sandbox.attivo()
+    posix_desc = sandbox.shell_adatta(posix) if attiva else posix
     desc = ("Runs a shell command and returns stdout, stderr and the exit "
             "code.")
-    if posix:
+    if posix_desc:
         desc += " A POSIX shell is available: ';' works as a separator."
     else:
         desc += (" Careful: on Windows the separator is ' && ', ';' does not "
                  "work.")
-    desc += (" Paths outside the working directory are blocked when they can "
-             "be recognized; this is a best-effort boundary, not an OS sandbox.")
+    if attiva:
+        desc += (" The OS sandbox is ON: the command runs isolated inside the "
+                 "working directory.")
+        if os.name == "nt":
+            desc += (" Inside the sandbox the shell is cmd.exe (Git Bash "
+                     "does not start): commands must use cmd syntax.")
+    else:
+        desc += (" Paths outside the working directory are blocked when they "
+                 "can be recognized; this is a best-effort boundary, not an "
+                 "OS sandbox.")
 
     return Tool(
         name="run_shell",

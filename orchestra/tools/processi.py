@@ -52,6 +52,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import sandbox
 from .. import testo as testo_mod
 from ._guard import (_detect_posix_shell, _kill_tree, _root, _safe_path,
                      _sandbox_env)
@@ -279,13 +280,26 @@ def avvia(comando: str, cwd: str = ".", attesa: float = 2.0) -> dict:
             f"non posso creare la cartella dei log in {_root()}/tmp "
             f"({exc}). Avvia Orchestra da una cartella scrivibile.")}
     log = cartella_log / f"{pid_tool}.log"
+    in_sandbox = sandbox.attivo()
+    if in_sandbox:
+        errore_sb = sandbox.motivo_non_disponibile()
+        if errore_sb:
+            return {"errore": f"sandbox non disponibile: {errore_sb}"}
     posix = _detect_posix_shell()
-    if posix:
+    if in_sandbox:
+        posix_sb = sandbox.shell_adatta(posix)
+        if posix_sb:
+            argv: object = [posix_sb, "-lc", comando]
+        else:
+            argv = [os.environ.get("COMSPEC") or "cmd.exe",
+                    "/c", comando]
+        extra: dict = {}
+    elif posix:
         # Stessa scelta di `run_shell`: niente shell=True con cmd.exe, che
         # tratta i backslash e le virgolette a modo suo e restituisce
         # exit 0 su comandi mai eseguiti.
-        argv: object = [posix, "-lc", comando]
-        extra: dict = {}
+        argv = [posix, "-lc", comando]
+        extra = {}
     else:
         argv = comando
         extra = {"shell": True}
@@ -299,27 +313,35 @@ def avvia(comando: str, cwd: str = ".", attesa: float = 2.0) -> dict:
         # verrebbe mostrato come output del processo nuovo. Il file e'
         # nuovo per questa sessione: si tronca, non si accoda.
         with open(log, "wb", buffering=0) as fh:
-            proc = subprocess.Popen(
-                argv,  # type: ignore[arg-type]
-                cwd=str(cartella),
-                env=_sandbox_env(),
-                # Una pipe vera, non DEVNULL: un REPL o una CLI che chiede
-                # conferma deve poter ricevere una riga da `scrivi`.
-                stdin=subprocess.PIPE,
-                stdout=fh,
-                stderr=subprocess.STDOUT,
-                # Binario di proposito: lo stdin e' una pipe e il testo lo
-                # codifica `scrivi`. Un TextIOWrapper aggiungerebbe un
-                # secondo buffer, e su una scrittura senza a capo il
-                # contenuto puo' restare nel wrapper mentre il figlio
-                # aspetta la riga. I byte arrivano quando `flush()`
-                # ritorna, senza dipendere dalla modalita' testo di
-                # subprocess.
-                creationflags=flags,
-                start_new_session=(os.name != "nt"),
-                **extra,
-            )
-    except OSError as exc:
+            if in_sandbox:
+                proc = sandbox.popen(
+                    argv,  # type: ignore[arg-type]
+                    radice=str(_root()), cwd=str(cartella),
+                    env=_sandbox_env(), stdin=subprocess.PIPE,
+                    stdout=fh, stderr=subprocess.STDOUT)
+            else:
+                proc = subprocess.Popen(
+                    argv,  # type: ignore[arg-type]
+                    cwd=str(cartella),
+                    env=_sandbox_env(),
+                    # Una pipe vera, non DEVNULL: un REPL o una CLI che
+                    # chiede conferma deve poter ricevere una riga da
+                    # `scrivi`.
+                    stdin=subprocess.PIPE,
+                    stdout=fh,
+                    stderr=subprocess.STDOUT,
+                    # Binario di proposito: lo stdin e' una pipe e il testo
+                    # lo codifica `scrivi`. Un TextIOWrapper aggiungerebbe
+                    # un secondo buffer, e su una scrittura senza a capo il
+                    # contenuto puo' restare nel wrapper mentre il figlio
+                    # aspetta la riga. I byte arrivano quando `flush()`
+                    # ritorna, senza dipendere dalla modalita' testo di
+                    # subprocess.
+                    creationflags=flags,
+                    start_new_session=(os.name != "nt"),
+                    **extra,
+                )
+    except (OSError, RuntimeError) as exc:
         return {"errore": f"avvio fallito: {exc}"}
 
     p = Processo(id=pid_tool, comando=comando, cwd=str(cartella), log=log,

@@ -448,9 +448,27 @@ def esegui_job(job_id: str, env=None) -> dict[str, Any]:
                 out = blocco
             else:
                 from .tools._guard import _root, _sandbox_env
-                cp = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                                    timeout=int(a.get("timeout") or 300),
-                                    cwd=str(_root()), env=_sandbox_env())
+                from . import sandbox
+                radice_cmd = str(_root())
+                ambiente_cmd = _sandbox_env()
+                attesa_cmd = int(a.get("timeout") or 300)
+                if sandbox.attivo():
+                    errore_sb = sandbox.motivo_non_disponibile()
+                    if errore_sb:
+                        raise RuntimeError(
+                            f"sandbox non disponibile: {errore_sb}")
+                    if os.name == "nt":
+                        argv_cmd = [os.environ.get("COMSPEC") or "cmd.exe",
+                                    "/c", cmd]
+                    else:
+                        argv_cmd = ["/bin/sh", "-c", cmd]
+                    cp = sandbox.esegui(
+                        argv_cmd, radice=radice_cmd, cwd=radice_cmd,
+                        env=ambiente_cmd, timeout=attesa_cmd)
+                else:
+                    cp = subprocess.run(
+                        cmd, shell=True, capture_output=True, text=True,
+                        timeout=attesa_cmd, cwd=radice_cmd, env=ambiente_cmd)
                 risultato = {"ok": cp.returncode == 0, "code": cp.returncode,
                              "stdout": cp.stdout[-2000:], "stderr": cp.stderr[-2000:]}
                 out = (cp.stdout or "")[-500:] or (cp.stderr or "")[-500:]

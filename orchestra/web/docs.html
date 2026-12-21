@@ -102,7 +102,7 @@
 <ul>
   <li><b>È un'intelligenza artificiale e può sbagliare.</b> Le risposte e i file che scrive sono generati da un modello. Prima di fidarti di una modifica, guardala: il pulsante <span class="kbd">Δ</span> mostra riga per riga cosa è cambiato nel turno, e la freccia <span class="kbd">↶</span> torna indietro.</li>
   <li><b>Ogni turno si paga al provider che hai scelto</b> (salvo i modelli marcati «gratis»). In Opzioni → Budget puoi mettere un tetto di spesa, e in Opzioni → Modello un tetto di tempo e di passi: serve a non ritrovarti un conto che non volevi.</li>
-  <li><b>Non è una gabbia di sicurezza.</b> Orchestra chiede il permesso per uscire dalla cartella di lavoro e per l'automazione di mouse e tastiera, ma un programma che le consenti di eseguire può fare quello che quel programma sa fare. Le regole sono in <a href="#tool">Cosa può fare l'agente</a>.</li>
+  <li><b>Non è una gabbia di sicurezza.</b> Orchestra chiede il permesso per uscire dalla cartella di lavoro e per l'automazione di mouse e tastiera, ma un programma che le consenti di eseguire può fare quello che quel programma sa fare. C'è una sandbox del sistema operativo <b>opzionale</b> (spenta di default): vedi <a href="#tool">La sandbox dei comandi</a>.</li>
 </ul>
 <p>Serve una chiave di almeno un servizio di modelli (OpenRouter, Groq, NVIDIA, Google, oppure un modello che gira in locale): la incolli in <b>Opzioni → Servizi</b>.</p>
 </section>
@@ -305,6 +305,26 @@ python3 -m orchestra.cli pulizia --file vecchio.txt --applica</code></pre>
 <p>Dentro il progetto l'agente lavora liberamente. Fuori, no: compare una domanda con quattro scelte: <b>Solo questa volta</b>, <b>Per questa sessione</b> (due ore), <b>Sempre</b>, <b>Mai</b>. Le cartelle di sistema non sono autorizzabili e vengono negate senza domanda. «Mai» resta ricordato e si revoca da Opzioni → Permessi.</p>
 <p>I file di credenziali (<code>.env</code>, <code>.ssh</code>, <code>id_rsa</code>, <code>.git/config</code>) sono negati agli strumenti <b>anche dentro</b> la cartella di lavoro. I modelli di esempio (<code>.env.example</code>) restano leggibili.</p>
 
+<h3>La sandbox dei comandi (opzionale)</h3>
+<p>Le regole qui sopra stanno nel codice di Orchestra. In più puoi accendere una <b>sandbox del sistema operativo</b>: il confine lo impone il kernel, non una regola interna. Vale per <code>run_shell</code>, per l'avvio di <code>processo</code> e per i job <b>cron</b> di tipo shell. <b>Spenta di default</b>: senza <code>ORCHESTRA_SANDBOX=1</code> tutto funziona come prima.</p>
+<p><b>Cosa scrivere nel <code>.env</code>.</b> Apri il <code>.env</code> della cartella dati dell'istanza, lo stesso file delle chiavi API (<code>~/.orchestra/&lt;codice&gt;/.env</code> su Linux, <code>%LOCALAPPDATA%\orchestra\&lt;codice&gt;\.env</code> su Windows, oppure <code>.env</code> dentro <code>ORCHESTRA_HOME</code> se l'hai impostata). Aggiungi queste righe e riavvia Orchestra:</p>
+<pre><code># Sandbox dei comandi: 1 accende, 0 spegne (default: spenta)
+ORCHESTRA_SANDBOX=1
+# Rete dentro la sandbox: 1 lascia la rete, 0 la toglie
+ORCHESTRA_SANDBOX_RETE=1
+# Cartelle extra in sola lettura, separate da : (Linux) o ; (Windows)
+# ORCHESTRA_SANDBOX_EXTRA=/percorso/di/node:/percorso/di/venv</code></pre>
+<p>Per riavviare: <b>Avvia Orchestra</b> e poi <b>Riavvia</b>, oppure <code>Orchestra.sh riavvia</code> su Linux. Le stesse variabili si possono mettere nell'ambiente prima di avviare il server: su Linux o macOS <code>ORCHESTRA_SANDBOX=1 python3 -m orchestra.cli web</code>; su Windows PowerShell <code>$env:ORCHESTRA_SANDBOX="1"</code> e poi <code>python -m orchestra.cli web</code>. Con <code>--no-browser</code> la CLI non apre il browser. Per spegnere la sandbox: <code>ORCHESTRA_SANDBOX=0</code> (o togli la riga) e riavvia.</p>
+<ul>
+  <li><b>Linux</b>: usa <b>bubblewrap</b> (<code>bwrap</code>, pacchetto <code>bubblewrap</code>). Si installa da <b>Opzioni → Dipendenze</b> (voce <b>bwrap</b>, pulsante <b>Installa</b>), oppure con l'installer Linux, che chiede se installarlo. A mano: <code>sudo apt install bubblewrap</code> su Debian/Ubuntu, <code>sudo dnf install bubblewrap</code> su Fedora, o il pacchetto della tua distribuzione. Se manca, il comando viene rifiutato con il messaggio che spiega come installarlo: non parte mai senza protezione.</li>
+  <li><b>Windows</b>: usa un <b>AppContainer</b>, già nel sistema: non serve installare niente. I comandi girano in un processo con identità separata: fuori dalla cartella di lavoro l'accesso è negato dal sistema.</li>
+  <li><b>Cosa isola</b>: i file fuori dalla cartella di lavoro non si leggono e non si scrivono; le chiavi e i token non entrano nell'ambiente del comando; la home e la cartella temporanea sono separate; timeout e stop uccidono anche i figli.</li>
+  <li><b>Rete</b>: accesa di default (serve a npm, pip, curl). Metti <code>ORCHESTRA_SANDBOX_RETE=0</code> nel <code>.env</code> per toglierla.</li>
+  <li><b>Percorsi in sola lettura</b>: <code>ORCHESTRA_SANDBOX_EXTRA</code> aggiunge cartelle visibili ma non modificabili, separate da <code>;</code> su Windows e da <code>:</code> su Linux (per esempio Node o un virtualenv). Su Windows Python viene già reso leggibile dal sandbox.</li>
+  <li><b>Limiti da sapere</b>: gli strumenti desktop e browser restano fuori dalla sandbox e si usano come sempre, con i loro permessi. Su Windows, dentro la sandbox la shell è <b>cmd.exe</b> e non bash (Git Bash e i comandi MSYS non partono in AppContainer), e il loopback non è raggiungibile: un server di sviluppo avviato dentro la sandbox non si apre dal browser dell'host. Su Linux i programmi installati nella home non si vedono, a meno che non siano in <code>ORCHESTRA_SANDBOX_EXTRA</code> o facciano parte di Python e di Orchestra. Su Windows la cartella di lavoro riceve un permesso per l'identità del sandbox, che resta nelle sue autorizzazioni.</li>
+  <li><b>Per spegnerla</b>: <code>ORCHESTRA_SANDBOX=0</code> nel <code>.env</code> (o togli la riga) e riavvia Orchestra.</li>
+</ul>
+
 <h3>Modalità piano</h3>
 <p>Il pulsante <b>Piano</b> in alto inverte il comportamento: gli strumenti che modificano qualcosa restano fermi. Scritture, comandi, test, cron e MCP devono aspettare; l'agente deve prima leggere, poi proporre i passi. Il piano arriva in una finestra con <b>Approva il piano</b> e <b>Rifiuta</b>; l'approvazione vale per quel turno e non per quelli dopo, e un rifiuto con una nota torna al modello come indicazione. Serve quando vuoi vedere l'idea prima che diventi file.</p>
 
@@ -442,7 +462,7 @@ python3 -m orchestra.cli pulizia --file vecchio.txt --applica</code></pre>
 <h2>Installazione</h2>
 <p>Su Windows: doppio clic su <code>installer/Installa-Orchestra.bat</code>. Su Linux: <code>bash installer/Installa-Orchestra.sh</code>. Sono file autonomi, non serve Git né un account.</p>
 <ul>
-  <li>Controlla che Python ci sia; su Windows prova a installarlo, su Linux propone di installarlo con <code>sudo</code> mostrando prima i comandi e chiedendo conferma. Poi scarica l'ultima versione, crea il file <code>.env</code> da <code>.env.example</code> nella cartella dati dell'istanza e mette «Avvia Orchestra» sul Desktop o nel menu applicazioni.</li>
+  <li>Controlla che Python ci sia; su Windows prova a installarlo, su Linux propone di installarlo con <code>sudo</code> mostrando prima i comandi e chiedendo conferma. Su Linux propone anche di installare <b>bubblewrap</b> per la sandbox dei comandi, sempre mostrando il comando e chiedendo conferma. Poi scarica l'ultima versione, crea il file <code>.env</code> da <code>.env.example</code> nella cartella dati dell'istanza e mette «Avvia Orchestra» sul Desktop o nel menu applicazioni.</li>
   <li>Su Linux l'installer crea un ambiente Python isolato in <code>~/.local/share/orchestra</code>, il comando <code>orchestra</code> in <code>~/.local/bin</code> e il launcher nel menu; l'avvio automatico XDG si attiva dal pannello. I dati e la configurazione restano nella cartella dati dell'istanza (<code>~/.orchestra/&lt;codice&gt;</code>, oppure <code>ORCHESTRA_HOME</code> se impostata).</li>
   <li>Chiavi, modello, budget e token stanno nel <code>.env</code> della cartella dati, i contatori di spesa in <code>budget_global.json</code> e le skill personali (<code>scaricate</code>, <code>generate</code> e <code>.cestino</code>) sotto <code>skills/</code> nella stessa cartella; le skill incluse restano nel codice e fanno da ripiego. Per un secondo cliente imposta un <code>ORCHESTRA_HOME</code> diverso: ogni istanza resta separata anche se usa lo stesso codice, e non eredita il vecchio <code>.env</code> né le vecchie skill personali dalla cartella del codice.</li>
   <li>Le chiavi, i budget, la cronologia, la memoria e gli obiettivi <b>non vengono mai sovrascritti</b> da un aggiornamento. <code>orchestra update --check</code> controlla soltanto se c'è una versione nuova.</li>

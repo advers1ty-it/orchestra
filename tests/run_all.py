@@ -87,6 +87,10 @@ SUITES = [
     # rete, nessuna password vera.
     ("mail", "test_mail.py", True),
     ("shell", "test_shell.py", True),
+    # La sandbox dei comandi: spenta di default, fail-closed se accesa
+    # senza backend, e prova reale con AppContainer su Windows o bwrap su
+    # Linux.
+    ("sandbox", "test_sandbox.py", True),
     # I processi che restano vivi: avvio, lettura, stop, e i permessi che
     # non si aggirano passando dal background. La prova vera avvia un
     # http.server e ci parla.

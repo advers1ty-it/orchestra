@@ -13,10 +13,11 @@ pannello non trova Pillow.
 
 La lista sta in un posto solo: `requirements.txt`. Qui si legge, si
 interroga `importlib` per lo stato vero, e si tiene una tabella per le
-dipendenze che non si installano con pip (cloudflared: winget su Windows, pagina
-ufficiale o pacchetto della distribuzione su Linux) e per le opzionali che
-non stanno nel file perche' non servono a Orchestra per partire
-(`faster-whisper`, che serve solo alla trascrizione).
+dipendenze che non si installano con pip (cloudflared: winget su Windows,
+pagina ufficiale o pacchetto della distribuzione su Linux; bwrap: pacchetto
+`bubblewrap` su Linux, mentre su Windows la sandbox usa AppContainer e non
+serve) e per le opzionali che non stanno nel file perche' non servono a
+Orchestra per partire (`faster-whisper`, che serve solo alla trascrizione).
 
 Il nome mostrato, il pacchetto pip e il modulo da importare non coincidono
 sempre — `Pillow` si importa `PIL`, `faster-whisper` si importa
@@ -86,7 +87,23 @@ SISTEMA = (
         "url": ("https://developers.cloudflare.com/cloudflare-one/"
                 "connections/connect-networks/downloads/"),
     },
+    {
+        "nome": "bwrap",
+        "perche": "sandbox dei comandi (Linux)",
+        "url": "https://github.com/containers/bubblewrap",
+    },
 )
+
+# Il pacchetto di sistema e' lo stesso su tutte le distribuzioni; cambia il
+# gestore. L'ordine conta quando due gestori convivono (dnf e yum).
+_PM_BWRAP = {
+    "apt-get": ("apt-get", "install", "-y", "bubblewrap"),
+    "dnf": ("dnf", "install", "-y", "bubblewrap"),
+    "yum": ("yum", "install", "-y", "bubblewrap"),
+    "pacman": ("pacman", "-S", "--needed", "--noconfirm", "bubblewrap"),
+    "zypper": ("zypper", "--non-interactive", "install", "bubblewrap"),
+    "apk": ("apk", "add", "--no-cache", "bubblewrap"),
+}
 
 
 def _via_sistema() -> str:
@@ -199,6 +216,60 @@ def _trova_cloudflared() -> str:
     return ""
 
 
+def _trova_bwrap() -> str:
+    import shutil
+
+    forzato = (os.environ.get("ORCHESTRA_BWRAP") or "").strip()
+    if forzato:
+        # Come il sandbox: un percorso forzato ma sbagliato non ripiega
+        # su un altro bwrap, altrimenti lo stato direbbe "ok" mentre il
+        # comando verrebbe rifiutato.
+        return forzato if os.path.isfile(forzato) else ""
+    trovato = shutil.which("bwrap")
+    if trovato:
+        return trovato
+    for cand in ("/usr/local/bin/bwrap", "/usr/bin/bwrap", "/bin/bwrap"):
+        if os.path.isfile(cand):
+            return cand
+    return ""
+
+
+def _bwrap_comando(gestore: str, elevatore: str) -> list[str] | None:
+    """La riga di comando per bubblewrap, dati gestore e privilegi.
+
+    `elevatore` e' "root" (siamo gia' amministratore), "pkexec" (finestra
+    di autorizzazione del desktop) oppure "sudo" (solo se non chiede
+    password: `-n` fallisce subito invece di restare appeso).
+    """
+    base = _PM_BWRAP.get(gestore)
+    if not base:
+        return None
+    if elevatore == "root":
+        return list(base)
+    if elevatore == "pkexec":
+        return ["pkexec"] + list(base)
+    if elevatore == "sudo":
+        return ["sudo", "-n"] + list(base)
+    return None
+
+
+def _comando_bwrap() -> list[str] | None:
+    """Come installare bubblewrap da qui, se c'e' un modo."""
+    if os.name == "nt":
+        return None  # su Windows la sandbox usa AppContainer
+    import shutil
+
+    gestore = next((nome for nome in _PM_BWRAP if shutil.which(nome)), "")
+    if not gestore:
+        return None
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return _bwrap_comando(gestore, "root")
+    for elevatore in ("pkexec", "sudo"):
+        if shutil.which(elevatore):
+            return _bwrap_comando(gestore, elevatore)
+    return None
+
+
 def stato(root: Path | None = None) -> list[dict]:
     """Lo stato di tutte le dipendenze, per il pannello Opzioni."""
     deps: list[dict] = []
@@ -208,10 +279,20 @@ def stato(root: Path | None = None) -> list[dict]:
                                PERCHE.get(nome.lower(), "")))
         visti.add(nome.lower())
     for voce in SISTEMA:
-        percorso = _trova_cloudflared()
-        via = _via_sistema()
-        comando = (f"winget install --id {voce['winget']} -e"
-                   if via == "winget" else "")
+        if voce["nome"] == "bwrap":
+            # Solo su Linux: su Windows la sandbox e' gia' nel sistema
+            # (AppContainer), altrove la sandbox non esiste.
+            if not (os.name == "posix" and sys.platform.startswith("linux")):
+                continue
+            percorso = _trova_bwrap()
+            cmd_b = [] if percorso else (_comando_bwrap() or [])
+            via = "sistema" if percorso else (cmd_b[0] if cmd_b else "manuale")
+            comando = " ".join(cmd_b)
+        else:
+            percorso = _trova_cloudflared()
+            via = _via_sistema()
+            comando = (f"winget install --id {voce['winget']} -e"
+                       if via == "winget" else "")
         deps.append({
             "nome": voce["nome"],
             "stato": "ok" if percorso else "da installare",
@@ -243,6 +324,8 @@ def comando_installazione(nome: str) -> list[str] | None:
         return None
     for voce in SISTEMA:
         if voce["nome"].lower().replace("_", "-") == chiave:
+            if voce["nome"] == "bwrap":
+                return _comando_bwrap()
             if os.name != "nt":
                 # Non c'e' un comando automatico portabile per cloudflared
                 # su Linux: meglio dire di no che lanciare winget.

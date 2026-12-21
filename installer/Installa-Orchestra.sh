@@ -34,9 +34,10 @@ _uso() {
 Uso: bash $(basename "$0") [opzioni]
 
   --dir PERCORSO   dove installare (default: $DEST)
-  --no-deps        non installare le funzioni aggiuntive Python
+  --no-deps        non installare le funzioni aggiuntive (Python e sandbox)
   --deps           installa le funzioni aggiuntive senza chiedere
   --sistema        installa con sudo i pacchetti di sistema mancanti
+                   (Python, venv e bubblewrap per la sandbox)
   --no-sistema     non installare pacchetti di sistema: mostra solo i comandi
   -y, --yes        risposte affermative, senza domande
   -h, --help       questo testo
@@ -580,6 +581,71 @@ elif [ "$DEPS" = "si" ]; then
     fi
 else
     echo "[OK] Funzioni aggiuntive saltate (si possono installare dopo da Opzioni)."
+fi
+
+# ---------------------------------------------------------- sandbox
+# La sandbox dei comandi (ORCHESTRA_SANDBOX=1) su Linux usa bubblewrap,
+# un pacchetto di sistema e non pip. Stesso patto degli altri pacchetti:
+# si mostra il comando, si chiede il permesso, e senza consenso non si
+# tocca il sistema. Con --no-sistema o --no-deps resta il comando da
+# copiare; piu' tardi si installa anche da Opzioni -> Dipendenze.
+if command -v bwrap >/dev/null 2>&1; then
+    echo "[OK] Sandbox dei comandi: bubblewrap gia' installato."
+else
+    SB="no"
+    GESTORE_SB=""
+    if [ "$SISTEMA" != "no" ] && [ "$DEPS" != "no" ]; then
+        GESTORE_SB="$(_gestore_pacchetti || true)"
+        if [ -n "$GESTORE_SB" ]; then
+            case "$GESTORE_SB" in
+                apt-get) BWRAP_CMD=(apt-get install -y bubblewrap) ;;
+                dnf|yum) BWRAP_CMD=("$GESTORE_SB" install -y bubblewrap) ;;
+                pacman) BWRAP_CMD=(pacman -S --needed --noconfirm bubblewrap) ;;
+                zypper) BWRAP_CMD=(zypper --non-interactive install bubblewrap) ;;
+                apk) BWRAP_CMD=(apk add --no-cache bubblewrap) ;;
+            esac
+            PREFISSO_SB=""
+            if [ "$(id -u)" -ne 0 ]; then
+                PREFISSO_SB="sudo "
+            fi
+            echo
+            echo "[!] Per la sandbox dei comandi serve bubblewrap."
+            echo "    Verra' eseguito:"
+            echo "      ${PREFISSO_SB}${BWRAP_CMD[*]}"
+            SB="si"
+            if [ "$SISTEMA" != "si" ]; then
+                SB="no"
+                if [ -r /dev/tty ]; then
+                    printf '    Installarlo ora? [S/n] ' >/dev/tty
+                    RISPOSTA_SB=""
+                    read -r RISPOSTA_SB < /dev/tty || RISPOSTA_SB=""
+                    case "$RISPOSTA_SB" in
+                        [nN]|[nN][oO]) SB="no" ;;
+                        *) SB="si" ;;
+                    esac
+                fi
+            fi
+            if [ "$SB" = "si" ]; then
+                echo "Installo bubblewrap..."
+                if _sudo "${BWRAP_CMD[@]}"; then
+                    echo "[OK] bubblewrap installato."
+                    SB="fatto"
+                else
+                    echo "[AVVISO] bubblewrap non installato: Orchestra parte lo stesso." >&2
+                    SB="no"
+                fi
+            fi
+        fi
+    fi
+    if [ "$SB" = "no" ]; then
+        echo "[AVVISO] Sandbox dei comandi senza backend: bubblewrap non installato." >&2
+        if [ -z "$GESTORE_SB" ] && [ "$SISTEMA" != "no" ] && [ "$DEPS" != "no" ]; then
+            echo "         Non riconosco il gestore di pacchetti: installalo a mano." >&2
+        fi
+        echo "         Puoi installarlo dopo da Opzioni -> Dipendenze, oppure a mano:" >&2
+        echo "         sudo apt install bubblewrap   (Debian/Ubuntu)" >&2
+        echo "         sudo dnf install bubblewrap   (Fedora)" >&2
+    fi
 fi
 
 # --------------------------------------------------------------- .env
