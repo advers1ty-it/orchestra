@@ -506,6 +506,11 @@ class OrchestraApp:
         self.delega_attiva = False
         self.ready = self.session is not None
         self.error = sess_err if self.session is None else ""
+        # Manutenzione (update/riavvio) e cache del controllo aggiornamenti
+        # per l'interfaccia. Il lock si prende prima di sostituire file o
+        # programmare un riavvio, cosi' due richieste non si sovrappongono.
+        self._manutenzione = False
+        self._aggiornamento_cache: Any = None
         # Gate dei permessi: l'unico posto dove l'utente puo' autorizzare
         # un accesso fuori dalla cartella di lavoro. Vive sull'app perche'
         # deve sopravvivere fra una richiesta e l'altra: il tool che
@@ -4793,7 +4798,7 @@ class Handler(Rotte, BaseHTTPRequestHandler):
         "panels-bench.js", "panels-opzioni.js", "panels-lavoro.js",
         "panels-skill.js", "panels-storia.js", "panels-shell.js",
         "panels-progetto.js", "panels-automazioni.js", "panels-bot.js",
-        "panels-backup.js",
+        "panels-backup.js", "panels-aggiornamento.js",
         "modelpick.js", "main.js",
     )
 
@@ -5846,6 +5851,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
                     "/api/bots/elimina", "/api/bots/avvia",
                     "/api/lavori/riprova", "/api/lavori/annulla",
                     "/api/lavori/scarta", "/api/lavori/unisci",
+                    "/api/aggiornamento/installa",
                     "/api/remote/start",
                     "/api/remote/stop", "/api/remote/status",
                     "/api/remote/info"):

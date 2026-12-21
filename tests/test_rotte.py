@@ -34,6 +34,8 @@ def solleva(fn, tipo=ErroreRotte):
 # tabella. Una rotta che sparisce da qui e' una rotta che sparisce dalla
 # UI, e va tolta da questo elenco di proposito.
 ATTESE = frozenset({
+    "GET /api/aggiornamento",
+    "POST /api/aggiornamento/installa",
     "POST /api/allega",
     "POST /api/annulla",
     "POST /api/autostart/disable",

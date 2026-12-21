@@ -205,6 +205,24 @@
     </button>
 </header>
 
+<!-- Aggiornamento disponibile: striscia discreta sotto la testata.
+     Resta nel layout e non copre la chat; si puo' nascondere fino alla
+     prossima versione. Il changelog completo e' in Opzioni. -->
+<div id="avviso-aggiornamento" class="avviso-aggiornamento"
+     role="status" aria-live="polite" hidden>
+  <div class="avviso-agg-interno">
+    <span class="avviso-agg-pallino" aria-hidden="true"></span>
+    <span class="avviso-agg-testo"><b id="avviso-agg-titolo">Aggiornamento disponibile</b>
+      <span id="avviso-agg-nota" class="dim"></span></span>
+    <span class="avviso-agg-azioni">
+      <button id="avviso-agg-novita" class="ghost piccolo" type="button">Novità</button>
+      <button id="avviso-agg-aggiorna" class="primary piccolo" type="button">Aggiorna e riavvia</button>
+      <button id="avviso-agg-chiudi" class="ghost avviso-agg-chiudi" type="button"
+              aria-label="Nascondi questo avviso" title="Nascondi fino alla prossima versione">&times;</button>
+    </span>
+  </div>
+</div>
+
 <!-- Permessi: l'agente vuole uscire dalla cartella di lavoro.
      Non e' un avviso, e' una domanda che blocca: il tool e' fermo
      finche' qui non si sceglie. Tre scelte, e sono tre pulsanti e non
@@ -301,6 +319,7 @@
               <button id="opz-tab-bot" class="opzioni-tab" data-sez="bot">Bot</button>
               <button id="opz-tab-benchmark" class="opzioni-tab" data-sez="benchmark">Benchmark</button>
               <button id="opz-tab-backup" class="opzioni-tab" data-sez="backup">Backup</button>
+              <button id="opz-tab-aggiornamenti" class="opzioni-tab" data-sez="aggiornamenti">Aggiornamenti</button>
             </nav>
 
       <div class="opzioni-pannelli">
@@ -779,6 +798,24 @@
             il ripristino all'avvio.</p>
           <div id="backup-archivi" class="backup-archivi"></div>
           <div id="backup-ultimo-ripristino" class="opzioni-nota" role="status"></div>
+        </section>
+
+        <section id="opz-sez-aggiornamenti" class="opz-sez" data-sez="aggiornamenti" hidden>
+          <div class="opzioni-servizi-testa">
+            <b>Aggiornamenti</b>
+            <span class="dim">versione installata, controllo e novità lette dalle release su GitHub.</span>
+          </div>
+          <div class="agg-locale-riga">
+            <span>Versione installata: <b id="agg-locale">…</b></span>
+            <span id="agg-stato" class="agg-stato-badge">controllo…</span>
+          </div>
+          <div class="goal-bar-inner agg-azioni">
+            <button id="opz-agg-controlla" class="ghost" type="button">Controlla aggiornamenti</button>
+            <button id="opz-agg-aggiorna" class="primary" type="button" hidden>Aggiorna e riavvia</button>
+            <span id="opz-agg-esito" class="small dim" role="status"></span>
+          </div>
+          <p class="opzioni-nota">Le note qui sotto sono il testo della release pubblicata su GitHub: niente changelog duplicato. «Aggiorna e riavvia» scarica l'ultima versione, la applica e riavvia Orchestra; se c'è un turno in corso, prima fermalo.</p>
+          <div id="agg-changelog" class="agg-changelog"></div>
         </section>
 
       </div>

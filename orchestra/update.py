@@ -29,14 +29,17 @@ if __name__ == "__main__" and os.path.dirname(os.path.abspath(__file__)) in sys.
 import hashlib
 import io
 import json
+import re
 import shutil
 import tempfile
 import urllib.request
 import zipfile
 from dataclasses import dataclass
+from typing import Any
 
 
 API_RELEASES = "https://api.github.com/repos/{repo}/releases/latest"
+API_ELENCO = "https://api.github.com/repos/{repo}/releases?per_page={quante}"
 
 # File/cartelle che un aggiornamento non deve mai toccare: chiavi,
 # token, stato runtime. Tutto il resto viene dalla release.
@@ -71,6 +74,12 @@ class InfoRelease:
     # asset). Vuoto per lo zipball, che GitHub genera al volo e non
     # descrive: in quel caso l'integrita' e' quella del TLS, e va detto.
     sha256: str = ""
+    # Note della release cosi' come sono su GitHub: sono anche il
+    # changelog mostrato nell'interfaccia, senza un file separato.
+    note: str = ""
+    url: str = ""
+    pubblicata: str = ""
+    nome: str = ""
 
 
 def scegli_asset(release: dict, fallback_zipball: str = "") -> str:
@@ -159,6 +168,28 @@ def versione_da_tag(tag: str) -> str:
     return (tag or "").strip().lstrip("v")
 
 
+def _info_release(d: dict[str, Any]) -> InfoRelease:
+    tag = str(d.get("tag_name") or "").strip()
+    # GitHub da' anche gli asset caricati a mano: se c'e' uno zip della
+    # release e' quello giusto, e porta un digest verificabile. Prima si
+    # usava SEMPRE lo zipball, ignorando l'asset: il codice che sceglieva
+    # l'asset esisteva, ma nessuno lo chiamava.
+    zip_url, sha256 = _asset_scelto(d)
+    nome = str(d.get("name") or "").strip()
+    if tag and nome.lower().startswith(tag.lower()):
+        resto = nome[len(tag):].lstrip(" —–-:·")
+        if resto:
+            nome = resto
+    return InfoRelease(
+        tag=tag, versione=versione_da_tag(tag),
+        zip_url=zip_url, sha256=sha256,
+        note=str(d.get("body") or ""),
+        url=str(d.get("html_url") or ""),
+        pubblicata=str(d.get("published_at") or d.get("created_at") or ""),
+        nome=nome,
+    )
+
+
 def ultima_release(repo: str, token: str | None) -> InfoRelease:
     try:
         with urllib.request.urlopen(
@@ -167,16 +198,72 @@ def ultima_release(repo: str, token: str | None) -> InfoRelease:
             d = json.load(f)
     except Exception as e:  # noqa: BLE001 - rete varia, messaggio unico
         raise UpdateError(f"GitHub non raggiungibile: {e}")
-    tag = str(d.get("tag_name") or "")
-    # GitHub da' anche gli asset caricati a mano: se c'e' uno zip della
-    # release e' quello giusto, e porta un digest verificabile. Prima si
-    # usava SEMPRE lo zipball, ignorando l'asset: il codice che sceglieva
-    # l'asset esisteva, ma nessuno lo chiamava.
-    zip_url, sha256 = _asset_scelto(d)
-    if not tag or not zip_url:
+    if not isinstance(d, dict):
+        raise UpdateError("risposta di GitHub inattesa per la release")
+    info = _info_release(d)
+    if not info.tag or not info.zip_url:
         raise UpdateError("nessuna release pubblicata su GitHub")
-    return InfoRelease(tag=tag, versione=versione_da_tag(tag),
-                       zip_url=zip_url, sha256=sha256)
+    return info
+
+
+def elenco_release(repo: str, token: str | None = None,
+                   quante: int = 6) -> list[InfoRelease]:
+    """Le ultime release pubblicate, dalla piu' recente.
+
+    Serve al changelog dell'interfaccia: si leggono le note gia'
+    pubblicate su GitHub, senza duplicarle in un file dell'app.
+    """
+    if token is None:
+        token = token_se_disponibile()
+    n = max(1, min(int(quante), 20))
+    try:
+        with urllib.request.urlopen(
+                _richiesta(API_ELENCO.format(repo=repo, quante=n), token),
+                timeout=30) as f:
+            dati = json.load(f)
+    except Exception as e:  # noqa: BLE001 - rete varia, messaggio unico
+        raise UpdateError(f"GitHub non raggiungibile: {e}") from e
+    if not isinstance(dati, list):
+        raise UpdateError("risposta di GitHub inattesa per le release")
+    fuori: list[InfoRelease] = []
+    for d in dati:
+        if not isinstance(d, dict):
+            continue
+        if d.get("draft") or d.get("prerelease"):
+            continue
+        info = _info_release(d)
+        if info.tag:
+            fuori.append(info)
+    return fuori
+
+
+def _componenti_versione(valore: str) -> tuple[int, ...]:
+    parti = re.findall(r"\d+", versione_da_tag(str(valore or "")))
+    return tuple(int(x) for x in parti[:4]) if parti else ()
+
+
+def _remota_piu_nuova(remota: str, locale: str) -> bool:
+    """Vero solo se la versione pubblicata e' davvero piu' recente."""
+    remota = str(remota or "").strip()
+    locale = str(locale or "").strip()
+    if not remota or remota == "sconosciuta":
+        return False
+    if not locale or locale == "sconosciuta":
+        return True
+    rn, ln = _componenti_versione(remota), _componenti_versione(locale)
+    if rn and ln:
+        lung = max(len(rn), len(ln))
+        return (rn + (0,) * (lung - len(rn))) > (ln + (0,) * (lung - len(ln)))
+    return remota != locale
+
+
+def esito_release(rel: InfoRelease, locale: str) -> dict:
+    """Dati del controllo a partire da una release e dalla versione locale."""
+    return {"locale": locale, "remota": rel.versione, "tag": rel.tag,
+            "aggiornamento": _remota_piu_nuova(rel.versione, locale),
+            "zip_url": rel.zip_url, "sha256": rel.sha256,
+            "note": rel.note, "url": rel.url,
+            "pubblicata": rel.pubblicata, "nome": rel.nome}
 
 
 def controlla(repo: str, token: str | None = None,
@@ -185,10 +272,7 @@ def controlla(repo: str, token: str | None = None,
     if token is None:
         token = token_se_disponibile()
     rel = ultima_release(repo, token)
-    loc = versione_locale(root)
-    return {"locale": loc, "remota": rel.versione, "tag": rel.tag,
-            "aggiornamento": rel.versione != loc, "zip_url": rel.zip_url,
-            "sha256": rel.sha256}
+    return esito_release(rel, versione_locale(root))
 
 
 def scarica(zip_url: str, token: str | None, dest: str,
@@ -348,6 +432,103 @@ def applica(zip_path: str, root: str | None = None) -> dict:
     if rimossi:
         esito["rimossi"] = rimossi
     return esito
+
+
+def _testo_semplice(riga: str) -> str:
+    """Toglie la marcatura markdown mantenendo il testo leggibile."""
+    s = riga.strip()
+    s = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
+    s = re.sub(r"__(.+?)__", r"\1", s)
+    s = re.sub(r"`([^`]+)`", r"\1", s)
+    # Solo i tag HTML veri: `<cartella dati>` in una nota e' un segnaposto
+    # leggibile, non un tag da cancellare.
+    s = re.sub(
+        r"</?(?:a|b|br|code|details|div|em|hr|i|img|li|ol|p|pre|script|"
+        r"span|strong|style|summary|ul)\b[^>]*>",
+        "", s, flags=re.IGNORECASE)
+    s = s.replace("\\*", "*").replace("\\_", "_")
+    return s.strip()
+
+
+def note_in_blocchi(testo: str) -> list[dict[str, Any]]:
+    """Trasforma le note markdown di una release in blocchi per la UI.
+
+    Titoli, punti (anche annidati), paragrafi e blocchi di codice: basta
+    per leggere le note scritte su GitHub con un elenco pulito, senza
+    interpretare HTML e senza un file changelog separato.
+    """
+    if not testo:
+        return []
+    righe = str(testo).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    blocchi: list[dict[str, Any]] = []
+    paragrafo: list[str] = []
+
+    def chiudi_paragrafo() -> None:
+        if not paragrafo:
+            return
+        unito = _testo_semplice(" ".join(paragrafo))
+        paragrafo.clear()
+        if unito:
+            blocchi.append({"tipo": "paragrafo", "testo": unito})
+
+    i = 0
+    while i < len(righe):
+        riga = righe[i]
+        if riga.strip().startswith("```"):
+            chiudi_paragrafo()
+            i += 1
+            codice: list[str] = []
+            while i < len(righe) and not righe[i].strip().startswith("```"):
+                codice.append(righe[i])
+                i += 1
+            if i < len(righe):
+                i += 1
+            if codice:
+                blocchi.append({"tipo": "codice",
+                                "testo": "\n".join(codice).rstrip()})
+            continue
+        m = re.match(r"^(#{1,6})\s+(.*)$", riga)
+        if m:
+            chiudi_paragrafo()
+            titolo = _testo_semplice(m.group(2))
+            # Il titolo di primo livello e' il nome della release, che
+            # la scheda mostra gia': ripeterlo sarebbe rumore.
+            if titolo and len(m.group(1)) >= 2:
+                blocchi.append({"tipo": "titolo", "testo": titolo})
+            i += 1
+            continue
+        mb = re.match(r"^(\s*)[-*+]\s+(.*)$", riga)
+        mn = re.match(r"^(\s*)\d+[.)]\s+(.*)$", riga)
+        if mb or mn:
+            chiudi_paragrafo()
+            scelto = mb or mn
+            spazi = len(scelto.group(1).replace("\t", "  "))
+            voce = _testo_semplice(scelto.group(2))
+            if voce:
+                blocchi.append({
+                    "tipo": "punto", "testo": voce,
+                    "livello": 1 if spazi >= 2 else 0,
+                })
+            i += 1
+            continue
+        if not riga.strip():
+            chiudi_paragrafo()
+            i += 1
+            continue
+        if (re.match(r"^\s*([-*_])\1{2,}\s*$", riga)
+                or riga.strip().startswith("<!--")):
+            chiudi_paragrafo()
+            i += 1
+            continue
+        testo_riga = riga.lstrip()
+        if testo_riga.startswith(">"):
+            testo_riga = testo_riga[1:].lstrip()
+        paragrafo.append(testo_riga)
+        i += 1
+    chiudi_paragrafo()
+    return blocchi[:250]
 
 
 def aggiorna(repo: str, token: str | None = None,

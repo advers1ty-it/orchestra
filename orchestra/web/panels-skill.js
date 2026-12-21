@@ -519,6 +519,7 @@ function mostraSezione(nome) {
   // Il backup si carica quando lo apri: elencare installazioni e archivi all'avvio aggiungerebbe una richiesta (e una
   // scansione di cartelle) a ogni apertura del pannello, anche quando si va solo a cambiare modello.
   if (nome === "backup" && typeof caricaBackup === "function") caricaBackup();
+  if (nome === "aggiornamenti" && typeof caricaSezioneAggiornamenti === "function") caricaSezioneAggiornamenti();
 }
 
 function caricaRemoto() {

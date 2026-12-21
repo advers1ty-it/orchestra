@@ -3111,3 +3111,143 @@ input {
     border-color: var(--border-strong);
   }
 }
+
+/* Aggiornamento disponibile: striscia sotto la testata, nel layout.
+   Non copre la chat e non e' un modale: invita soltanto. */
+.avviso-aggiornamento {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  color: var(--fg);
+  font-size: 12.5px;
+}
+.avviso-aggiornamento[hidden] { display: none !important; }
+.avviso-agg-interno {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+.avviso-agg-pallino {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  flex-shrink: 0;
+}
+.avviso-agg-testo { min-width: 0; flex: 1 1 auto; }
+.avviso-agg-testo b { color: var(--fg-strong); font-weight: 600; }
+.avviso-agg-azioni { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.avviso-aggiornamento button.piccolo { min-height: 0; padding: 3px 10px; font-size: 11.5px; }
+.avviso-aggiornamento .avviso-agg-chiudi {
+  padding: 1px 7px;
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+/* Opzioni -> Aggiornamenti: stato e changelog dalle note GitHub. */
+.agg-locale-riga {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 6px;
+  font-size: 13px;
+}
+.agg-stato-badge {
+  font: 11px var(--mono);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.agg-stato-badge.nuova {
+  color: #ffcf9b;
+  border-color: rgba(245, 166, 35, .4);
+  background: rgba(245, 166, 35, .08);
+}
+.agg-azioni { margin: 10px 0 4px; }
+.agg-changelog { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.agg-release {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.agg-release summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.agg-release summary::marker { color: var(--muted); }
+.agg-release[open] summary { border-bottom: 1px solid var(--border-soft); }
+.agg-release summary b { color: var(--fg-strong); }
+.agg-data { font: 11px var(--mono); color: var(--muted); }
+.agg-release-badge {
+  font: 10px var(--mono);
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-dim);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.agg-release-badge.installata {
+  color: #9fe8c4;
+  border-color: rgba(62, 207, 142, .35);
+  background: rgba(62, 207, 142, .10);
+}
+.agg-release-corpo {
+  padding: 10px 14px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.agg-sezione {
+  margin: 12px 0 4px;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+.agg-sezione:first-child { margin-top: 0; }
+.agg-punti { margin: 4px 0 8px; padding-left: 18px; }
+.agg-punti li { margin: 3px 0; color: var(--fg); }
+.agg-punti li::marker { color: var(--accent); }
+.agg-punti li.agg-sotto { margin-left: 14px; list-style-type: circle; color: var(--muted); }
+.agg-paragrafo { margin: 6px 0; color: var(--muted); }
+.agg-codice {
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font: 11.5px/1.45 var(--mono);
+  color: var(--fg);
+}
+.agg-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.agg-link:hover { text-decoration: underline; }
+.agg-vuoto { margin: 8px 0; color: var(--muted); font-size: 12.5px; }
+
+@media (max-width: 640px) {
+  .avviso-aggiornamento { padding: 6px 10px; }
+  .avviso-agg-interno { gap: 6px; }
+  /* Sullo stretto il titolo e i pulsanti bastano: il dettaglio sta in Opzioni. */
+  #avviso-agg-nota { display: none; }
+  .avviso-agg-azioni { margin-left: 0; width: 100%; }
+  .avviso-agg-azioni > button { flex: 1 1 auto; min-height: 34px; }
+  .avviso-agg-azioni > .avviso-agg-chiudi { flex: 0 0 auto; min-width: 34px; }
+}

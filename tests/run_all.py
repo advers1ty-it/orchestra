@@ -72,6 +72,9 @@ SUITES = [
     # o tunnel, o reverse proxy dichiarato. Qui si prova il confine.
     ("remote-tls", "test_remoto_tls.py", True),
     ("update", "test_update.py", True),
+    # Aggiornamenti dal web: note della release GitHub come changelog,
+    # cache del controllo, installa con riavvio e notifica nell'interfaccia.
+    ("aggiornamento-web", "test_aggiornamento_web.py", True),
     # L'installer Linux e' uno script autonomo: un CRLF o una parentesi
     # sbagliata si vedono solo su Linux, e solo quando l'utente prova a
     # installare. Meglio qui.
