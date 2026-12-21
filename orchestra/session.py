@@ -1499,6 +1499,22 @@ class Session:
                 applica_profilo(self.agent.registry, nome)
             except Exception:
                 pass
+        # I tool dei server MCP nascono a runtime, quando un server si
+        # connette, e nessun profilo li nomina: il loro nome dipende dal
+        # server (`mcp_<server>__<tool>`), non e' una lista fissa. Due
+        # difetti veri, uno per causa:
+        # - il registro e' costruito quando nasce la sessione: un server
+        #   connesso a meta' conversazione non ci entra, e i suoi tool non
+        #   arrivano al modello finche' non si riapre la chat;
+        # - `applica_profilo` spegne tutto quello che non e' nel profilo,
+        #   quindi al primo turno con un profilo scelto i tool MCP
+        #   sparivano dal registro.
+        # Qui, a ogni turno, si ri-registrano dalla cache e si riaccendono.
+        try:
+            from . import mcp as mcp_mod
+            mcp_mod.riattiva_tool_nel_registro(self.agent.registry)
+        except Exception:  # noqa: BLE001
+            pass
         # `bot_chiedi` e' registrato a runtime e non compare in nessun
         # profilo: `applica_profilo` lo spegnerebbe al primo turno con un
         # profilo scelto, e il bot smetterebbe di poter chiedere senza che

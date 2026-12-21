@@ -732,6 +732,63 @@ tool_mcp_mod.connect = vecchio_connect_tool
 mcp.remove_server("normal-tool")
 _guard.set_permission_gate(None)
 
+print("\n== un server connesso a meta' sessione entra nel registro al turno dopo ==")
+# Il caso vero: la sessione esiste gia' (registro costruito prima), poi
+# l'utente collega un server MCP. Il registro della sessione viva non
+# contiene i tool del server — e' una fotografia di quando e' nata — e
+# senza la ri-registrazione a ogni turno restavano fuori fino alla chat
+# successiva. In piu' `applica_profilo` spegne tutto quello che non e'
+# nel profilo, e i tool MCP non possono starci: il nome dipende dal server.
+from orchestra.agent import LoopConfig                          # noqa: E402
+from orchestra.session import Session                           # noqa: E402
+from orchestra.tools import applica_profilo, default_registry   # noqa: E402
+from orchestra.types import LLMResponse                         # noqa: E402
+
+
+class ProviderRisponde:
+    name = "finto"
+    model = "finto-1"
+
+    def chat(self, messages, tools=None, **kw):
+        return LLMResponse(content="ho finito", model="finto-1")
+
+
+reg_vivo = default_registry()
+check("prima di connettere il server non e' nel registro",
+      "mcp_vivo__echo" not in reg_vivo.nomi_attivi(),
+      str(sorted(reg_vivo.nomi_attivi())))
+
+mcp.add_server({"id": "vivo", "name": "vivo", "transport": "http",
+                "url": BASE + "/mcp"})
+r = mcp.connect("vivo")
+check("il server si connette a sessione gia' avviata", r.get("ok"), str(r))
+check("il registro della sessione viva non li ha ancora",
+      "mcp_vivo__echo" not in reg_vivo.nomi_attivi(),
+      str(sorted(reg_vivo.nomi_attivi())))
+
+s_viva = Session(provider=ProviderRisponde(), registry=reg_vivo,
+                 system_prompt="sei un agente",
+                 config=LoopConfig(max_iterations=2, tool_profile="base"))
+s_viva.send("ciao")
+s_viva.wait(timeout=20)
+nomi_vivi = {t.name for t in s_viva.registry.elenco_attivi()}
+check("al turno dopo i tool del server sono attivi",
+      "mcp_vivo__echo" in nomi_vivi, str(sorted(nomi_vivi)))
+check("e il profilo scelto resta quello", "browser_apri" not in nomi_vivi,
+      str(sorted(nomi_vivi)))
+
+# La stessa cosa senza sessione: dopo `applica_profilo` i tool MCP sono
+# spenti, e `riattiva_tool_nel_registro` li riaccende.
+applica_profilo(reg_vivo, "base")
+check("applica_profilo spegne i tool MCP",
+      "mcp_vivo__echo" not in {t.name for t in reg_vivo.elenco_attivi()})
+n_riattivati = mcp.riattiva_tool_nel_registro(reg_vivo)
+check("riattiva_tool_nel_registro li riaccende",
+      n_riattivati >= 1
+      and "mcp_vivo__echo" in {t.name for t in reg_vivo.elenco_attivi()},
+      str(n_riattivati))
+mcp.disconnect("vivo")
+
 SERVER_GIU.set()
 server.shutdown()
 

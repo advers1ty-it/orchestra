@@ -701,6 +701,31 @@ def registra_tool_nel_registro(registry) -> None:
             pass
 
 
+def riattiva_tool_nel_registro(registry) -> int:
+    """Registra i tool MCP nuovi e riaccende quelli gia' registrati.
+
+    `registra_tool_nel_registro` salta i nomi gia' presenti: la
+    registrazione e' idempotente, ma un tool spento resta spento. Ed e'
+    esattamente quello che succede a ogni turno con un profilo scelto:
+    `applica_profilo` spegne tutto quello che non e' nella lista del
+    profilo, e i tool MCP non possono starci — il loro nome dipende dal
+    server connesso (`mcp_<server>__<tool>`), non e' una lista fissa.
+
+    Restituisce quanti tool MCP risultano attivi nel registro.
+    """
+    registra_tool_nel_registro(registry)
+    attivi = 0
+    for info in list_tools():
+        nome = info["prefixed"]
+        if nome in registry:
+            try:
+                registry.attiva(nome)
+            except Exception:  # noqa: BLE001
+                continue
+            attivi += 1
+    return attivi
+
+
 def stato() -> dict[str, Any]:
     return {
         "servers": list_servers(),
