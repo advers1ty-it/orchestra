@@ -718,10 +718,7 @@ def riattiva_tool_nel_registro(registry) -> int:
     for info in list_tools():
         nome = info["prefixed"]
         if nome in registry:
-            try:
-                registry.attiva(nome)
-            except Exception:  # noqa: BLE001
-                continue
+            registry.attiva(nome)
             attivi += 1
     return attivi
 

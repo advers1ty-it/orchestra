@@ -28,6 +28,7 @@ from typing import Any, Iterator
 
 log = logging.getLogger(__name__)
 
+from . import mcp as mcp_mod
 from .agent import Agent, AgentState, LoopConfig
 from .context import count_tokens
 from .storico import storico
@@ -1510,11 +1511,7 @@ class Session:
         #   quindi al primo turno con un profilo scelto i tool MCP
         #   sparivano dal registro.
         # Qui, a ogni turno, si ri-registrano dalla cache e si riaccendono.
-        try:
-            from . import mcp as mcp_mod
-            mcp_mod.riattiva_tool_nel_registro(self.agent.registry)
-        except Exception:  # noqa: BLE001
-            pass
+        mcp_mod.riattiva_tool_nel_registro(self.agent.registry)
         # `bot_chiedi` e' registrato a runtime e non compare in nessun
         # profilo: `applica_profilo` lo spegnerebbe al primo turno con un
         # profilo scelto, e il bot smetterebbe di poter chiedere senza che
