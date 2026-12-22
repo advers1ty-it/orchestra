@@ -137,9 +137,11 @@ def tool_office() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "azione": {"type": "string", "description":
-                           "scrivi (create/overwrite) or aggiungi (append to "
-                           "an existing docx/xlsx)."},
+                "azione": {"type": "string",
+                           "enum": ["scrivi", "aggiungi"],
+                           "description":
+                           "scrivi (create/overwrite, default) or aggiungi "
+                           "(append to an existing docx/xlsx)."},
                 "percorso": {"type": "string", "description":
                              "Path relative to the project root; .docx, .xlsx "
                              "or .pdf."},
@@ -163,5 +165,6 @@ def tool_office() -> Tool:
             },
             "required": ["percorso"],
         },
+        usa_safe_path=True,
         handler=handler,
     )

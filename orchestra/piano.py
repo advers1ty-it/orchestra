@@ -40,6 +40,8 @@ from typing import Any
 TOOL_CHE_CAMBIANO = {
     "write_file",
     "edit_file",
+    "move_file",
+    "delete_file",
     "scarica",
     "pulizia",
     "run_shell",

@@ -339,6 +339,7 @@ def tool_edit_file() -> Tool:
             },
             "required": ["path"],
         },
+        usa_safe_path=True,
         handler=handler,
     )
 

@@ -62,10 +62,17 @@ def tool_list_dir() -> Tool:
             # listing muore con un ValueError. Fuori dalla root mostriamo
             # il percorso per esteso, che e' anche l'unica forma che
             # l'agente puo' riaprire.
+            # as_posix(): su Windows `str(Path)` usa la barra rovescia, e
+            # l'elenco usciva con `[dir]  .github\workflows/` — due
+            # separatori nella stessa riga, contro il `a/b/c` che usano
+            # find_files, search_text e read_file. Un percorso si scrive
+            # in un modo solo, o il modello lo ricopia sbagliato.
             try:
-                rel = x.relative_to(base)
+                rel = x.relative_to(base).as_posix()
             except ValueError:
-                rel = x
+                # Fuori dalla root il percorso si mostra per esteso, nel
+                # formato del sistema: e' quello che l'utente riconosce.
+                rel = str(x)
             if x.is_dir():
                 out.append(f"[dir]  {rel}/  ({_conta(x)} elementi)")
             else:
@@ -112,5 +119,6 @@ def tool_list_dir() -> Tool:
                 },
             },
         },
+        usa_safe_path=True,
         handler=handler,
     )

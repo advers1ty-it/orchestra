@@ -986,6 +986,7 @@ def tool_computer_clipboard() -> Tool:
         ),
         schema={"type": "object", "properties": {
             "azione": {"type": "string",
+                       "enum": ["copia", "incolla"],
                        "description": "copy or paste."}},
             "required": ["azione"]},
         handler=handler,
@@ -1498,6 +1499,8 @@ def tool_computer_window() -> Tool:
         ),
         schema={"type": "object", "properties": {
             "azione": {"type": "string",
+                       "enum": ["info", "elenca", "attiva", "riduci",
+                                "ingrandisci", "ripristina", "chiudi"],
                        "description": "info, elenca, attiva, riduci, ingrandisci, ripristina or chiudi."},
             "titolo": {"type": "string",
                        "description": "Part of the window title, case-insensitive."},
@@ -1732,6 +1735,7 @@ def tool_computer_wait() -> Tool:
         ),
         schema={"type": "object", "properties": {
             "azione": {"type": "string",
+                       "enum": ["finestra", "finestra_chiusa", "schermo"],
                        "description": "finestra, finestra_chiusa or schermo."},
             "titolo": {"type": "string",
                        "description": "Part of the window title, case-insensitive."},

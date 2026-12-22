@@ -523,7 +523,10 @@ def elenca() -> dict:
 def _non_trovato(pid_tool: str) -> str:
     """Un id sbagliato deve dire quali id esistono, non solo "non c'e'"."""
     noti = ", ".join(p.id for p in _PROCESSI.values()) or "nessuno"
-    return (f"nessun processo con id '{pid_tool}'. Id di questa sessione: "
+    # "NESSUN PROCESSO" in maiuscolo come gli altri errori dei tool: il
+    # loop li riconosce dal prefisso (`types.PREFISSI_ERRORE`), e un
+    # id sbagliato deve contare come errore, non come successo.
+    return (f"NESSUN PROCESSO con id '{pid_tool}'. Id di questa sessione: "
             f"{noti}. Gli id non sopravvivono a un riavvio di Orchestra.")
 
 

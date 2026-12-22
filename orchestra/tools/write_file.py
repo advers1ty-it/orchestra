@@ -75,5 +75,6 @@ def tool_write_file() -> Tool:
             },
             "required": ["path", "content"],
         },
+        usa_safe_path=True,
         handler=handler,
     )

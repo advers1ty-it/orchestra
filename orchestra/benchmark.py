@@ -465,7 +465,7 @@ def run_task(
             if on_progress is not None:
                 try:
                     on_progress()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110 - un callback di progresso non ferma il benchmark
                     pass
         # Il registro senza shell: vedi `_registro_benchmark`. Il
         # benchmark misura una capacita' per task, con una verifica
@@ -708,7 +708,7 @@ def run_manual(
     except (ProviderError, KeyError, ValueError) as e:
         return ManualResult(model=model, prompt=prompt,
                             seconds=time.time() - t0, error=str(e))
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001 - qualsiasi errore diventa un risultato con l'errore, non un'eccezione
         return ManualResult(model=model, prompt=prompt,
                             seconds=time.time() - t0,
                             error=f"{type(e).__name__}: {e}")

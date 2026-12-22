@@ -10,6 +10,30 @@ default_registry() restituisce il registro completo con tutti i tool attivi.
 Il prompt di sistema sta in `orchestra/prompt_sistema.py` e i profili in
 `orchestra/profili.py`: qui si riesportano soltanto, perche' il codice e i
 test li cercano in questo pacchetto da sempre.
+
+Convenzione dei nomi dei parametri
+----------------------------------
+Nei tool di file generici — leggere, scrivere, elencare, spostare,
+cancellare, confrontare, scaricare un file del progetto: read_file,
+write_file, edit_file, list_dir, move_file, delete_file, compare_files,
+analisi_python, find_files, search_text, scarica — il soggetto si chiama
+`path`. I tool di dominio tengono il nome proprio (`percorso` in office,
+`file` in calendario): li' il parametro non e' un file qualunque.
+Il secondo parametro si chiama per il suo ruolo — `content`, `pattern`,
+`destinazione` (dove finisce, in move_file), `altro` (l'altro file, in
+compare_files), `trova`/`sostituisci` — mai una lettera o un `da`: un
+nome che dice il ruolo si legge da solo, e `destinazione` in un
+confronto sarebbe una bugia (compare_files non scrive niente).
+Il controllo sta in `tests/test_tool_contratto.py`, sezione [4].
+Un tool che risolve percorsi con `_safe_path` lo dichiara nel costruttore
+`Tool` con `usa_safe_path=True`: e' il flag che dice "sono un tool di
+file", senza doverlo indovinare dal sorgente dell'handler.
+
+E' una regola per chi scrive i tool, non un'istruzione per il modello:
+il modello i nomi dei parametri li legge nello schema di ogni tool, e
+ripetere la convenzione in ogni description o nel prompt di sistema
+costerebbe token a ogni richiesta per dire una cosa che i nomi dicono
+gia'.
 """
 
 from __future__ import annotations
@@ -58,6 +82,9 @@ from .read_file import tool_read_file  # noqa: E402
 from .write_file import tool_write_file  # noqa: E402
 from .edit_file import tool_edit_file  # noqa: E402
 from .list_dir import tool_list_dir  # noqa: E402
+from .move_file import tool_move_file  # noqa: E402
+from .delete_file import tool_delete_file  # noqa: E402
+from .compare_files import tool_compare_files  # noqa: E402
 from .git import tool_git  # noqa: E402
 from .ricerca import tool_find_files, tool_search_text  # noqa: E402
 from .analisi_python import tool_analisi_python  # noqa: E402
@@ -228,7 +255,8 @@ def default_registry() -> ToolRegistry:
     # contiene, e session.py riapplica il profilo scelto a ogni turno.
     # "Attivo qui" vuol dire "attivo finche' nessuno dice il contrario".
     for tool in (tool_read_file(), tool_write_file(), tool_edit_file(),
-                 tool_list_dir(), tool_git(), tool_search_text(),
+                 tool_list_dir(), tool_move_file(), tool_delete_file(),
+                 tool_compare_files(), tool_git(), tool_search_text(),
                  tool_find_files(),
                  tool_analisi_python(), tool_run_tests(),
                  tool_ask_user(), tool_proponi_piano(),

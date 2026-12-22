@@ -145,7 +145,7 @@ def tool_read_file() -> Tool:
                 },
                 "max_lines": {
                     "type": "integer",
-                    "description": "Maximum lines to read (default 400). Ignored when end_line is given.",
+                    "description": "Maximum lines to read (default 400, max 2000). Ignored when end_line is given.",
                     "default": 400,
                 },
                 "end_line": {
@@ -155,5 +155,6 @@ def tool_read_file() -> Tool:
             },
             "required": ["path"],
         },
+        usa_safe_path=True,
         handler=handler,
     )

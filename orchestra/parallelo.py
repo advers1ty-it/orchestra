@@ -28,6 +28,7 @@ from __future__ import annotations
 SOLA_LETTURA = frozenset({
     "read_file",
     "list_dir",
+    "compare_files",
     "find_files",
     "search_text",
     "analisi_python",

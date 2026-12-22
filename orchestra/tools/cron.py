@@ -164,7 +164,13 @@ def tool_cron() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "azione": {"type": "string", "description": "The action to run: lista|crea|modifica|elimina|abilita|disabilita|esegui|dettagli|stato|avvia_scheduler|ferma_scheduler (list|create|edit|delete|enable|disable|run|details|status|start/stop scheduler)."},
+                "azione": {"type": "string",
+                           "enum": ["lista", "crea", "modifica", "elimina",
+                                    "abilita", "disabilita", "esegui",
+                                    "dettagli", "stato", "avvia_scheduler",
+                                    "ferma_scheduler", "autostart_stato",
+                                    "autostart_on", "autostart_off"],
+                           "description": "The action to run: lista|crea|modifica|elimina|abilita|disabilita|esegui|dettagli|stato|avvia_scheduler|ferma_scheduler|autostart_* (list|create|edit|delete|enable|disable|run|details|status|start/stop scheduler; autostart_* is the start-at-login entry)."},
                 "id": {"type": "string", "description": "Job id (for modifica/elimina/esegui/dettagli)."},
                 "nome": {"type": "string", "description": "Job name."},
                 "schedule": {"type": "string", "description": "5-field cron expression or a shortcut (@daily, @hourly, @weekly, @monthly, @yearly, @reboot)."},

@@ -118,5 +118,6 @@ def tool_screenshot_view() -> Tool:
                     "type": "string",
                     "description": "Path of the image file to look at."}},
                 "required": ["nome_file"]},
+        usa_safe_path=True,
         handler=handler,
     )

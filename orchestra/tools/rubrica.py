@@ -90,9 +90,10 @@ def tool_rubrica() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "azione": {"type": "string", "description":
-                           "cerca|aggiungi|modifica|elimina|conta "
-                           "(search|add|edit|delete|count)."},
+                "azione": {"type": "string",
+                           "enum": ["cerca", "aggiungi", "modifica",
+                                    "elimina", "conta"],
+                           "description": "What to do (default cerca)."},
                 "testo": {"type": "string", "description":
                           "Text to search in every field (for cerca)."},
                 "id": {"type": "string", "description":

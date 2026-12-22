@@ -502,6 +502,12 @@ SUITES = [
     # sostituzione dei doppioni e attivazione di nomi non registrati.
     ("registro-adattatore", "test_registro_adattatore.py", True),
     ("tool-edit-file", "test_tool_edit_file.py", True),
+    # move_file, delete_file e compare_files: le operazioni sui file che
+    # mancavano, con il confine della root e il diff leggibile.
+    ("file-ops", "test_file_ops.py", True),
+    # Il test di verifica degli errori: "NON ESISTE" e' un errore per il
+    # loop, non un successo (circuit breaker, tool_errors, cache).
+    ("tool-errori", "test_tool_errori.py", True),
     ("ttl-catalogo", "test_ttl_catalogo.py", True),
     # Questi due erano in stile pytest: senza un main il runner leggeva
     # un exit 0 come "verde" mentre nessuna asserzione girava.

@@ -190,5 +190,6 @@ def tool_scarica() -> Tool:
             },
             "required": ["url", "path"],
         },
+        usa_safe_path=True,
         handler=handler,
     )

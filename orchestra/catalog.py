@@ -270,7 +270,7 @@ class Catalog:
             from .prezzi import registra_catalogo
 
             registra_catalogo(cat.models.values())
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - i prezzi sono un di' piu': il catalogo si carica lo stesso
             pass
         cat.load_measurements()
         return cat

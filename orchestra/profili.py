@@ -118,7 +118,12 @@ for _nomi_profilo in _PROFILI.values():
     _nomi_profilo.update({"search_text", "find_files", "ask_user",
                           "proponi_piano", "analisi_python", "run_tests",
                           "email", "telegram_invia", "calendario",
-                          "rubrica", "office", "progetti", "pulizia"})
+                          "rubrica", "office", "progetti", "pulizia",
+                          # Spostare, cancellare e confrontare file sono
+                          # operazioni di lavoro come scrivere: stanno nel
+                          # profilo minimo come write_file, non sono una
+                          # capacita' che si guadagna salendo.
+                          "move_file", "delete_file", "compare_files"})
 del _nomi_profilo
 
 

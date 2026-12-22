@@ -205,7 +205,7 @@ def tool_analisi_python() -> Tool:
             return testa + "\n" + "\n".join(righe)
         if cosa in ("usi", "riferimenti", "refs"):
             if not (nome or "").strip():
-                return "Per `usi` serve `nome`: quale simbolo cerco?"
+                return "ERRORE: per `usi` serve `nome`: quale simbolo cerco?"
             righe = _usi(tree, nome.strip())
             if not righe:
                 return f"{path}: {nome} non compare."
@@ -250,5 +250,6 @@ def tool_analisi_python() -> Tool:
             },
             "required": ["path"],
         },
+        usa_safe_path=True,
         handler=handler,
     )

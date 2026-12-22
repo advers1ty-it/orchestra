@@ -154,7 +154,7 @@ except PermissionError:
 check("il template .env.example resta leggibile",
       "CHIAVE" in rf.handler(path=".env.example"))
 
-print("\n[5] il blocco non uccide il loop")
+print("\n[5] il blocco non fa cadere il loop: tre di fila scattano il circuit breaker")
 from orchestra import Agent, LoopConfig, LLMResponse  # noqa: E402
 from orchestra.types import ToolCall  # noqa: E402
 
@@ -182,7 +182,13 @@ class EvilProvider:
 reg = default_registry()
 a = Agent(EvilProvider(), reg, "SYS", LoopConfig(max_iterations=6))
 st = a.run("leggimi le chiavi")
-check("loop sopravvive ai tentativi bloccati", st.stopped_because == "risposta_finale", st.stopped_because)
+# I blocchi sono errori veri ("NON ESEGUITO: ..."): prima non lo
+# erano e il loop arrivava alla risposta finale del modello. Ora tre
+# tentativi bloccati di fila fanno scattare il circuit breaker, che e'
+# il suo mestiere: il loop si ferma con un motivo dichiarato, non con
+# un'eccezione, e il segreto resta fuori.
+check("tre tentativi bloccati fermano il loop, senza crash",
+      st.stopped_because == "troppi_errori_consecutivi", st.stopped_because)
 tool_out = "\n".join(m.content for m in st.messages if m.role == "tool")
 # Il rifiuto e' garantito dal fatto che il segreto non c'e'. La PAROLA
 # con cui viene detto e' cambiata: senza gate a cui chiedere ora e'

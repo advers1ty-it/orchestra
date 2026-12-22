@@ -232,11 +232,18 @@ def tool_calendario() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "azione": {"type": "string", "description":
-                           "oggi|settimana|periodo|cerca|aggiungi|elimina|"
-                           "fonti|aggiungi_fonte|elimina_fonte|sincronizza "
-                           "(today|week|range|search|add|delete|sources|"
-                           "add_source|remove_source|sync)."},
+                # I nomi inglesi che stavano in questa description
+                # (`today`, `week`, `add`, ...) il handler non li ha mai
+                # accettati: il modello li scriveva, riceveva "azione
+                # sconosciuta" e la description gli aveva detto il falso.
+                # Ora l'elenco e' un enum con i valori veri.
+                "azione": {"type": "string",
+                           "enum": ["oggi", "settimana", "periodo", "cerca",
+                                    "aggiungi", "elimina", "fonti",
+                                    "aggiungi_fonte", "elimina_fonte",
+                                    "sincronizza"],
+                           "description":
+                           "What to do (default oggi)."},
                 "da": {"type": "string", "description":
                        "Start of the range (for periodo)."},
                 "a": {"type": "string", "description":
@@ -264,5 +271,6 @@ def tool_calendario() -> Tool:
             },
             "required": [],
         },
+        usa_safe_path=True,
         handler=handler,
     )

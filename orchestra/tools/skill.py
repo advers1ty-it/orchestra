@@ -19,6 +19,7 @@ migliore per non trovarla mai.
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 import orchestra.skills as sk
@@ -81,7 +82,7 @@ def tool_skill_cerca() -> Tool:
             parole = " ".join(str(p) for p in parole)
         parole = str(parole).strip()
         if not parole:
-            return ("Che parole? Esempio: {\"parole\": \"estratto pdf tabelle\"}. "
+            return ("ERRORE: che parole? Esempio: {\"parole\": \"estratto pdf tabelle\"}. "
                     "Usa parole che compaiono nel tuo compito, non parole generiche.")
         i = _indice()
         if not i.tutte():
@@ -129,7 +130,7 @@ def tool_skill_leggi() -> Tool:
     async def handler(nome: str = "") -> str:
         nome = str(nome or "").strip()
         if not nome:
-            return "Che skill? Passa il nome esatto."
+            return "ERRORE: che skill? Passa il nome esatto."
         i = _indice()
         s = i.get(nome)
         if not s:
@@ -168,28 +169,56 @@ def tool_skill_leggi() -> Tool:
     )
 
 
+def _prove_normalizzate(prove: Any) -> list[dict]:
+    """Le prove come le passa il modello: lista di oggetti, o un oggetto solo.
+
+    Un modello a volte manda un oggetto dove lo schema dice array; qui
+    diventa una lista di uno invece di essere iterato chiave per chiave
+    (che produceva prove senza senso). Una stringa e' un comando eseguito.
+    """
+    if not prove:
+        return []
+    voci = prove if isinstance(prove, list) else [prove]
+    out: list[dict] = []
+    for v in voci:
+        if isinstance(v, dict):
+            out.append(dict(v))
+        elif isinstance(v, str) and v.strip():
+            out.append({"comandi": [v.strip()], "esito": "riuscita"})
+    return out
+
+
 def tool_skill_genera() -> Tool:
+    # Firma esplicita, niente `**args`: con `**args` il campo `prove` non
+    # era nello schema (il test di contratto salta i tool con kwargs) e
+    # il messaggio d'errore chiedeva un campo che il modello non poteva
+    # conoscere. Ora c'e' nello schema e nella firma, e il contratto lo
+    # controlla come tutti gli altri.
     async def handler(nome: str = "", descrizione: str = "",
-                      procedura: str = "", obiettivo: str = "", **args) -> str:
+                      procedura: str = "", obiettivo: str = "",
+                      comandi: list | None = None, esito: str = "",
+                      prove: list | None = None) -> str:
         nome = str(nome or "").strip()
         descrizione = str(descrizione or "").strip()
         corpo = str(procedura or "").strip()
         obiettivo = str(obiettivo or "").strip()
         if not nome or not corpo:
-            return ("Servono nome e procedura. La procedura e' cosa hai fatto, "
+            return ("ERRORE: servono nome e procedura. La procedura e' cosa hai fatto, "
                     "passo passo, con i comandi esatti: non un riassunto, un "
                     "elenco di azioni che qualcun altro puo' ripetere.")
-        prove = list(args.get("prove") or [])
-        if args.get("comandi"):
-            prove.append({
-                "ts": __import__("time").time(),
+        elenco = _prove_normalizzate(prove)
+        if comandi:
+            if isinstance(comandi, str):
+                comandi = [comandi]
+            elenco.append({
+                "ts": time.time(),
                 "obiettivo": obiettivo or "Sessione corrente",
-                "comandi": [str(c) for c in args["comandi"]],
-                "esito": str(args.get("esito") or "riuscita"),
+                "comandi": [str(c) for c in comandi],
+                "esito": str(esito or "riuscita"),
             })
         c = sk.Candidato(nome=nome, descrizione=descrizione, corpo=corpo,
-                         prove=prove)
-        if not prove:
+                         prove=elenco)
+        if not elenco:
             c.motivo_rifiuto = "nessuna prova: una procedura senza prove e' " \
                                "un'affermazione"
         ok, perche = sk.valuta_candidato(c, soglia=1)
@@ -200,7 +229,7 @@ def tool_skill_genera() -> Tool:
                     "metti il campo 'prove' con i comandi e l'esito, e riprova.")
         p = sk.salva_generata(_indice(), c)
         return (f"Skill salvata: {c.nome}\n  {p}\n"
-                f"  prove allegate: {len(prove)}\n"
+                f"  prove allegate: {len(elenco)}\n"
                 f"Da ora in poi entra nel prompt quando il compito le somiglia.")
 
     return Tool(
@@ -227,9 +256,17 @@ def tool_skill_genera() -> Tool:
                               "description": "What you were doing."},
                 "comandi": {"type": "array", "items": {"type": "string"},
                             "description": ("The commands you ran, in "
-                                            "order.")},
+                                            "order. Together with `esito` it "
+                                            "becomes one evidence record.")},
                 "esito": {"type": "string",
                           "description": "What happened."},
+                "prove": {
+                    "type": "array", "items": {"type": "object"},
+                    "description": (
+                        "Evidence records, for more than one run: each "
+                        "{obiettivo, comandi: [...], esito}. Same meaning "
+                        "as comandi/esito, which are one record."),
+                },
             },
             "required": ["nome", "procedura"],
         },
@@ -241,7 +278,7 @@ def tool_skill_importa() -> Tool:
     async def handler(cartella: str = "", categoria: str = "") -> str:
         sorgente = str(cartella or "").strip()
         if not sorgente:
-            return "Che cartella? Il percorso di uno store con dentro le cartelle delle skill, oppure un URL git (https://... o git@...)."
+            return "ERRORE: che cartella? Il percorso di uno store con dentro le cartelle delle skill, oppure un URL git (https://... o git@...)."
         i = _indice()
         n, nomi = i.importa(sorgente, categoria=str(categoria or "").strip())
         if not n:

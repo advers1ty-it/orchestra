@@ -108,7 +108,10 @@ def tool_email() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "azione": {"type": "string", "description": "stato|cartelle|leggi|cerca|manda (status|folders|read|search|send)."},
+                "azione": {"type": "string",
+                           "enum": ["stato", "cartelle", "leggi", "cerca",
+                                    "manda"],
+                           "description": "What to do (default leggi)."},
                 "cartella": {"type": "string", "description": "Mail folder to read (default INBOX)."},
                 "quanti": {"type": "integer", "description": "How many messages to return, newest first (default 10, max 20)."},
                 "da": {"type": "string", "description": "Filter by sender (partial address or name)."},

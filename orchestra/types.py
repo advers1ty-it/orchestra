@@ -45,7 +45,39 @@ def _args_validi(arguments: str) -> str:
 # da qui e' una sola, e `Agent._execute_tool` la applica al risultato. Senza,
 # un "ERRORE: percorso fuori dalla root" contava come riuscito: il circuit
 # breaker non lo vedeva, `tool_errors` non lo contava e la chat mostrava "ok".
-PREFISSI_ERRORE = ("ERRORE", "TIMEOUT", "Errore ")
+#
+# La tupla non e' solo "ERRORE": i tool dicono il fallimento anche in
+# italiano (`NON ESISTE:`, `SCRITTURA FALLITA:`, `NESSUNA CORRISPONDENZA`,
+# `Non riesco a ...`), e quelle frasi sono errori veri quanto un `ERRORE:`.
+# Lasciarle fuori significava contarle come successo — e, peggio, metterle
+# nella cache dei tool per cinque minuti: un file che non c'era restava
+# "inesistente" anche dopo che qualcuno lo aveva creato.
+#
+# Cosa NON e' un errore: un risultato vuoto. `Nessun file corrisponde a ...`
+# e `Nessun fatto trovato per ...` sono risposte giuste a una domanda
+# legittima, non guasti: il modello deve poterle leggere come risultati.
+# Per questo `Nessun`/`Nessuna` minuscoli non sono in elenco, mentre le
+# forme maiuscole dei tool (`NESSUNA CORRISPONDENZA`, `NESSUNA SOSTITUZIONE`)
+# lo sono.
+PREFISSI_ERRORE = (
+    "ERRORE", "TIMEOUT", "Errore ",
+    # fallimenti dichiarati in italiano dai tool
+    "NON ", "NESSUNA ", "NESSUN PROCESSO", "MANCA L'ID", "AZIONE NON VALIDA",
+    "VUOTO OLTRE LA RIGA", "SCRITTURA FALLITA", "MODIFICA FALLITA",
+    "Download fallito", "Screenshot fallito", "Screenshot regione fallito",
+    "Screenshot finestra fallito", "Il screenshot non e' stato creato",
+    "Tempo scaduto", "Schema non ammesso", "Fatto vuoto",
+    "Nessuna skill chiamata", "FORMATO NON SUPPORTATO",
+    "COSA NON RICONOSCIUTA", "FILE TROPPO GRANDE", "INTERROTTO",
+    "È UNA DIRECTORY", "Azione negata", "Azione non disponibile",
+    "Azione non riconosciuta", "BLOCCATO per sicurezza",
+    "Automazione del computer non disponibile",
+    "Indirizzo di rete locale bloccato", "Rete locale bloccata",
+    "Redirect verso rete locale bloccato", "Ricerca fallita",
+    "PIANO NON APPROVATO",
+    "Non riesco", "Non l'ho trovato", "Non salvata",
+    "Non posso", "Non trovo",
+)
 
 
 def testo_e_errore(testo: str) -> bool:
@@ -241,6 +273,14 @@ class Tool:
     # il tool system-prompt è l'unico posto dove la policy dei prompt
     # policy tool prompt ("usa le skill, non improvvisare") viene codificata
     is_async: bool = False
+    # True se l'handler risolve i percorsi con `_safe_path` (la guardia
+    # che tiene il confine della root e i file protetti). Lo dichiara il
+    # tool, non si indovina dal sorgente: un handler che delega a un
+    # helper (calendario chiama `_file`, che chiama `_safe_path`) o che
+    # nomina `_safe_path` in un commento verrebbe classificato per caso.
+    # Serve a `tests/test_tool_contratto.py` per riconoscere i tool di
+    # file, quelli che chiamano `path` il soggetto.
+    usa_safe_path: bool = False
 
     def to_api(self) -> dict[str, Any]:
         return {

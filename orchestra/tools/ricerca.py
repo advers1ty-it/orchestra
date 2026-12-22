@@ -25,6 +25,7 @@ import os
 import re
 from pathlib import Path
 
+from ..testo import decodifica, tipo_binario
 from ..types import Tool
 from ._guard import _motivo_sensibile, _safe_path
 
@@ -66,25 +67,38 @@ def _da_saltare(p: Path) -> bool:
 def _testo(p: Path) -> str | None:
     """Il contenuto, o None se il file e' binario.
 
-    Il test e' il byte NUL nei primi 4 KB: e' quello che fa `git` e che
-    distingue un PNG da un sorgente senza indovinare dall'estensione (un
-    file senza estensione puo' essere codice, e un `.py` puo' essere un
-    dump rotto).
+    Il test e' il byte NUL: e' quello che fa `git` e che distingue un PNG
+    da un sorgente senza indovinare dall'estensione (un file senza
+    estensione puo' essere codice, e un `.py` puo' essere un dump rotto).
+
+    La decodifica e' la stessa di `read_file` (`orchestra.testo.decodifica`):
+    UTF-8, poi cp1252, poi latin-1. Prima qui c'era
+    `decode("utf-8", "replace")`, che su un .txt cp1252 — l'encoding di
+    quasi tutti i file italiani scritti da Windows — trasformava ogni
+    accento in U+FFFD: cercare "perche'" in un file che diceva
+    "perché" non trovava niente, e la risposta sembrava definitiva.
     """
     try:
         with open(p, "rb") as f:
-            testa = f.read(4096)
-            if b"\x00" in testa:
-                return None
-            resto = f.read()
+            dati = f.read()
     except OSError:
         return None
-    return (testa + resto).decode("utf-8", "replace")
+    if dati[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        # UTF-16: i byte nulli sono quelli delle lettere, non di un binario.
+        return decodifica(dati)[0]
+    if tipo_binario(dati):
+        return None
+    return decodifica(dati)[0]
 
 
 def _cammina(base: Path, *, limite: int = _MAX_FILE_VISITATI,
-             glob: str = ""):
+             glob: str = "", saltate: list[str] | None = None):
     """I file di testo sotto `base`, saltando dipendenze e segreti.
+
+    `saltate`, se dato, raccoglie i nomi delle cartelle tralasciate
+    perche' nascoste o locali: chi chiama puo' dirlo quando il
+    risultato e' vuoto, invece di lasciar credere che li' non ci
+    fosse niente.
 
     Il `glob` si applica PRIMA di leggere il file. Applicarlo dopo e'
     costato una ricerca sbagliata: con `glob='*.py'` il tool leggeva
@@ -113,10 +127,16 @@ def _cammina(base: Path, *, limite: int = _MAX_FILE_VISITATI,
         # fermava al tetto PRIMA di arrivare a `orchestra/`, dichiarando
         # "nessuna corrispondenza" per una funzione che c'era. Chi vuole
         # cercare li' passa quel percorso esplicitamente.
-        cartelle[:] = sorted(
-            c for c in cartelle
-            if c.lower() not in _CARTELLE_SALTATE
-            and not c.startswith((".", "_")))
+        tenere: list[str] = []
+        for c in sorted(cartelle):
+            if c.lower() in _CARTELLE_SALTATE:
+                continue
+            if c.startswith((".", "_")):
+                if saltate is not None and len(saltate) < 5:
+                    saltate.append(_relativo(Path(radice) / c, base))
+                continue
+            tenere.append(c)
+        cartelle[:] = tenere
         for nome in sorted(files):
             p = Path(radice) / nome
             if not passa(p) or _da_saltare(p):
@@ -150,7 +170,8 @@ def tool_search_text() -> Tool:
                 max_results: int = 50, case_sensitive: bool = False,
                 context: int = 0) -> str:
         if not (pattern or "").strip():
-            return "Cosa cerco? Serve un pattern (testo o espressione regolare)."
+            return ("ERRORE: cosa cerco? Serve un pattern (testo o "
+                    "espressione regolare).")
         try:
             rx = re.compile(pattern, 0 if case_sensitive else re.IGNORECASE)
         except re.error as e:
@@ -173,8 +194,9 @@ def tool_search_text() -> Tool:
         file_con_risultati: set[str] = set()
         scansionati = 0
         troncato = False
+        saltate: list[str] = []
         radice = _safe_path(".")
-        for p, testo in _cammina(base, glob=(glob or "")):
+        for p, testo in _cammina(base, glob=(glob or ""), saltate=saltate):
             scansionati += 1
             rel = _relativo(p, radice)
             righe_file = testo.splitlines()
@@ -204,6 +226,10 @@ def tool_search_text() -> Tool:
             coda = ("\n...ma la ricerca e' INCOMPLETA: mi sono fermato a "
                     f"{_MAX_FILE_VISITATI} file. Restringi con `path` o "
                     f"`glob` (es. '*.py')." if incompleta else "")
+            if saltate:
+                coda += ("\n[cartelle saltate perche' nascoste o locali: "
+                         f"{', '.join(saltate)}. Passane una come `path` "
+                         "per cercarci dentro]")
             return (f"Nessuna corrispondenza per {pattern!r} in {path} "
                     f"({scansionati} file di testo letti)." + coda)
         testa = (f"{len(righe)} righe in {len(file_con_risultati)} file "
@@ -223,8 +249,10 @@ def tool_search_text() -> Tool:
             "Searches for a text or a regular expression INSIDE the files of "
             "the project and returns `file:line: content`. Use it to find "
             "where a function, a variable or a message lives: far faster and "
-            "cheaper than reading whole files. It skips .git, node_modules "
-            "and credential files by itself."
+            "cheaper than reading whole files. It skips .git, node_modules, "
+            "credential files, and hidden or underscore folders (.github, "
+            "_bench) by itself: pass one of those as `path` to search inside "
+            "it. An empty result says which folders were skipped."
         ),
         schema={
             "type": "object",
@@ -273,8 +301,36 @@ def tool_search_text() -> Tool:
             },
             "required": ["pattern"],
         },
+        usa_safe_path=True,
         handler=handler,
     )
+
+
+def _nascoste(base: Path, massimo: int = 5) -> list[str]:
+    """Le cartelle nascoste o locali sotto `base`, finite a `massimo`.
+
+    Serve a una cosa sola: quando `find_files` non trova niente, dire
+    che li' sotto c'e' una cartella che il tool non guarda. Senza,
+    "Nessun file corrisponde a '*.yml'" mentre `.github/workflows/ci.yml`
+    esiste e' una risposta falsa data con tono sicuro.
+    """
+    trovate: list[str] = []
+    if not base.is_dir():
+        return trovate
+    try:
+        for radice, cartelle, _ in os.walk(base):
+            cartelle[:] = [c for c in cartelle
+                           if c.lower() not in _CARTELLE_SALTATE]
+            for c in sorted(cartelle):
+                if c.startswith((".", "_")):
+                    trovate.append(_relativo(Path(radice) / c, base))
+                    if len(trovate) >= massimo:
+                        return trovate
+            cartelle[:] = [c for c in cartelle
+                           if not c.startswith((".", "_"))]
+    except OSError:
+        pass
+    return trovate
 
 
 def tool_find_files() -> Tool:
@@ -343,7 +399,11 @@ def tool_find_files() -> Tool:
             if len(trovati) >= massimo:
                 break
         if not trovati:
-            return f"Nessun file corrisponde a {p!r} in {path}."
+            nascoste = _nascoste(base)
+            coda_n = ("\n[cartelle saltate perche' nascoste o locali: "
+                      f"{', '.join(nascoste)}. Passane una come `path` per "
+                      "cercarci dentro]" if nascoste else "")
+            return f"Nessun file corrisponde a {p!r} in {path}." + coda_n
         # Ordinati: l'ordine di una glob dipende dal filesystem, e due
         # chiamate identiche che rispondono in ordine diverso fanno
         # sembrare cambiato un albero che non e' cambiato.
@@ -360,8 +420,11 @@ def tool_find_files() -> Tool:
             "wildcards or not, searches the whole tree below `path` (so "
             "'*.py' means every .py anywhere); a pattern with '/' is "
             "relative to `path`. Without wildcards it finds the names that "
-            "contain the string. Use it to orient yourself before reading, "
-            "instead of listing directories one by one."
+            "contain the string. It skips dependency and hidden/underscore "
+            "folders (.git, node_modules, .github, _bench): an empty result "
+            "names the hidden ones it skipped — pass one as `path` to look "
+            "inside it. Use it to orient yourself before reading, instead of "
+            "listing directories one by one."
         ),
         schema={
             "type": "object",
@@ -386,5 +449,6 @@ def tool_find_files() -> Tool:
                 },
             },
         },
+        usa_safe_path=True,
         handler=handler,
     )

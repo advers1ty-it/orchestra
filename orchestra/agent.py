@@ -777,7 +777,7 @@ class Agent:
             return []
         try:
             base = _pr.percorso_di(progetto)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - il registro progetti puo' mancare: resta il percorso com'e'
             base = ""
         fuori: list[str] = []
         for riga in righe:
@@ -871,7 +871,7 @@ class Agent:
             from . import progetti as _pr
 
             riga = _pr.per_nome(progetto) or {}
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - se il registro progetti non risponde, nessuna nota
             return ""
         nota = _taglia_corto(str(riga.get("note") or ""), MAX_CARATTERI_NOTA)
         return f"Nota del progetto: {nota}" if nota else ""
@@ -883,7 +883,7 @@ class Agent:
 
             riga = _pr.per_nome(progetto) or {}
             alias = _pr.alias_di(riga)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - se il registro progetti non risponde, nessun alias
             return ""
         if not alias:
             return ""
@@ -1462,7 +1462,7 @@ class Agent:
                     _pt = resp.total_tokens // 2
                     _ct = resp.total_tokens - _pt
                 _c = _costo_turno(resp.model, _pt, _ct)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - il costo e' un di' piu': il turno continua senza cifra
                 _c = None
             if _c is None:
                 _c = resp.total_tokens / 1_000_000
@@ -1515,7 +1515,7 @@ class Agent:
 
                     cost_usd = _costo(resp.model, prompt_tokens,
                                       completion_tokens)
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001 - senza tariffario si usa la stima dichiarata
                     cost_usd = None
                 if cost_usd is None:
                     cost_usd = (prompt_tokens + completion_tokens) / 1_000_000

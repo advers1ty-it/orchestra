@@ -304,7 +304,7 @@ class BudgetGuard:
                 if last_month:
                     self._last_month = datetime.fromisoformat(last_month).date()
                 self._reset_if_new_period()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - un budget salvato illeggibile non ferma l'avvio
                 pass
 
     def _save_global(self) -> None:
@@ -317,7 +317,7 @@ class BudgetGuard:
             }
             with open(self._percorso, "w", encoding="utf-8") as f:
                 json.dump(data, f)
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - se il file di stato non si scrive, il conteggio resta in memoria
             pass
 
     def _reset_if_new_period(self) -> None:

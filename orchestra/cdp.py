@@ -250,7 +250,7 @@ class CDP:
         for h in self._eventi.get(metodo, []):
             try:
                 h(msg.get("params") or {})
-            except Exception:  # noqa: BLE001 - un handler non ferma il canale
+            except Exception:  # noqa: BLE001, S110 - un handler non ferma il canale
                 pass
 
     def call(self, metodo: str, params: dict[str, Any] | None = None,

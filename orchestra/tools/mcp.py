@@ -39,7 +39,7 @@ def tool_mcp():
                 return json.dumps(catalogo(), ensure_ascii=False, indent=2)
             p = per_id(pid)
             if p is None:
-                return f"errore: preset sconosciuto: {pid}"
+                return f"ERRORE: preset sconosciuto: {pid}"
             uno = next((x for x in catalogo() if x["id"] == p["id"]), None)
             return json.dumps(uno, ensure_ascii=False, indent=2)
         if a in ("lista", "list", "servers"):
@@ -52,7 +52,7 @@ def tool_mcp():
         if a in ("risorsa", "leggi_risorsa", "read_resource"):
             uri = kwargs.get("uri") or kwargs.get("risorsa")
             if not uri:
-                return "errore: uri richiesto"
+                return "ERRORE: uri richiesto"
             return read_resource(str(uri), kwargs.get("id"))
         if a in ("prompt", "prompts"):
             if kwargs.get("nome") or kwargs.get("prompt"):
@@ -73,7 +73,7 @@ def tool_mcp():
                     cfg = configura(preset, kwargs.get("valori") or {},
                                     nome=kwargs.get("nome"))
                 except ValueError as e:
-                    return f"errore: {e}"
+                    return f"ERRORE: {e}"
                 if kwargs.get("enabled") is False:
                     cfg["enabled"] = False
                 # Un extra esplicito non sostituisce il preset: si aggiunge.
@@ -93,11 +93,11 @@ def tool_mcp():
                     "enabled": kwargs.get("enabled", True),
                 }
                 if not cfg["name"]:
-                    return "errore: nome richiesto"
+                    return "ERRORE: nome richiesto"
                 if cfg["transport"] == "stdio" and not cfg["command"]:
-                    return "errore: command richiesto per stdio"
+                    return "ERRORE: command richiesto per stdio"
                 if cfg["transport"] in ("http", "sse") and not cfg["url"]:
-                    return f"errore: url richiesto per {cfg['transport']}"
+                    return f"ERRORE: url richiesto per {cfg['transport']}"
             if cfg["transport"] == "stdio":
                 # Un server stdio e' un processo locale: la policy della
                 # shell vale anche qui, e serve una conferma esplicita
@@ -129,13 +129,13 @@ def tool_mcp():
         if a in ("rimuovi", "remove", "delete"):
             sid = kwargs.get("id") or kwargs.get("nome")
             if not sid:
-                return "errore: id/nome richiesto"
+                return "ERRORE: id/nome richiesto"
             ok = remove_server(str(sid))
             return "rimosso" if ok else "non trovato"
         if a in ("connetti", "connect"):
             sid = kwargs.get("id") or kwargs.get("nome")
             if not sid:
-                return "errore: id/nome richiesto"
+                return "ERRORE: id/nome richiesto"
             sid = str(sid)
             potente = policy_of(sid) == "confirm"
             if potente:
@@ -159,7 +159,7 @@ def tool_mcp():
         if a in ("disconnetti", "disconnect"):
             sid = kwargs.get("id") or kwargs.get("nome")
             if not sid:
-                return "errore: id/nome richiesto"
+                return "ERRORE: id/nome richiesto"
             ok = disconnect(str(sid))
             return "disconnesso" if ok else "non connesso"
         if a in ("connetti_tutti", "connect_all"):
@@ -177,6 +177,10 @@ def tool_mcp():
         "type": "object",
         "properties": {
             "azione": {"type": "string", "default": "lista",
+                       "enum": ["preset", "lista", "tools", "risorse",
+                                "risorsa", "prompt", "stato", "aggiungi",
+                                "rimuovi", "connetti", "disconnetti",
+                                "connetti_tutti"],
                        "description": (
                            "What to do: preset (list ready-made bridges), "
                            "lista (list servers), tools, risorse "
