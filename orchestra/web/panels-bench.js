@@ -198,6 +198,25 @@ const benchPanel = $("bench");
 const benchLog = $("bench-log");
 const benchOut = $("bench-out");
 let benchTimer = null;
+let benchRunning = false;
+
+// Il bottone e' uno solo per due azioni opposte: mentre il benchmark gira,
+// "Avvia benchmark" diventa "Ferma". Chi ha sbagliato modello, o vede solo
+// rate limit, deve poter smettere di pagare.
+function mettiBottoneFerma() {
+  const b = $("bench-run");
+  if (!b) return;
+  b.textContent = "Ferma";
+  b.classList.add("ferma");
+  b.disabled = false;
+}
+function mettiBottoneAvvia() {
+  const b = $("bench-run");
+  if (!b) return;
+  b.textContent = "Avvia benchmark";
+  b.classList.remove("ferma");
+  b.disabled = false;
+}
 
 function openBench(opener) {
   chiudiAltriPannelli(benchPanel);
@@ -222,6 +241,32 @@ document.addEventListener("keydown", (e) => {
 });
 
 on($("bench-run"), "click", async () => {
+  // mentre gira, lo stesso bottone ferma: e' il posto dove chi guarda
+  // cambia idea — modello sbagliato, rate limit, cena sul fuoco
+  if (benchRunning) {
+    const b = $("bench-run");
+    b.disabled = true;
+    b.textContent = "sto fermando…";
+    try {
+      const r = await fetch("/api/bench/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        statoBench(d.error || ("errore " + r.status), "ko");
+        mettiBottoneFerma();
+        return;
+      }
+      // il polling mostra "stop richiesto" e poi chiude da solo
+      if (!benchTimer) pollBench();
+    } catch (e) {
+      statoBench("connessione fallita: " + e, "ko");
+      mettiBottoneFerma();
+    }
+    return;
+  }
   const scelti = modelliScelti();
   // Niente selezione = niente benchmark.
   if (!scelti.length) {
@@ -253,6 +298,8 @@ on($("bench-run"), "click", async () => {
     // il totale arriva subito: la percentuale ha un denominatore
     attesaTotale = d.runs || 0;
     statoBench("in corso: 0/" + attesaTotale + " run", "on");
+    benchRunning = true;
+    mettiBottoneFerma();
     pollBench();
   } catch (e) {
     benchLog.textContent = "";
@@ -309,6 +356,13 @@ function pollBench() {
       benchLog.textContent = (d.log || []).join("\n");
       benchLog.scrollTop = benchLog.scrollHeight;
       if (d.running) {
+              benchRunning = true;
+              mettiBottoneFerma();
+              if (d.stop) {
+                // lo stop e' stato preso: il task in corso si sta chiudendo
+                statoBench("stop richiesto: chiudo il task in corso…", "on");
+                return;
+              }
               contaAvanzamento(d.log, d.finiti, d.modelli_visti);
               // Il conto può essere giusto e il lavoro fermo lo stesso: un run è una chiamata
       // esterna e il finally non arriva mai. Soglia 120s: un modello lento (43-55s) non è fermo.
@@ -325,8 +379,12 @@ function pollBench() {
                 statoBench(testoAvanzamento(d.log, d.finiti, d.modelli_visti), "on");
               }
             } else {
+        benchRunning = false;
+        // prima il timer, poi il resto: un'eccezione piu' sotto non
+        // deve lasciare un polling che interroga un benchmark finito
         clearInterval(benchTimer);
         benchTimer = null;
+        mettiBottoneAvvia();
         renderBenchResult(d.result);
         const n = (d.log || []).filter((l) => /^\s{2}\S+:\s/.test(l)).length;
         statoBench(n === 0 ? "nessun run eseguito" : "finito: " + n + " run", "ok");

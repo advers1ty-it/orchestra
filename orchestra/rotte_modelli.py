@@ -119,6 +119,9 @@ class RotteModelli:
                             s: Any) -> None:
         self._json({
             "running": self.app._bench["running"],
+            # lo stop e' stato chiesto ma non ancora fatto: la UI lo
+            # mostra per non far cliccare di nuovo chi ha gia' fermato
+            "stop": bool(self.app._bench.get("stop", False)),
             # il log si puo' troncare: e' roba da leggere. I
             # numeri no: sono il conto, e troncarli trasforma
             # "sta lavorando" in "fermo" senza che nulla sia
@@ -352,6 +355,19 @@ class RotteModelli:
             self._json({"error": str(e)}, 409)
             return
         except Exception as e:  # noqa: BLE001
+            self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+            return
+        self._json(res)
+
+    @rotta("POST", "/api/bench/stop")
+    def _r_post_bench_stop(self, path: str, body: dict[str, Any],
+                           s: Any) -> None:
+        try:
+            res = self.app.stop_benchmark()
+        except RuntimeError as e:
+            self._json({"error": str(e)}, 409)
+            return
+        except Exception as e:  # noqa: BLE001  # uno stop rotto non deve buttare giu' il server
             self._json({"error": f"{type(e).__name__}: {e}"}, 500)
             return
         self._json(res)

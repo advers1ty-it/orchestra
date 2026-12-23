@@ -1505,7 +1505,7 @@ class OrchestraApp:
             ids = [m.info.id for m in free[::step]][:sample]
 
         self._bench = {"running": True, "log": [], "result": None,
-                       "started": time.time(), "models": ids}
+                       "started": time.time(), "models": ids, "stop": False}
 
         def worker() -> None:
             # salva_punteggi DEVE stare qui dentro. Prima finiva nel
@@ -1534,7 +1534,7 @@ class OrchestraApp:
                 self._bench["finiti"] = 0
                 self._bench["modelli"] = []
                 for mid in ids:
-                    if stop:
+                    if stop or self._bench.get("stop"):
                         break
                     name = cat.models[mid].info.short if mid in cat.models else mid
                     self._bench["log"].append(f"== {name} ==")
@@ -1542,13 +1542,20 @@ class OrchestraApp:
                         self._bench["modelli"].append(name)
                     self._bench["last_progress"] = time.monotonic()
                     for t in tasks:
+                        if self._bench.get("stop"):
+                            break
                         def _avanza(b=self._bench):
                             # Ogni evento dell'agent e' un passo: il
                             # watchdog misura vita vera, non task finiti.
                             b["last_progress"] = time.monotonic()
                         r = run_task(t, provider_name=self.env.get("ORCHESTRA_PROVIDER", "openrouter"),
                                      model=mid, env=dict(os.environ, **self.env),
-                                     max_iterations=10, on_progress=_avanza)
+                                     max_iterations=10, on_progress=_avanza,
+                                     should_stop=lambda: bool(self._bench.get("stop")))
+                        if self._bench.get("stop"):
+                            # il task fermato non entra nel conto: non e'
+                            # un fallimento, e' una scelta di chi guarda
+                            break
                         results.append(r)
                         _rate_limited = ("429" in (r.error or "")
                                          or "rate" in (r.error or "").lower())
@@ -1575,25 +1582,32 @@ class OrchestraApp:
                 # sappiamo che se il log non cresce da due minuti, il
                 # worker non sta lavorando.
                 self._bench["last_progress"] = time.monotonic()
-                summary = summarize(results)
-                # salva_punteggi scrive i punteggi sul catalogo.
-                # Sta in una funzione perche' qui dentro non era
-                # raggiungibile da nessun test, ed e' il posto dove
-                # due bug hanno vissuto senza essere visti.
-                salva_punteggi(cat, summary)
-                try:
-                    cat.save()
-                except Exception:
-                    pass
-                self._bench["result"] = {
-                    "table": render_table(summary, cat),
-                    "per_model": summary["per_model"],
-                    "unusable": summary.get("unusable_models", []),
-                    # il numero unico: calcolato qui e non nel
-                    # frontend, altrimenti se ne avrebbe due versioni
-                    # e divergerebbero
-                    "punteggio_unico": summary.get("punteggio_unico"),
-                }
+                if self._bench.get("stop"):
+                    # Mezza misura e' una misura falsa: un modello valutato
+                    # su meta' dei task prende un punteggio che non e' il
+                    # suo. Il log di cosa e' stato fatto resta; i punteggi
+                    # non si scrivono sul catalogo.
+                    self._bench["log"].append("fermato dall'utente: punteggi non salvati")
+                else:
+                    summary = summarize(results)
+                    # salva_punteggi scrive i punteggi sul catalogo.
+                    # Sta in una funzione perche' qui dentro non era
+                    # raggiungibile da nessun test, ed e' il posto dove
+                    # due bug hanno vissuto senza essere visti.
+                    salva_punteggi(cat, summary)
+                    try:
+                        cat.save()
+                    except Exception:
+                        pass
+                    self._bench["result"] = {
+                        "table": render_table(summary, cat),
+                        "per_model": summary["per_model"],
+                        "unusable": summary.get("unusable_models", []),
+                        # il numero unico: calcolato qui e non nel
+                        # frontend, altrimenti se ne avrebbe due versioni
+                        # e divergerebbero
+                        "punteggio_unico": summary.get("punteggio_unico"),
+                    }
             except Exception as e:  # noqa: BLE001
                 self._bench["log"].append(f"ERRORE: {type(e).__name__}: {e}")
             finally:
@@ -1616,6 +1630,22 @@ class OrchestraApp:
         # Senza questo il pannello puo' dire 'sta girando' ma non quanto manca.
         return {"ok": True, "models": ids, "tasks": len(tasks),
                 "runs": len(ids) * len(tasks)}
+
+    def stop_benchmark(self) -> dict[str, Any]:
+        """Ferma il benchmark in corso: anche il task attuale, non solo i prossimi.
+
+        Alza il flag che il worker guarda prima di ogni task e che
+        `run_task` passa all'agent come `should_continue`: il giro in
+        corso si cancella, non si aspetta la fine. I punteggi misurati
+        fino a lì NON vengono salvati: una misura interrotta è una
+        misura falsa, e chi ha fermato ha già deciso che non gli serve.
+        """
+        if not self._bench.get("running"):
+            raise RuntimeError("nessun benchmark in corso")
+        if not self._bench.get("stop"):
+            self._bench["stop"] = True
+            self._bench["log"].append("stop richiesto: chiudo il task in corso")
+        return {"ok": True, "stopping": True}
 
     def start_council(self, decision: str, seats: list[str] | None = None,
                       rounds: int = 3) -> dict[str, Any]:

@@ -42,6 +42,7 @@ ATTESE = frozenset({
     "POST /api/autostart/enable",
     "GET /api/autostart/status",
     "POST /api/bench",
+    "POST /api/bench/stop",
     "GET /api/backup",
     "GET /api/backup/scarica",
     "POST /api/backup/carica",

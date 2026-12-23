@@ -320,7 +320,71 @@ try:
         time.sleep(0.2)
     check("running torna a false", d["running"] is False, str(d.get("running")))
 
-    print("\n[8] input malformati")
+    print("\n[8] POST /api/bench/stop — fermare il benchmark")
+    # Il benchmark non si poteva fermare: sbagliato modello, o un provider
+    # che risponde solo con rate limit, e l'unica scelta era pagarlo fino
+    # in fondo. Lo stop deve: rifiutarsi senza benchmark (409), chiudere il
+    # task in corso, non salvare mezze misure, e lasciare il log di com'era.
+    del app.start_benchmark  # torna il metodo vero: il fake copriva la classe
+
+    code, d = post_expect_error("/api/bench/stop", {})
+    check("stop senza benchmark -> 409", code == 409, f"{code} {d}")
+
+    import orchestra.benchmark as _bm
+    from orchestra.benchmark import RunResult
+    _orig_run, _orig_salva = _bm.run_task, _bm.salva_punteggi
+    _chiamate = {"n": 0}
+    _salvati = {"n": 0}
+
+    def _run_finto(task, *, provider_name, model, env, max_iterations=10,
+                   on_progress=None, should_stop=None, **kw):
+        _chiamate["n"] += 1
+        time.sleep(0.4)
+        if should_stop is not None and should_stop():
+            # il giro in corso e' stato cancellato: come nel run_task vero
+            return RunResult(model=model, task_id=task.id, category=task.category,
+                             passed=False, detail="", seconds=0.4,
+                             prompt_tokens=0, completion_tokens=0, cost_usd=0.0,
+                             tool_calls=0, tool_errors=0,
+                             stopped_because="stopped", error="fermato dall'utente")
+        return RunResult(model=model, task_id=task.id, category=task.category,
+                         passed=True, detail="", seconds=0.4,
+                         prompt_tokens=0, completion_tokens=0, cost_usd=0.0,
+                         tool_calls=0, tool_errors=0, stopped_because="")
+
+    def _salva_finta(cat, summary):
+        _salvati["n"] += 1
+
+    _bm.run_task = _run_finto
+    _bm.salva_punteggi = _salva_finta
+    try:
+        st, d = post("/api/bench", {"models": ["vendor/modello-0:free"], "category": "code"})
+        check("avvio del benchmark vero", st == 200 and d.get("ok") is True, f"{st} {d}")
+        st, d = post("/api/bench/stop", {})
+        check("stop accettato", st == 200 and d.get("ok") is True, f"{st} {d}")
+        st, d = get("/api/bench/status")
+        check("lo status segnala lo stop", d.get("stop") is True, str(d.get("stop")))
+        for _ in range(50):
+            st, d = get("/api/bench/status")
+            if not d["running"]:
+                break
+            time.sleep(0.2)
+        check("il worker esce subito", d["running"] is False, str(d.get("running")))
+        check("il log dice che e' stato fermato",
+              any("fermato dall'utente" in l for l in d["log"]), str(d["log"][-3:]))
+        check("nessuna mezza misura salvata", _salvati["n"] == 0, str(_salvati["n"]))
+        check("nessun risultato parziale", d["result"] is None, str(d["result"]))
+        check("il task in corso e' stato interrotto, non aspettato",
+              _chiamate["n"] <= 2, str(_chiamate["n"]))
+    finally:
+        _bm.run_task = _orig_run
+        _bm.salva_punteggi = _orig_salva
+
+    # il test che segue manda input a caso: il metodo vero avvierebbe un
+    # benchmark con chiamate di rete. Il fake risponde e basta.
+    app.start_benchmark = lambda **kw: {"ok": True, "models": [], "tasks": 0, "runs": 0}
+
+    print("\n[9] input malformati")
     for label, payload in [
         ("sample non numerico", {"sample": "abc"}),
         ("sample enorme", {"sample": 9999}),

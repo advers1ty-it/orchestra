@@ -374,6 +374,65 @@ except ValueError:
 shutil.rmtree(r1, ignore_errors=True)
 shutil.rmtree(r2, ignore_errors=True)
 
+print("\n[5] run_task si ferma quando glielo chiedono")
+# Lo stop del benchmark: chi ha sbagliato modello, o sta solo accumulando
+# rate limit su un provider che non risponde, deve poter fermare la misura.
+# Il task in corso si cancella tramite should_continue — non aspetta la
+# fine — e il risultato fermato non e' ne' un ok ne' un fail: la verify
+# non gira, perche' un lavoro a meta' non si giudica.
+
+from orchestra.benchmark import run_task  # noqa: E402
+import orchestra.providers as _pm  # noqa: E402
+from orchestra import LLMResponse  # noqa: E402
+from orchestra.types import ToolCall  # noqa: E402
+
+
+class ProviderGira:
+    """Risponde sempre con una tool call: il loop vive finche' non lo fermano."""
+
+    def __init__(self):
+        self.n = 0
+        self.model = "finto"
+
+    def chat(self, messages, tools=None, **kw):
+        self.n += 1
+        return LLMResponse(content="", tool_calls=[ToolCall(
+            id=f"t{self.n}", name="write_file",
+            arguments='{"path": "x.txt", "content": "x"}')], model="finto")
+
+
+_prov = ProviderGira()
+_orig_build = _pm.build_provider
+_pm.build_provider = lambda name, model="", env=None: _prov
+
+_task = TASKS[0]
+_d = workdir()
+_run = os.path.join(_d, "run")
+
+# stop gia' chiesto prima di partire: nessuna chiamata, nessun giudizio
+r = run_task(_task, provider_name="openrouter", model="finto", env={},
+             workdir=_run, max_iterations=5,
+             should_stop=lambda: True)
+check("stop prima della partenza: risultato 'stopped'",
+      r.stopped_because == "stopped" and r.error == "fermato dall'utente",
+      f"{r.stopped_because!r} {r.error!r}")
+check("stop prima della partenza: il provider non e' stato chiamato",
+      _prov.n == 0, str(_prov.n))
+
+# stop durante: la prima iterazione gira, la seconda si cancella
+r2 = run_task(_task, provider_name="openrouter", model="finto", env={},
+              workdir=_run, max_iterations=5,
+              should_stop=lambda: _prov.n >= 1)
+check("stop durante il task: risultato 'stopped'",
+      r2.stopped_because == "stopped", f"{r2.stopped_because!r}")
+check("stop durante il task: nessun giudizio sul lavoro a meta'",
+      r2.passed is False and r2.detail == "", f"passed={r2.passed} detail={r2.detail!r}")
+check("il provider ha risposto una volta, non cinque",
+      1 <= _prov.n <= 2, str(_prov.n))
+
+_pm.build_provider = _orig_build
+shutil.rmtree(_d, ignore_errors=True)
+
 print(f"\n{'='*60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)

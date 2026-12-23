@@ -73,10 +73,14 @@ harness = os.path.join(D, "h.js")
 open(harness, "w", encoding="utf-8").write("""
 // solo la funzione, con le dipendenze minime
 let benchTimer = null, erroriProva = 0, chiamate = 0, chiuso = false;
+let benchRunning = false;
 const statoBench = (t, c) => { if (c === "ko") chiuso = true; };
 const benchLog = { textContent: "", scrollTop: 0, scrollHeight: 0 };
 const contaAvanzamento = () => {};
 const renderBenchResult = () => {};
+// il bottone Ferma/Avvia: dipendenze del codice vero, qui non interessano
+const mettiBottoneFerma = () => {};
+const mettiBottoneAvvia = () => {};
 async function fetch(_u) {
   chiamate += 1;
   if (chiamate <= 2) throw new TypeError("Failed to fetch");

@@ -265,6 +265,9 @@ header select:disabled, header .mp-btn:disabled {
   button:disabled { opacity: .4; cursor: not-allowed; }
   button.primary { background: var(--accent-dim); border-color: var(--accent); }
   button.primary:hover:not(:disabled) { background: var(--accent); }
+  /* il bottone del benchmark mentre gira: stessa posizione, azione opposta */
+  button.primary.ferma { background: rgba(208,92,92,.16); border-color: var(--danger); color: var(--danger); }
+  button.primary.ferma:hover:not(:disabled) { background: var(--danger); color: #fff; }
 
   /* main */
   main {

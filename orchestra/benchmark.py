@@ -415,6 +415,7 @@ def run_task(
     system_prompt: str | None = None,
     label: str | None = None,
     context_limit: int = 60_000,
+    should_stop: Callable[[], bool] | None = None,
 ) -> RunResult:
     """Esegue un task e verifica il risultato. Non solleva mai.
 
@@ -454,6 +455,17 @@ def run_task(
     os.environ["ORCHESTRA_ROOT"] = work
 
     t0 = time.time()
+    if should_stop is not None and should_stop():
+        # Fermato prima di partire: niente chiamate, niente verify. Il
+        # risultato non conta ne' come ok ne' come fail — chi ha fermato
+        # ha deciso che quella misura non gli serve.
+        return RunResult(
+            model=(label or model), task_id=task.id, category=task.category,
+            passed=False, detail="", seconds=0.0,
+            prompt_tokens=0, completion_tokens=0, cost_usd=0.0,
+            tool_calls=0, tool_errors=0, stopped_because="stopped",
+            error="fermato dall'utente",
+        )
     try:
         if task.setup:
             task.setup(work)
@@ -481,7 +493,13 @@ def run_task(
         esito: list = []
         def _gira() -> None:
             try:
-                agent.run(task.prompt)
+                # should_continue e' il cancel del loop: True finche' non
+                # e' stato chiesto lo stop. Cosi' il task in corso si
+                # interrompe subito, non alla fine — fermare un benchmark
+                # e' per non spendere altri token, non per eleganza.
+                agent.run(task.prompt,
+                          should_continue=(lambda _st: not should_stop())
+                          if should_stop is not None else None)
             except Exception as e:  # noqa: BLE001 - vedi sotto, non si perde
                 esito.append(e)
         filo = threading.Thread(target=_gira, daemon=True,
@@ -502,6 +520,16 @@ def run_task(
             )
         if esito:
             raise esito[0]
+        if should_stop is not None and should_stop():
+            # Fermato a meta': il lavoro non e' finito e la verify direbbe
+            # una bugia. Non si conta, come allo stop prima di partire.
+            return RunResult(
+                model=(label or model), task_id=task.id, category=task.category,
+                passed=False, detail="", seconds=time.time() - t0,
+                prompt_tokens=0, completion_tokens=0, cost_usd=0.0,
+                tool_calls=0, tool_errors=0, stopped_because="stopped",
+                error="fermato dall'utente",
+            )
         st = agent.state
         passed, detail = task.verify(work)
         return RunResult(

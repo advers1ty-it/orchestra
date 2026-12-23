@@ -251,6 +251,10 @@ class El {
   focus(){ this._focussed = true; }
   blur(){ this._focussed = false; }
   select(){}
+  // click(): lancia i listener come nel DOM. I test dei pulsanti lo
+  // usano per esercitare l'handler VERO, non una sua copia.
+  click(){ const f = this._on["click"]; if (f) f({target: this, currentTarget: this,
+                                                stopPropagation(){}, preventDefault(){}}); }
 }
 globalThis.CSS = { escape: (s) => String(s).replace(/["\\\\]/g, "\\\\$&") };
 const _els = {};
@@ -1087,6 +1091,94 @@ for _line in _r2_out.splitlines():
 check("catalogo rotto: il selettore lo dice",
       "non disponibili" in str(_r9b.get("text", "")), str(_r9b.get("text")))
 check("catalogo rotto: resta disabilitato", _r9b.get("disabled") is True)
+
+print("\n[10] Il bottone del benchmark diventa Ferma mentre gira")
+# Il benchmark non si poteva interrompere: sbagliato modello, o solo rate
+# limit, e l'unica era pagarlo fino in fondo. Lo stesso bottone che avvia
+# deve fermare, e alla fine tornare com'era.
+_stop_fetch = r"""
+const CALLS = [];
+let _stato = { running: true, stop: false, log: [], result: null,
+               finiti: 0, modelli_visti: [] };
+globalThis.fetch = async (url, opts) => {
+  CALLS.push((opts && opts.method === "POST" ? "POST " : "GET ") + url);
+  if (url === "/api/bench/stop") {
+    _stato.stop = true;   // come il server: il flag si vede da /api/bench/status
+    return { ok:true, status:200, json: async () => ({ok:true, stopping:true}) };
+  }
+  if (url === "/api/bench/status")
+    return { ok:true, status:200, json: async () => Object.assign({}, _stato) };
+  if (url === "/api/state")
+    return { ok:true, status:200, json: async () => ({ready:true, version:"0.5.0", messages:[]}) };
+  return { ok:true, status:200, json: async () => ({}) };
+};
+"""
+_probe_stop = r"""
+const R = {};
+(async () => {
+ try {
+  await new Promise(r => setTimeout(r, 50));
+  const b = document.getElementById("bench-run");
+  openBench();
+  // il primo tick del polling (1,5s) porta il bottone in modalita' ferma
+  await new Promise(r => setTimeout(r, 1700));
+  R.fermaTesto = b.textContent;
+  R.fermaClasse = b.classList.contains("ferma");
+  R.fermaStato = document.getElementById("bench-status").textContent;
+  // il click mentre gira deve FERMARE, non avviare un secondo benchmark
+  b.click();
+  await new Promise(r => setTimeout(r, 100));
+  R.dopoClickTesto = b.textContent;
+  R.dopoClickDisabled = b.disabled;
+  await new Promise(r => setTimeout(r, 1700));
+  R.statoStop = document.getElementById("bench-status").textContent;
+  // il benchmark finisce: il bottone torna ad avviare
+  _stato.running = false; _stato.stop = false;
+  await new Promise(r => setTimeout(r, 1700));
+  R.fineTesto = b.textContent;
+  R.fineClasse = b.classList.contains("ferma");
+  R.calls = CALLS;
+  closeBench();
+ } catch (e) { R.ERROR = e.message; }
+ console.log("PROBE10__" + JSON.stringify(R));
+})();
+"""
+_f3 = _tf.mktemp(suffix=".js")
+with open(_f3, "w", encoding="utf-8") as fh:
+    fh.write(harness + _stop_fetch + _ui_js + _probe_stop)
+_r3 = _sp.run(["node", _f3], capture_output=True, timeout=90)
+_r3_out = _r3.stdout.decode("utf-8", "replace")
+_r3_err = _r3.stderr.decode("utf-8", "replace")
+os.unlink(_f3)
+_r10 = {}
+_PREFIX10 = "PROBE10__"
+for _line in _r3_out.splitlines():
+    _i = _line.find(_PREFIX10)
+    if _i >= 0:
+        try:
+            _r10 = json.loads(_line[_i + len(_PREFIX10):])
+        except json.JSONDecodeError as e:
+            print(f"  [debug] non parsabile: {_line[_i:_i+120]!r} ({e})")
+if not _r10 and _r3_err:
+    print(f"  [debug] stderr: {_r3_err[:300]}")
+check("mentre gira il bottone dice Ferma",
+      _r10.get("fermaTesto") == "Ferma", repr(_r10.get("fermaTesto")))
+check("la classe ferma c'e' (rosso)",
+      _r10.get("fermaClasse") is True, str(_r10.get("fermaClasse")))
+check("il click manda lo stop, non un secondo avvio",
+      any(c == "POST /api/bench/stop" for c in _r10.get("calls", [])),
+      str(_r10.get("calls")))
+check("nessun secondo POST /api/bench",
+      sum(1 for c in _r10.get("calls", []) if c == "POST /api/bench") == 0,
+      str(_r10.get("calls")))
+check("dopo il click il bottone aspetta",
+      _r10.get("dopoClickDisabled") is True and "fermando" in str(_r10.get("dopoClickTesto", "")),
+      f"{ _r10.get('dopoClickTesto')!r} disabled={_r10.get('dopoClickDisabled')}")
+check("lo stato annuncia lo stop",
+      "stop richiesto" in str(_r10.get("statoStop", "")), repr(_r10.get("statoStop")))
+check("a fine benchmark il bottone torna Avvia",
+      _r10.get("fineTesto") == "Avvia benchmark" and _r10.get("fineClasse") is False,
+      f"{_r10.get('fineTesto')!r} classe={_r10.get('fineClasse')}")
 
 print(f"\n{'='*60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
