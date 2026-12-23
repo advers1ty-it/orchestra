@@ -217,10 +217,10 @@ def tool_analisi_python() -> Tool:
         name="analisi_python",
         description=(
             "Reads the STRUCTURE of a Python file without its body: "
-            "definitions with signature and line (`simboli`), imports, "
-            "calls (`chiamate`, filterable with `nome`), uses of one name, "
-            "and whether the file compiles (`sintassi`). Use it to orient "
-            "yourself in a big file; read_file stays the one for content."
+            "definitions with signature and line (simboli), imports, calls "
+            "(chiamate, filterable with nome), uses of one name, and "
+            "whether it compiles (sintassi). Use it to orient yourself in "
+            "a big file; read_file for the content."
         ),
         schema={
             "type": "object",
@@ -236,16 +236,14 @@ def tool_analisi_python() -> Tool:
                     "type": "string",
                     "enum": ["simboli", "import", "chiamate", "usi", "sintassi"],
                     "description": (
-                        "What to extract: simboli (symbols), import, "
-                        "chiamate (calls), usi (uses), sintassi (syntax "
-                        "check). Default: simboli."
+                        "simboli (symbols), import, chiamate (calls), usi "
+                        "(uses), sintassi (syntax check). Default: simboli."
                     ),
                 },
                 "nome": {
                     "type": "string",
-                    "description": ("Filter: for `chiamate` keeps only the "
-                                    "calls containing this name; for `usi` "
-                                    "it is the name to look for."),
+                    "description": ("For chiamate: only calls containing "
+                                    "it. For usi: the name to look for."),
                 },
             },
             "required": ["path"],

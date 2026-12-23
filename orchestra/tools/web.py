@@ -499,8 +499,8 @@ def tool_web_cerca() -> Tool:
         description=(
             "Searches the web (no key, no account). Use it when the question "
             "depends on facts that may have changed since your training "
-            "date: prices, versions, news, documentation. Do not use it "
-            "for things you already know."
+            "date: prices, versions, news, docs. Not for things you already "
+            "know."
         ),
         schema={
             "type": "object",
@@ -604,9 +604,9 @@ def tool_web_leggi() -> Tool:
                 "righe": {
                     "type": "integer",
                     "description": (
-                        "Keeps only the first N lines of text (0 = all, "
-                        "default). For very long pages: the point is not to "
-                        "fill the context with a whole page."
+                        "Keeps only the first N lines (0 = all). For very "
+                        "long pages: do not fill the context with a whole "
+                        "page."
                     ),
                     "default": 0,
                 },

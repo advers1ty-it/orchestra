@@ -166,11 +166,9 @@ def tool_scarica() -> Tool:
         name="scarica",
         description=(
             "Downloads a file (any content type) from an http/https URL "
-            "and saves it inside the project. It uses the same SSRF checks "
-            "and byte limit as web_leggi (public hosts only, redirects and "
-            "peer checked, max 1,200,000 bytes) and the same path boundary "
-            "as write_file. Use it instead of curl in the shell. The "
-            "destination is overwritten if it exists, with a checkpoint."
+            "and saves it inside the project. Same SSRF checks and byte "
+            "limit as web_leggi (public hosts, max 1,200,000 bytes) and the "
+            "same path boundary as write_file. Use it instead of curl."
         ),
         schema={
             "type": "object",
@@ -182,9 +180,8 @@ def tool_scarica() -> Tool:
                 "path": {
                     "type": "string",
                     "description": (
-                        "Destination file path relative to the project root, "
-                        "or ABSOLUTE: a path outside the root asks the user "
-                        "for permission. Overwritten if it exists."
+                        "Destination, relative to the project root or "
+                        "ABSOLUTE; overwritten if it exists."
                     ),
                 },
             },

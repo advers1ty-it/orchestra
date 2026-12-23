@@ -114,21 +114,14 @@ def tool_office() -> Tool:
     return Tool(
         name="office",
         description=(
-            "Writes a real .docx (Word), .xlsx (Excel) or .pdf inside the "
+            "Writes a real .docx (Word), .xlsx (Excel) or .pdf in the "
             "working folder: a quote, a letter, a timesheet. .docx: "
-            "`titolo` and `paragrafi` (one string per paragraph). .xlsx: "
-            "`righe` (rows of cells; numbers stay numbers) or `fogli` "
-            "(several sheets, each {nome, righe}). First row bold and frozen "
-            "unless `intestazione` is false; column widths follow the "
-            "content. A cell starting with '=' is a real formula (English "
-            "names: SUM, AVERAGE, IF). The extension of `percorso` picks the "
-            "format unless `formato` is given. It creates a new file: to "
-            "read an existing Office file use read_file; if the user already "
-            "has a document to update, say so instead of writing a second "
-            "one. `azione=\"aggiungi\"` appends paragraphs to an existing "
-            ".docx or rows to the first sheet of an existing .xlsx without "
-            "touching the rest; a PDF cannot be appended, it is written "
-            "from scratch."
+            "titolo + paragrafi. .xlsx: righe (rows of cells; numbers stay "
+            "numbers) or fogli (several sheets, each {nome, righe}). First "
+            "row bold and frozen unless intestazione=false; a cell starting "
+            "with '=' is a real formula (SUM, AVERAGE, IF). azione='aggiungi' "
+            "appends to an existing .docx/.xlsx; a PDF is always rewritten. "
+            "To read one, read_file."
         ),
         schema={
             "type": "object",
@@ -144,13 +137,12 @@ def tool_office() -> Tool:
                 "formato": {"type": "string", "description":
                             "docx|xlsx, when the path has no extension."},
                 "titolo": {"type": "string", "description":
-                           "Title, written as the first bold paragraph (docx)."},
+                           "First bold paragraph (docx)."},
                 "paragrafi": {"type": "array", "items": {"type": "string"},
                               "description": "Paragraphs, in order (docx)."},
                 "righe": {"type": "array", "description":
-                          "Rows of cells for one sheet (xlsx) or a table "
-                          "(pdf): [[\"Voce\",\"Ore\"],[\"Totale\","
-                          "\"=SUM(B2:B2)\"]]."},
+                          "Rows of cells (xlsx) or a table (pdf): "
+                          "[[\"Voce\",\"Ore\"],[\"Totale\",\"=SUM(B2:B2)\"]]."},
                 "fogli": {"type": "array", "description":
                           "Several sheets (xlsx): [{\"nome\":\"Gennaio\","
                           "\"righe\":[[...]]}, ...]."},

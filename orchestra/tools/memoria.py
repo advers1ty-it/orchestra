@@ -424,13 +424,11 @@ def tool_memoria() -> Tool:
         name="memoria",
         description=(
             "Searches, adds, removes or rewrites facts in long-term "
-            "memory. 'cerca' BEFORE asking something you may already know "
-            "from earlier conversations; 'aggiungi' when the user says to "
-            "remember something or takes a decision that still holds "
-            "tomorrow. priorita='alta' repeats the fact in every "
+            "memory. 'cerca' BEFORE asking something you may already know; "
+            "'aggiungi' when the user says to remember something or takes a "
+            "lasting decision. priorita='alta' repeats the fact in every "
             "conversation: only for the few things that must always be "
-            "true. 'feedback' marks whether a fact helped, so searches rank "
-            "it better."
+            "true."
         ),
         schema={
             "type": "object",
@@ -439,39 +437,37 @@ def tool_memoria() -> Tool:
                     "type": "string",
                     "enum": ["cerca", "aggiungi", "elimina", "modifica", "elenca", "feedback", "ottimizza"],
                     "description": (
-                        "cerca (search), aggiungi (add), elimina (delete), "
-                        "modifica (edit), elenca (list), ottimizza (dedupe). "
-                        "Default: cerca."
+                        "cerca, aggiungi, elimina, modifica, elenca, "
+                        "ottimizza. Default: cerca."
                     ),
                 },
                 "query": {
                     "type": "string",
                     "description": (
-                        "Text to search for; for 'elimina' and 'modifica' "
-                        "also the fact to remove or change."
+                        "Text to search; for elimina/modifica also the fact "
+                        "to remove or change."
                     ),
                 },
                 "fatto": {
                     "type": "string",
                     "description": (
-                        "The fact to remember (for 'aggiungi'), or the "
-                        "current fact to change (for 'modifica')."
+                        "The fact to remember (aggiungi) or the current "
+                        "fact (modifica)."
                     ),
                 },
                 "vecchio": {
                     "type": "string",
-                    "description": "The current fact, for azione=modifica.",
+                    "description": "The current fact (modifica).",
                 },
                 "nuovo": {
                     "type": "string",
-                    "description": "The new text, for azione=modifica.",
+                    "description": "The new text (modifica).",
                 },
                 "priorita": {
                     "type": "string",
                     "enum": ["", "alta"],
                     "description": (
-                        "'alta' (high) injects the fact into every "
-                        "conversation."
+                        "'alta' injects the fact into every conversation."
                     ),
                 },
                 "limite": {
@@ -481,16 +477,14 @@ def tool_memoria() -> Tool:
                 "progetto": {
                     "type": "string",
                     "description": (
-                        "Project the fact belongs to; empty = all projects. "
-                        "Keeps one project's facts apart from the others."
+                        "Project the fact belongs to; empty = all projects."
                     ),
                 },
                 "dry_run": {
                     "type": "boolean",
                     "description": (
-                        "Only for azione='ottimizza': true (default) reports "
-                        "what would be pruned or merged without touching "
-                        "memory. The other actions always act."
+                        "Only for ottimizza: true (default) reports what "
+                        "would be pruned without touching memory."
                     ),
                 },
                 "giorni_grazia": {
@@ -509,8 +503,7 @@ def tool_memoria() -> Tool:
                 "utile": {
                     "type": "boolean",
                     "description": (
-                        "Only for azione='feedback': true (default) = useful, "
-                        "false = not, so its rank drops."
+                        "For feedback: true (default) = useful, false = not."
                     ),
                 },
             },

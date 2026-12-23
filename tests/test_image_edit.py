@@ -281,7 +281,7 @@ check("l'anteprima e' una data URL",
 
 reg = default_registry()
 check("immagine e' registrato", "immagine" in reg.all_names())
-for profilo in ("base", "ricerca", "skill", "pieno"):
+for profilo in ("immagine", "pieno"):
     reg2 = default_registry()
     applica_profilo(reg2, profilo)
     check(f"attivo nel profilo {profilo}", "immagine" in reg2.nomi_attivi(),

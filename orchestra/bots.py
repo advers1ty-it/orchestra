@@ -66,7 +66,7 @@ MAX_PERSONA = 8000
 # profilo dentro i tool rompe il salvataggio dei bot senza che nessuno
 # se ne accorga.
 PROFILI_VALIDI = ("", "auto", "base", "ricerca", "skill", "browser",
-                  "automazione", "computer", "pieno")
+                  "automazione", "computer", "immagine", "pieno")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bots (

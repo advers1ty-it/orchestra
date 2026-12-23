@@ -228,10 +228,8 @@ def tool_run_shell() -> Tool:
             "type": "object",
             "properties": {
                 "command": {"type": "string", "description": (
-     "The command to run. It may name ABSOLUTE paths: if they lie "
-     "outside the working directory the user is asked (once / for this "
-     "session / always / never) and the command waits for the answer. "
-     "There is nothing to explain about asking."
+     "The command. ABSOLUTE paths outside the working directory ask the "
+     "user and wait for the answer."
  )},
                 "timeout": {"type": "integer",
                             "description": "Timeout in seconds.",

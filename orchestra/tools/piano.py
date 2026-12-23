@@ -114,9 +114,9 @@ def tool_proponi_piano() -> Tool:
         description=(
             "Shows the user the work plan and waits for approval, inside the "
             "same turn. Required when plan mode is on and you want to change "
-            "files or run commands: until the plan is approved those tools "
-            "stay locked. Use it outside plan mode too for work that touches "
-            "several files or changes something the user can see."
+            "files or run commands: until approved those tools stay locked. "
+            "Use it outside plan mode too for work that touches several "
+            "files."
         ),
         schema={
             "type": "object",

@@ -41,9 +41,8 @@ def tool_ask_user() -> Tool:
             "Asks the user ONE question and waits for the answer, inside the "
             "same turn. Use it when a piece of information you cannot get "
             "from the tools changes what you are about to do: a name, which "
-            "of the two files, an ambiguous requirement. Do not use it to "
-            "ask permission (the tool does that already) nor to confirm the "
-            "work is fine: the user can see it."),
+            "of the two files, an ambiguous requirement. Not for permission "
+            "or to confirm the work is fine."),
         schema={
             "type": "object",
             "properties": {

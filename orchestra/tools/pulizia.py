@@ -53,16 +53,14 @@ def tool_pulizia() -> Tool:
     return Tool(
         name="pulizia",
         description=(
-            "Lists or removes temporary files the agent left behind in the "
-            "working directory: screenshots, downloads, generated test "
-            "files. Start with azione=\"elenca\" to preview; azione=\"pulisci\" "
-            "only deletes when conferma=true. By default it uses the agent's "
-            "registry and temp folder for files older than `giorni` (default "
-            "7). With `estensioni` (e.g. \"png,jpg,pdf\") it also scans the "
-            "working directory for old files of those types; `cartella` and "
-            "`ricorsivo` narrow or widen that scan. `file` takes an explicit "
-            "list of paths to remove. It never deletes secrets or the app's "
-            "own files, and never deletes created files without confirmation."
+            "Lists or removes temporary files the agent left behind: "
+            "screenshots, downloads, generated test files. azione='elenca' "
+            "previews; azione='pulisci' deletes only with conferma=true. "
+            "Default: the agent's registry and temp folder, files older "
+            "than giorni (7). With estensioni (e.g. \"png,jpg,pdf\") it "
+            "also scans the working directory; cartella and ricorsivo "
+            "narrow or widen that scan. Never deletes secrets or the app's "
+            "own files."
         ),
         schema={
             "type": "object",
@@ -79,23 +77,21 @@ def tool_pulizia() -> Tool:
                 "tipo": {
                     "type": "string",
                     "description": (
-                        "File types to include: tutti (default) or a comma "
-                        "list of creato, scaricato, screenshot, temporaneo."
+                        "File types: tutti (default) or a comma list of "
+                        "creato, scaricato, screenshot, temporaneo."
                     ),
                 },
                 "estensioni": {
                     "type": "string",
                     "description": (
-                        "Optional extensions to scan for, comma-separated "
-                        "(e.g. \"png,jpg,pdf\"). Use it to find old files "
-                        "that are not in the agent registry."
+                        "Optional comma-separated extensions (e.g. "
+                        "\"png,jpg,pdf\") for old files not in the registry."
                     ),
                 },
                 "cartella": {
                     "type": "string",
                     "description": (
-                        "Subfolder of the working directory to scan (default "
-                        "the working directory)."
+                        "Subfolder to scan (default the working directory)."
                     ),
                 },
                 "ricorsivo": {
@@ -106,16 +102,14 @@ def tool_pulizia() -> Tool:
                     "type": "array",
                     "items": {"type": "string"},
                     "description": (
-                        "Explicit list of paths to clean, relative to the "
-                        "working directory. When given, only these are "
-                        "considered."
+                        "Explicit paths to clean, relative to the working "
+                        "directory."
                     ),
                 },
                 "conferma": {
                     "type": "boolean",
                     "description": (
-                        "Must be true to delete with azione=\"pulisci\". "
-                        "Without it the tool only shows the preview."
+                        "Must be true to delete with azione='pulisci'."
                     ),
                 },
             },

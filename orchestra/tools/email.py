@@ -96,14 +96,12 @@ def tool_email() -> Tool:
     return Tool(
         name="email",
         description=(
-            "Reads and sends the user's own mailbox over IMAP and SMTP. Actions: "
-            "stato (which account and servers are configured), cartelle (folder "
-            "list), leggi/cerca (latest messages, with filters da/oggetto/testo/"
-            "non_letti and a folder), manda (send a message: a, cc, oggetto, "
-            "corpo, allegati). Sending reaches real people: use manda only when "
-            "the user asked to send that message, and never invent recipients or "
-            "attachments. If it answers that credentials are missing, tell the "
-            "user which variables to set; do not ask for their password in chat."
+            "Reads and sends the user's own mailbox over IMAP and SMTP. "
+            "azione: stato, cartelle, leggi/cerca (filters da/oggetto/testo/"
+            "non_letti, cartella), manda (a, cc, oggetto, corpo, allegati). "
+            "Sending reaches real people: use manda only when the user "
+            "asked to send, and never invent recipients or attachments. If "
+            "credentials are missing, tell the user which variables to set."
         ),
         schema={
             "type": "object",
@@ -113,15 +111,15 @@ def tool_email() -> Tool:
                                     "manda"],
                            "description": "What to do (default leggi)."},
                 "cartella": {"type": "string", "description": "Mail folder to read (default INBOX)."},
-                "quanti": {"type": "integer", "description": "How many messages to return, newest first (default 10, max 20)."},
+                "quanti": {"type": "integer", "description": "How many messages, newest first (default 10, max 20)."},
                 "da": {"type": "string", "description": "Filter by sender (partial address or name)."},
                 "oggetto": {"type": "string", "description": "Filter by subject text."},
                 "testo": {"type": "string", "description": "Filter by text anywhere in the message."},
                 "non_letti": {"type": "boolean", "description": "Only unread messages."},
-                "a": {"type": "string", "description": "Recipient(s), comma separated (for manda)."},
-                "cc": {"type": "string", "description": "Copy recipients, comma separated (for manda)."},
-                "corpo": {"type": "string", "description": "Plain-text body (for manda)."},
-                "allegati": {"type": "array", "items": {"type": "string"}, "description": "File paths to attach (for manda)."},
+                "a": {"type": "string", "description": "Recipient(s), comma separated (manda)."},
+                "cc": {"type": "string", "description": "Copy recipients (manda)."},
+                "corpo": {"type": "string", "description": "Plain-text body (manda)."},
+                "allegati": {"type": "array", "items": {"type": "string"}, "description": "File paths to attach (manda)."},
             },
             "required": [],
         },

@@ -218,8 +218,7 @@ def tool_progetti() -> Tool:
             "Lists registered projects (path, note, last use), shows the "
             "active project's card (path, note, aliases, recent files), and "
             "updates the active project's note. It NEVER changes the active "
-            "project: switching stays in the UI or in the deterministic "
-            "intent recognition, because it moves the folder tools write to."
+            "project: switching stays in the UI."
         ),
         schema={
             "type": "object",
@@ -228,9 +227,8 @@ def tool_progetti() -> Tool:
                     "type": "string",
                     "enum": ["elenca", "stato", "nota"],
                     "description": (
-                        "elenca (list every project), stato (card of the "
-                        "active project), nota (write the active project's "
-                        "note). Default: elenca."
+                        "elenca (list projects), stato (active project's "
+                        "card), nota (write its note). Default: elenca."
                     ),
                 },
                 "limite": {

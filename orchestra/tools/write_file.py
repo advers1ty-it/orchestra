@@ -70,7 +70,7 @@ def tool_write_file() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Path relative to the project root, or ABSOLUTE: a path outside the root asks the user for permission."},
+                "path": {"type": "string", "description": "Path relative to the project root or ABSOLUTE; outside asks permission."},
                 "content": {"type": "string", "description": "Complete content of the file."},
             },
             "required": ["path", "content"],

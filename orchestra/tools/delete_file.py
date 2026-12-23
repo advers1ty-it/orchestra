@@ -91,12 +91,10 @@ def tool_delete_file() -> Tool:
         name="delete_file",
         description=(
             "Deletes a file, or a folder with ricorsivo=true. A deleted file "
-            "goes through the checkpoint (undo can bring it back); deleting "
-            "a folder recursively cannot be undone. Refuses to delete the "
-            "working folder or a folder that contains it. Same path rules as "
-            "the other file tools: a path outside the root asks the user for "
-            "permission. To remove temporary files the agent created, use "
-            "pulizia instead."
+            "goes through the checkpoint (undo can bring it back); a folder "
+            "recursively cannot be undone. Refuses to delete the working "
+            "folder or one that contains it. To remove temporary files the "
+            "agent created, use pulizia instead."
         ),
         schema={
             "type": "object",

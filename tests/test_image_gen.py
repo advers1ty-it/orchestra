@@ -877,11 +877,11 @@ try:
     finally:
         ig._get_json = get_originale
 
-    print("\n[16] Il tool e' nel registro e in tutti i profili")
+    print("\n[16] Il tool e' nel registro, nel profilo immagine e in pieno")
     reg = default_registry()
     check("immagine registrato", "immagine" in reg,
           str(reg.all_names())[:200])
-    for profilo in ("base", "ricerca", "skill", "pieno"):
+    for profilo in ("immagine", "pieno"):
         reg2 = default_registry()
         applica_profilo(reg2, profilo)
         check(f"attivo nel profilo {profilo}",

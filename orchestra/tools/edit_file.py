@@ -232,11 +232,10 @@ def tool_edit_file() -> Tool:
         name="edit_file",
         description=(
             "Edits a file without rewriting it. Pass ONE replacement with "
-            "`trova`/`sostituisci`, or SEVERAL with `modifiche` (a list of "
-            "{trova, sostituisci, all?, count?} applied in order). A batch "
-            "is atomic: every pattern must match, one checkpoint, one "
-            "write; one missing and nothing is written. Read the file with "
-            "read_file FIRST and pass the exact strings."
+            "`trova`/`sostituisci`, or SEVERAL with `modifiche` (list of "
+            "{trova, sostituisci, all?, count?}). A batch is atomic: every "
+            "pattern must match, one write. Read the file with read_file "
+            "FIRST."
         ),
         schema={
             "type": "object",
@@ -245,15 +244,14 @@ def tool_edit_file() -> Tool:
                     "type": "string",
                     "description": (
                         "Path relative to the project root or ABSOLUTE; "
-                        "outside the root asks permission."
+                        "outside asks permission."
                     ),
                 },
                 "trova": {
                     "type": "string",
                     "description": (
                         "Exact string to find (copy from read_file, "
-                        "whitespace and line breaks included). For several, "
-                        "use `modifiche`."
+                        "whitespace and line breaks included)."
                     ),
                 },
                 "sostituisci": {
@@ -266,7 +264,7 @@ def tool_edit_file() -> Tool:
                     "type": "boolean",
                     "description": (
                         "Replace EVERY occurrence. Default false: only the "
-                        "first. In a batch, set it on each item."
+                        "first."
                     ),
                     "default": False,
                 },
@@ -274,14 +272,14 @@ def tool_edit_file() -> Tool:
                     "type": "integer",
                     "description": (
                         "At most N occurrences (alternative to `all`). "
-                        "Default 1. In a batch, set it on each item."
+                        "Default 1."
                     ),
                 },
                 "dry_run": {
                     "type": "boolean",
                     "description": (
                         "How many replacements it would make WITHOUT "
-                        "writing; works for a batch too."
+                        "writing."
                     ),
                     "default": False,
                 },
@@ -290,9 +288,8 @@ def tool_edit_file() -> Tool:
                     "description": (
                         "Batch: replacements applied in order; each "
                         "{trova, sostituisci, all?, count?}. Use INSTEAD of "
-                        "`trova`/`sostituisci`. All patterns must match; "
-                        "one missing and nothing is written. One checkpoint, "
-                        "one write."
+                        "trova/sostituisci. All patterns must match; one "
+                        "missing and nothing is written."
                     ),
                     "items": {
                         "type": "object",
@@ -315,7 +312,7 @@ def tool_edit_file() -> Tool:
                                 "type": "boolean",
                                 "description": (
                                     "Replace every occurrence of this item. "
-                                    "Default false: only the first."
+                                    "Default false."
                                 ),
                                 "default": False,
                             },
@@ -323,7 +320,7 @@ def tool_edit_file() -> Tool:
                                 "type": "integer",
                                 "description": (
                                     "At most N occurrences of this item "
-                                    "(alternative to `all`). Default 1."
+                                    "(alternative to `all`)."
                                 ),
                             },
                         },

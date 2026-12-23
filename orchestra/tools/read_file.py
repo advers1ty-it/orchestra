@@ -137,7 +137,7 @@ def tool_read_file() -> Tool:
         schema={
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Path relative to the project root, or ABSOLUTE: a path outside the root asks the user for permission."},
+                "path": {"type": "string", "description": "Path relative to the project root or ABSOLUTE; outside asks permission."},
                 "start_line": {
                     "type": "integer",
                     "description": "First line to read (1 = start, default 1).",
@@ -150,7 +150,7 @@ def tool_read_file() -> Tool:
                 },
                 "end_line": {
                     "type": "integer",
-                    "description": "Last line to read, inclusive. Overrides max_lines. E.g. start_line=50, end_line=100 reads lines 50-100.",
+                    "description": "Last line to read, inclusive. Overrides max_lines.",
                 },
             },
             "required": ["path"],

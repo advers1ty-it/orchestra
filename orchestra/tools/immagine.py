@@ -63,48 +63,42 @@ def _schema_operazioni() -> dict[str, Any]:
                 "tipo": {
                     "type": "string",
                     "enum": list(montaggio.OPERAZIONI),
-                    "description": "ritaglia (crop), ridimensiona (resize), "
-                                   "incolla (paste), testo (text).",
+                    "description": "ritaglia|ridimensiona|incolla|testo.",
                 },
                 "x": {"type": "string", "description":
-                      "Position: pixels (120) or percentage (\"50%\")."},
+                      "Pixels (120) or % (\"50%\")."},
                 "y": {"type": "string", "description":
-                      "Vertical position, same forms as `x`."},
+                      "Same forms as x."},
                 "larghezza": {"type": "string", "description":
-                              "Crop/resize: width in px or %. Paste: width "
-                              "of the pasted image."},
+                              "Crop/resize: width; paste: width of the "
+                              "pasted image."},
                 "altezza": {"type": "string", "description":
-                            "Same as `larghezza`; give only one to keep the "
+                            "Same as larghezza; give one to keep "
                             "proportions."},
                 "scala": {"type": "string", "description":
                           "Resize: \"50%\" or 0.5."},
                 "ancora": {"type": "string", "description":
-                           "Anchor point: l/m/r plus a/m/b (\"la\" top left, "
-                           "\"mm\" center, \"rb\" bottom right)."},
+                           "l/m/r + a/m/b (\"la\" top left, \"mm\" center)."},
                 "immagine": {"type": "string", "description":
-                             "Paste: file to paste (path, data URL, "
-                             "`ultimo`, `allegato:N`). PNG transparency "
-                             "kept."},
+                             "Paste: path, data URL, ultimo, allegato:N. "
+                             "PNG transparency kept."},
                 "opacita": {"type": "string", "description":
-                            "Paste: 1-100, for a logo used as a watermark."},
+                            "Paste: 1-100 (watermark)."},
                 "scontorna": {"type": "boolean", "description":
-                              "Paste: cut a flat background (white default) "
-                              "keeping the subject; without it a JPEG logo "
-                              "is a white rectangle."},
+                              "Paste: cut a flat background (white "
+                              "default)."},
                 "colore_sfondo": {"type": "string", "description":
                                   "scontorna: background color, #rrggbb."},
                 "tolleranza": {"type": "integer", "description":
-                               "scontorna: 0-100, how far from the background "
-                               "color still counts as background (18)."},
+                               "scontorna: 0-100 (18)."},
                 "sfumatura": {"type": "integer", "description":
-                              "scontorna: pixels of soft edge (1)."},
+                              "scontorna: soft edge px (1)."},
                 "ombra": {"type": "integer", "description":
-                          "Paste: pixels of drop shadow; without one a cutout "
-                          "looks like a sticker."},
+                          "Paste: drop shadow px."},
                 "testo": {"type": "string", "description":
                           "Text to draw; \\n starts a new line."},
                 "dimensione": {"type": "integer", "description":
-                               "Text: font height in pixels (64)."},
+                               "Text: font height px (64)."},
                 "colore": {"type": "string", "description":
                            "Text: color, #rrggbb (white)."},
                 "grassetto": {"type": "boolean", "description":
@@ -247,9 +241,9 @@ def tool_immagine() -> Tool:
                         "properties": {
                             "tipo": {"type": "string",
                                      "enum": ["rettangolo", "ellisse"],
-                                     "description": "rettangolo (rectangle) "
-                                                    "or ellisse (ellipse).",
-                                     "default": "rettangolo"},
+                                     "description": "rectangle "
+                                                    "or ellipse.",
+                                     },
                             "x": {"type": ["integer", "string"],
                                   "description": "Left edge."},
                             "y": {"type": ["integer", "string"],

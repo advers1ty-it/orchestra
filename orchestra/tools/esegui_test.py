@@ -160,18 +160,17 @@ def tool_run_tests() -> Tool:
         description=(
             "Runs the project's test suite with the command the project "
             "uses (tests/run_all.py, pytest, npm test, cargo test, go test, "
-            "make test) and returns the output. It goes through the same "
-            "permissions as run_shell. Use it to verify a change instead of "
-            "declaring it done."
+            "make test) and returns the output. Same permissions as "
+            "run_shell. Use it to verify a change instead of declaring it "
+            "done."
         ),
         schema={
             "type": "object",
             "properties": {
                 "target": {
                     "type": "string",
-                    "description": ("What to run, when the runner accepts "
-                                    "it (e.g. one file or one pytest test). "
-                                    "Empty = the whole suite."),
+                    "description": ("What to run (e.g. one file or one "
+                                    "pytest test). Empty = the whole suite."),
                 },
                 "timeout": {
                     "type": "integer",

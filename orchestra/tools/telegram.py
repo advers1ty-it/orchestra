@@ -102,13 +102,10 @@ def tool_telegram() -> Tool:
             "Sends a message on Telegram to the user's own chat, the one "
             "already linked to this bot. Use it to write proactively: a "
             "scheduled job that reports something, a result that arrives "
-            "after the turn, or an alert the user asked for. It also works "
-            "from a turn that did not come from Telegram. No token or chat "
-            "id is needed and none should be asked for: it uses the link "
-            "already saved. `testo` is the real message as the user will "
-            "read it on the phone, never a placeholder or a test string. "
-            "It answers where the message went; if it says no chat is "
-            "linked, tell the user to link one from Opzioni > Bot > Telegram."
+            "after the turn, an alert the user asked for. No token or chat "
+            "id is needed. `testo` is the real message as the user will "
+            "read it. If no chat is linked, tell the user to link one from "
+            "Opzioni > Bot > Telegram."
         ),
         schema={
             "type": "object",

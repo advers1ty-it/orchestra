@@ -51,7 +51,7 @@ def check(nome, cond, dettaglio=""):
 r = default_registry()
 
 print("\n[1] I profili di capacita' esistono e contengono il lavoro")
-for fam in ("browser", "automazione", "computer"):
+for fam in ("browser", "automazione", "computer", "immagine"):
     check(f"{fam}: la famiglia c'e'", fam in _PROFILI)
     check(f"{fam}: parte da skill", _PROFILI["skill"] <= _PROFILI[fam])
 check("base non ha i tool skill", not ({"skill_cerca", "skill_leggi"} & _PROFILI["base"]))
@@ -73,6 +73,7 @@ for nome, fam in (
     ("browser_apri", "browser"), ("computer_click", "computer"),
     ("cron", "automazione"), ("mcp", "automazione"),
     ("mcp_github__issue", "automazione"), ("skill_leggi", "skill"),
+    ("immagine", "immagine"),
     ("read_file", ""), ("web_cerca", ""), ("", ""),
 ):
     check(f"famiglia {nome or '(vuoto)'} -> {fam or '(nessuna)'}",
@@ -94,7 +95,10 @@ for testo, atteso in (
     ("usa la skill del deploy", "skill"),
     ("cerca sul web quanto costa", "ricerca"),
     ("sistema il bug in src/app.py", "base"),
-    ("genera un'immagine di un gatto", "base"),
+    ("genera un'immagine di un gatto", "immagine"),
+    ("metti il logo sulla foto", "immagine"),
+    ("ritaglia la foto e ridimensionala", "immagine"),
+    ("aggiorna il catalogo prodotti", "base"),
 ):
     check(f"'{testo[:34]}' -> {atteso}", profilo_per_testo(testo) == atteso,
           profilo_per_testo(testo))
@@ -109,6 +113,10 @@ check("ultimo tool: 'vai avanti' dopo computer_click -> computer",
       profilo_per_testo("vai avanti", ultimo_tool="computer_click") == "computer")
 check("ultimo tool: 'continua' dopo skill_leggi -> skill",
       profilo_per_testo("continua", ultimo_tool="skill_leggi") == "skill")
+check("ultimo tool: 'continua' dopo immagine -> immagine",
+      profilo_per_testo("continua", ultimo_tool="immagine") == "immagine")
+check("catalogo non e' un logo: resta base",
+      profilo_per_testo("aggiorna il catalogo prodotti") == "base")
 check("il testo del turno vince sulla finestra",
       profilo_per_testo("clicca sul desktop",
                         recenti=["apri il sito"]) == "computer")
@@ -140,7 +148,7 @@ check("cli con variabile esplicita: vince quella",
       _config({"ORCHESTRA_TOOL_PROFILE": "base"}).tool_profile == "base")
 check("i bot accettano 'auto'", "auto" in PROFILI_VALIDI)
 check("i bot accettano i profili di capacita'",
-      {"browser", "automazione", "computer"} <= set(PROFILI_VALIDI))
+      {"browser", "automazione", "computer", "immagine"} <= set(PROFILI_VALIDI))
 
 print("\n[6] Frasi vere dalla cronologia: skill sceglie skill, il cron"
       " nominato nel discorso non fa salire il turno")

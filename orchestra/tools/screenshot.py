@@ -103,15 +103,12 @@ def tool_screenshot_view() -> Tool:
     return Tool(
         name="screenshot_view",
         description=(
-            "Looks at an image file (PNG/JPG/GIF/WebP: a screenshot, but "
-            "also a photo or a logo) and shows it to the model. It is the "
-            "only way to SEE an image on disk: read_file on a PNG does not "
-            "give its content, and a path is not an image. Use it to "
-            "describe a screen, find an element on a page, check a layout, "
-            "or see what a photo contains before placing text on it. "
-            "Accepts a path relative to the working directory or an "
-            "absolute one (outside the root it asks permission). On a PDF "
-            "it returns the text, when there is one."
+            "Looks at an image file (PNG/JPG/GIF/WebP: a screenshot, a "
+            "photo, a logo) and shows it to the model. The only way to SEE "
+            "an image on disk: read_file on a PNG does not give its "
+            "content. Use it to describe a screen, find an element, check a "
+            "layout, or see a photo before placing text on it. Accepts a "
+            "relative or absolute path. On a PDF it returns the text."
         ),
         schema={"type": "object",
                 "properties": {"nome_file": {

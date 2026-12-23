@@ -141,16 +141,11 @@ def tool_processo() -> Tool:
         name="processo",
         description=(
             "Starts a long-running command that stays alive across tool "
-            "calls: dev servers, watchers, tunnels, commands that never "
-            "finish. run_shell WAITS and kills at its timeout, so a server "
-            "started there is gone before you can open it. azione='avvia' "
-            "returns an id and says whether the process is alive (a startup "
-            "death — port in use, missing module — shows its output right "
-            "away); 'leggi' gives the last log lines without consuming "
-            "them; 'scrivi' writes stdin (a_capo=False leaves a line open); "
-            "'ferma' kills the whole process tree; 'elenca' lists what is "
-            "running. Same permission checks as run_shell. Processes stop "
-            "when Orchestra exits."
+            "calls: dev servers, watchers, tunnels. run_shell WAITS and "
+            "kills at its timeout. azione: `avvia` (returns an id, says "
+            "whether it is alive), `leggi` (last log lines, not consumed), "
+            "`scrivi` (stdin), `ferma` (kills the process tree), `elenca`. "
+            "Processes stop when Orchestra exits."
         ),
         schema={
             "type": "object",
@@ -159,58 +154,52 @@ def tool_processo() -> Tool:
                     "type": "string",
                     "enum": ["avvia", "leggi", "scrivi", "ferma", "elenca"],
                     "description": (
-                        "avvia (start)|leggi (read log)|scrivi (stdin)|"
-                        "ferma (stop)|elenca (list). Default 'elenca'."),
+                        "avvia|leggi|scrivi|ferma|elenca. Default 'elenca'."),
                 },
                 "comando": {
                     "type": "string",
                     "description": (
-                        "The command to run (azione='avvia'). ABSOLUTE "
-                        "paths outside the working directory ask the user, "
-                        "as with run_shell."),
+                        "The command (azione='avvia'). Paths outside the "
+                        "working directory ask the user."),
                 },
                 "cwd": {
                     "type": "string",
                     "description": (
-                        "Working directory; relative to the project, or "
-                        "ABSOLUTE (outside the root asks permission). "
-                        "Default '.'."),
+                        "Working directory; relative or ABSOLUTE (outside "
+                        "asks permission). Default '.'."),
                     "default": ".",
                 },
                 "id": {
                     "type": "string",
                     "description": (
-                        "Process id returned by azione='avvia' (like 'p1'). "
-                        "Required for leggi, scrivi and ferma."),
+                        "Process id from azione='avvia' (like 'p1'). "
+                        "Required for leggi, scrivi, ferma."),
                 },
                 "testo": {
                     "type": "string",
                     "description": (
-                        "Text for the process's stdin (azione='scrivi'). "
-                        "Max 4000 UTF-8 bytes per call; split longer input. "
-                        "Not echoed back."),
+                        "Text for stdin (azione='scrivi'). Max 4000 UTF-8 "
+                        "bytes per call; split longer input."),
                     "default": "",
                 },
                 "a_capo": {
                     "type": "boolean",
                     "description": (
-                        "For azione='scrivi': newline after the text "
-                        "(default true). False leaves the line open for a "
-                        "later call."),
+                        "For scrivi: newline after the text (default true). "
+                        "False leaves the line open for a later call."),
                     "default": True,
                 },
                 "righe": {
                     "type": "integer",
                     "description": (
-                        "Lines from the end of the log (default 80). Output "
-                        "is not consumed: two reads give the same lines."),
+                        "Lines from the end of the log (default 80). Not "
+                        "consumed: two reads give the same lines."),
                     "default": 80,
                 },
                 "attesa": {
                     "type": "number",
                     "description": (
-                        "Seconds to wait after starting, to catch a command "
-                        "that dies immediately (default 2). Only for "
+                        "Seconds to wait after starting (default 2). For "
                         "'avvia'."),
                     "default": 2.0,
                 },

@@ -182,38 +182,31 @@ def tool_mcp():
                                 "rimuovi", "connetti", "disconnetti",
                                 "connetti_tutti"],
                        "description": (
-                           "preset (ready-made bridges), lista (servers), "
-                           "tools, risorse, risorsa, prompt, stato, aggiungi "
-                           "(add), rimuovi (remove), connetti (connect; "
-                           "powerful local presets need explicit user "
-                           "confirmation), disconnetti, connetti_tutti. "
-                           "Default: lista."
+                           "preset, lista, tools, risorse, risorsa, prompt, "
+                           "stato, aggiungi, rimuovi, connetti (powerful "
+                           "local presets need explicit user confirmation), "
+                           "disconnetti, connetti_tutti. Default: lista."
                        )},
             "preset": {"type": "string",
                        "description": (
                            "Preset id from azione=preset, e.g. github, "
-                           "supabase, notion, linear, sentry, stripe, "
-                           "playwright, filesystem, remoto. With "
-                           "azione=aggiungi it fills transport, command, "
-                           "args, url, headers."
+                           "supabase, notion, playwright, filesystem. With "
+                           "aggiungi it fills transport, command, args, "
+                           "url, headers."
                        )},
             "valori": {"type": "object",
                        "description": (
                            "Values the preset requires, e.g. "
-                           "{\"token\": \"...\"} or "
-                           "{\"cartella\": \"D:/progetti/app\"}. Only the "
-                           "fields azione=preset shows; never invent extra "
-                           "ones."
+                           "{\"token\": \"...\"}. Only the fields "
+                           "azione=preset shows; never invent extra ones."
                        )},
             "nome": {"type": "string",
                      "description": (
-                         "Server name (for aggiungi) or prompt name (for "
-                         "prompt)."
+                         "Server name (aggiungi) or prompt name (prompt)."
                      )},
             "id": {"type": "string",
                    "description": (
-                       "Id of an already configured server, to target it "
-                       "with the other actions."
+                       "Id of a configured server."
                    )},
             "transport": {"type": "string",
                           "enum": ["stdio", "http", "sse"],
@@ -223,35 +216,32 @@ def tool_mcp():
                           )},
             "command": {"type": "string",
                         "description": (
-                            "Executable to launch (stdio only), e.g. "
-                            "`npx` or `python`."
+                            "Executable to launch (stdio only), e.g. `npx`."
                         )},
             "args": {"type": "array", "items": {"type": "string"},
                      "description": (
-                         "Arguments of `command`, one per item, e.g. "
-                         "['-y', '@modelcontextprotocol/server-filesystem', "
-                         "'D:/progetti']"
+                         "Arguments of command, one per item."
                      )},
             "env": {"type": "object",
                     "description": (
-                        "Extra environment variables for the server "
-                        "process, e.g. {\"API_KEY\": \"...\"}."
+                        "Extra environment variables, e.g. "
+                        "{\"API_KEY\": \"...\"}."
                     )},
             "url": {"type": "string",
                     "description": "Server URL (http and sse only)."},
             "headers": {"type": "object",
                         "description": (
-                            "HTTP headers sent with every request (http "
-                            "and sse), e.g. an Authorization token."
+                            "HTTP headers sent with every request (http/sse), "
+                            "e.g. an Authorization token."
                         )},
             "uri": {"type": "string",
                     "description": (
-                        "URI of the resource to read, for azione=risorsa."
+                        "URI of the resource to read (risorsa)."
                     )},
             "argomenti": {"type": "object",
                           "description": (
-                              "Arguments of the prompt, for azione=prompt: "
-                              "{name: value} as the prompt declares them."
+                              "Arguments of the prompt (azione=prompt): "
+                              "{name: value}."
                           )},
             "enabled": {"type": "boolean",
                         "description": (
@@ -263,11 +253,10 @@ def tool_mcp():
     from ..types import Tool
     return Tool(name="mcp", description=(
         "MCP client management: servers over stdio, http or sse; list, add, "
-        "remove, connect and disconnect them, and list their tools, "
-        "resources and prompts. Over 50 ready-made presets cover online "
-        "services (GitHub, GitLab, Supabase, Notion, Stripe, ...), local "
-        "programs (Blender, Unity, Godot, ...), databases (PostgreSQL, "
-        "SQLite, ...) and utilities. Use azione=preset and ask only for the "
-        "token, folder or project. Tools of connected servers become native "
-        "tools with the mcp_ prefix."),
+        "remove, connect and disconnect them; list their tools, resources "
+        "and prompts. Over 50 ready-made presets cover online services "
+        "(GitHub, GitLab, Supabase, Notion, Stripe, ...), local programs "
+        "(Blender, Unity, Godot, ...) and databases. Use azione=preset and "
+        "ask only for the token, folder or project. Tools of connected "
+        "servers become native tools with the mcp_ prefix."),
         schema=schema, handler=handler)

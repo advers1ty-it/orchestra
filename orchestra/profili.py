@@ -12,6 +12,7 @@ li hanno sempre cercati li'.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # solo per i tipi: importare `tools` a runtime sarebbe un ciclo
@@ -54,13 +55,13 @@ _PROFILI: dict[str, set[str]] = {
         "read_file", "write_file", "edit_file", "list_dir", "git", "calculate",
         "memoria", "web_cerca", "web_leggi", "scarica", "storico_cerca", "run_shell",
         "processo",
-        "immagine", "screenshot_view",
+        "screenshot_view",
     },
     "ricerca": {
         "read_file", "write_file", "edit_file", "list_dir", "git", "calculate",
         "memoria", "web_cerca", "web_leggi", "scarica", "storico_cerca", "run_shell",
         "processo",
-        "skill_cerca", "skill_leggi", "immagine",
+        "skill_cerca", "skill_leggi",
         "screenshot_view",
     },
     "skill": {
@@ -68,7 +69,7 @@ _PROFILI: dict[str, set[str]] = {
         "memoria", "web_cerca", "web_leggi", "scarica", "storico_cerca", "run_shell",
         "processo",
         "skill_cerca", "skill_leggi", "skill_genera", "skill_importa",
-        "immagine", "screenshot_view",
+        "screenshot_view",
     },
     "pieno": {
         "read_file", "write_file", "edit_file", "list_dir", "git", "run_shell", "calculate",
@@ -152,6 +153,12 @@ _PROFILI["computer"] = set(_PROFILI["skill"]) | {
     "computer_window_posizione", "computer_window_screenshot",
     "computer_screenshot_region", "computer_wait",
 }
+# `immagine` sta qui e non in `base`: e' un tool di dominio (genera o
+# monta immagini) e il suo schema da solo costa ~1.800 token, il 17% del
+# profilo minimo. Si accende quando il testo parla di immagini, foto,
+# logo o montaggio, come browser e computer: chiedere di leggere un file
+# non deve pagare gli schemi della grafica.
+_PROFILI["immagine"] = set(_PROFILI["skill"]) | {"immagine"}
 
 
 def applica_profilo(registry: ToolRegistry, profilo: str) -> None:
@@ -222,6 +229,14 @@ _AUTO_COMPUTER = ("desktop", "mouse", "finestra", "programma",
                   "screenshot", "aspetta", "attesa", "attendere", "attendi",
                   "schermo", "ctrl+", "alt+", "shift+", "cmd+", "win+")
 _AUTO_AUTOMAZIONE = ("cron", "schedulat", "mcp", "ogni giorno")
+# Immagini: parole che dicono di un gesto grafico. "logo" non sta qui
+# perche' come sottostringa vive dentro "catalogo" e "dialogo": quello
+# si controlla a parola intera in `_famiglie_di_testo`.
+_AUTO_IMMAGINE = ("immagine", "immagini", "foto", "fotografia",
+                  "poster", "banner", "copertina", "ritaglia",
+                  "ridimensiona", "watermark", "filigrana", "scontorna",
+                  "sfondo", "grafica", "montaggio", "sticker",
+                  "avatar", "thumbnail")
 # "Collega Notion" non contiene la parola MCP, ma e' la richiesta piu'
 # naturale per la skill mcp. Senza questo, il profilo restava "base" e il
 # tool mcp non era nemmeno disponibile: la skill lo nominava e l'agente
@@ -261,6 +276,8 @@ def famiglia_di_tool(nome: str) -> str:
         return "automazione"
     if n.startswith("skill_"):
         return "skill"
+    if n == "immagine":
+        return "immagine"
     return ""
 
 
@@ -282,11 +299,23 @@ def ultimo_tool_usato(messaggi: Any) -> str:
     return ""
 
 
+def _parola(t: str, parola: str) -> bool:
+    """Vero se `parola` compare come parola intera, non dentro un'altra.
+
+    Serve per "logo": come sottostringa sta dentro "catalogo" e
+    "dialogo", e quelle due parole avrebbero acceso il profilo immagini a
+    ogni richiesta che nominava un catalogo.
+    """
+    return re.search(rf"\b{parola}\b", t) is not None
+
+
 def _famiglie_di_testo(t: str) -> set[str]:
     """Le famiglie di capacita' che il testo nomina."""
     famiglie: set[str] = set()
     if any(k in t for k in _AUTO_BROWSER):
         famiglie.add("browser")
+    if any(k in t for k in _AUTO_IMMAGINE) or _parola(t, "logo"):
+        famiglie.add("immagine")
     if any(k in t for k in _AUTO_COMPUTER):
         famiglie.add("computer")
     if any(k in t for k in _AUTO_AUTOMAZIONE):
@@ -322,7 +351,7 @@ def profilo_per_testo(testo: str, recenti: Any = None,
         contesto = " ".join(str(r) for r in (recenti or [])).lower()
         famiglie = _famiglie_di_testo(contesto)
         f = famiglia_di_tool(ultimo_tool)
-        if f in {"browser", "computer", "automazione"}:
+        if f in {"browser", "computer", "automazione", "immagine"}:
             famiglie.add(f)
     if len(famiglie) >= 2:
         return "pieno"

@@ -234,11 +234,10 @@ def tool_skill_genera() -> Tool:
 
     return Tool(
         name="skill_genera",
-        description=("Saves a procedure you have just carried out successfully, "
-                     "so it can be repeated later. Write it ONLY when the "
-                     "method worked: a skill describing a failed attempt makes "
-                     "the error repeat. Include the evidence, so anyone can "
-                     "see it really works."),
+        description=("Saves a procedure you have just carried out "
+                     "successfully, so it can be repeated later. Write it ONLY "
+                     "when the method worked: a skill describing a failed "
+                     "attempt makes the error repeat. Include the evidence."),
         schema={
             "type": "object",
             "properties": {
@@ -246,26 +245,22 @@ def tool_skill_genera() -> Tool:
                          "description": "Short name, no spaces."},
                 "descrizione": {"type": "string",
                                 "description": ("When to use it. One line, "
-                                                "with words that show up "
-                                                "in the task.")},
+                                                "with words from the task.")},
                 "procedura": {"type": "string",
                               "description": ("The steps, with the exact "
-                                              "commands. Write for someone "
-                                              "else.")},
+                                              "commands.")},
                 "obiettivo": {"type": "string",
                               "description": "What you were doing."},
                 "comandi": {"type": "array", "items": {"type": "string"},
                             "description": ("The commands you ran, in "
-                                            "order. Together with `esito` it "
-                                            "becomes one evidence record.")},
+                                            "order.")},
                 "esito": {"type": "string",
                           "description": "What happened."},
                 "prove": {
                     "type": "array", "items": {"type": "object"},
                     "description": (
                         "Evidence records, for more than one run: each "
-                        "{obiettivo, comandi: [...], esito}. Same meaning "
-                        "as comandi/esito, which are one record."),
+                        "{obiettivo, comandi: [...], esito}."),
                 },
             },
             "required": ["nome", "procedura"],

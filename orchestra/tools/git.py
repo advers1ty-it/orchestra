@@ -163,11 +163,10 @@ def tool_git() -> Tool:
     return Tool(
         name="git",
         description=(
-            "Reads git state without changing the repository: status "
-            "(short branch and files), diff_stat (unstaged diff --stat), "
-            "log (one line per commit). The output is capped and says when "
-            "it was truncated. It does NOT commit or push: those actions "
-            "require explicit confirmation and are not part of this tool."
+            "Reads git state without changing the repository: status, "
+            "diff_stat (unstaged diff --stat), log (one line per commit). "
+            "The output is capped and says when. It does NOT commit or "
+            "push: those need explicit confirmation."
         ),
         schema={
             "type": "object",

@@ -249,10 +249,9 @@ def tool_search_text() -> Tool:
             "Searches for a text or a regular expression INSIDE the files of "
             "the project and returns `file:line: content`. Use it to find "
             "where a function, a variable or a message lives: far faster and "
-            "cheaper than reading whole files. It skips .git, node_modules, "
-            "credential files, and hidden or underscore folders (.github, "
-            "_bench) by itself: pass one of those as `path` to search inside "
-            "it. An empty result says which folders were skipped."
+            "cheaper than reading whole files. It skips .git, node_modules "
+            "and hidden/underscore folders by itself: pass one as `path` to "
+            "search inside it."
         ),
         schema={
             "type": "object",
@@ -260,15 +259,14 @@ def tool_search_text() -> Tool:
                 "pattern": {
                     "type": "string",
                     "description": (
-                        "Text or regular expression to search for, e.g. "
-                        "`def main` or `class\\s+Utente`."
+                        "Text or regular expression, e.g. `def main` or "
+                        "`class\\s+Utente`."
                     ),
                 },
                 "path": {
                     "type": "string",
                     "description": (
-                        "File or directory to start from (default '.', the "
-                        "project root)."
+                        "File or directory to start from (default '.')."
                     ),
                     "default": ".",
                 },
@@ -415,16 +413,14 @@ def tool_find_files() -> Tool:
     return Tool(
         name="find_files",
         description=(
-            "Finds files and directories by name or by path with a glob "
-            "(e.g. '*.py', 'src/**/test_*.ts'). A pattern without '/', "
-            "wildcards or not, searches the whole tree below `path` (so "
-            "'*.py' means every .py anywhere); a pattern with '/' is "
-            "relative to `path`. Without wildcards it finds the names that "
-            "contain the string. It skips dependency and hidden/underscore "
-            "folders (.git, node_modules, .github, _bench): an empty result "
-            "names the hidden ones it skipped — pass one as `path` to look "
-            "inside it. Use it to orient yourself before reading, instead of "
-            "listing directories one by one."
+            "Finds files and directories by name or path with a glob "
+            "(e.g. '*.py', 'src/**/test_*.ts'). A pattern without '/' "
+            "searches the whole tree below `path` ('*.py' = every .py "
+            "anywhere); one with '/' is relative to `path`. Without "
+            "wildcards it finds names containing the string. It skips "
+            ".git, node_modules and hidden/underscore folders: an empty "
+            "result names the hidden ones it skipped. Use it before "
+            "reading."
         ),
         schema={
             "type": "object",

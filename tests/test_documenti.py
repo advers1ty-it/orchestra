@@ -278,7 +278,7 @@ for testo, atteso, tool in (
     ("usa la skill del deploy per pubblicare", "skill", "skill_leggi"),
     ("cerca sul web quanto costa", "ricerca", "web_cerca"),
     ("sistema il bug in src/app.py", "base", "read_file"),
-    ("genera un'immagine di un gatto", "base", "immagine"),
+    ("genera un'immagine di un gatto", "immagine", "immagine"),
     ("apri il sito e clicca sul desktop", "pieno", "browser_apri"),
     ("ogni giorno alle 8 apri il sito", "pieno", "cron"),
 ):

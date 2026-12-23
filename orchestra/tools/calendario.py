@@ -211,19 +211,14 @@ def tool_calendario() -> Tool:
     return Tool(
         name="calendario",
         description=(
-            "Reads and writes the user's calendar (.ics, the format every "
-            "calendar app imports). `azione`: `oggi`, `settimana` (what is "
-            "coming), `periodo` (da, a), `cerca` (testo), `aggiungi` "
-            "(titolo, inizio, fine optional, luogo, note), `elimina` (id), "
-            "`fonti`, `aggiungi_fonte` (nome, url), `elimina_fonte` (nome), "
-            "`sincronizza` (fonte optional; needed before new remote events "
-            "appear). A subscribed calendar is remote and read-only: its "
-            "events carry the source and cannot be deleted here — say so. "
-            "Dates: 'AAAA-MM-GG' or 'AAAA-MM-GG HH:MM'; no hour = all-day. "
-            "Without `file` it uses Orchestra's own calendar; with `file` "
-            "an exported .ics. Use it when the user asks about a day or a "
-            "reminder. Never invent an event: empty answer = say the day "
-            "is empty."
+            "Reads and writes the user's calendar (.ics). `azione`: `oggi`, "
+            "`settimana`, `periodo` (da/a), `cerca` (testo), `aggiungi` "
+            "(titolo, inizio, fine, luogo, note), `elimina` (id), `fonti`, "
+            "`aggiungi_fonte` (nome, url), `elimina_fonte`, `sincronizza`. A "
+            "subscribed calendar is remote and read-only: its events "
+            "cannot be deleted here. Dates: 'AAAA-MM-GG' or 'AAAA-MM-GG "
+            "HH:MM'; no hour = all-day. Never invent an event: empty "
+            "answer = say the day is empty."
         ),
         schema={
             "type": "object",
@@ -241,29 +236,29 @@ def tool_calendario() -> Tool:
                            "description":
                            "What to do (default oggi)."},
                 "da": {"type": "string", "description":
-                       "Start of the range (for periodo)."},
+                       "Range start (periodo)."},
                 "a": {"type": "string", "description":
-                      "End of the range (for periodo)."},
+                      "Range end (periodo)."},
                 "testo": {"type": "string", "description":
-                          "Text to look for (for cerca)."},
+                          "Text to search (cerca)."},
                 "titolo": {"type": "string", "description":
-                           "Event title (for aggiungi)."},
+                           "Event title (aggiungi)."},
                 "inizio": {"type": "string", "description":
-                           "Start: AAAA-MM-GG or AAAA-MM-GG HH:MM (for aggiungi)."},
+                           "Start: AAAA-MM-GG or AAAA-MM-GG HH:MM (aggiungi)."},
                 "fine": {"type": "string", "description":
-                         "End, same format. Omit for one hour / the whole day."},
+                         "End, same format; omit = one hour / all-day."},
                 "luogo": {"type": "string", "description":
-                          "Where it happens (for aggiungi)."},
+                          "Place (aggiungi)."},
                 "note": {"type": "string", "description":
-                         "Free notes (for aggiungi)."},
+                         "Notes (aggiungi)."},
                 "id": {"type": "string", "description":
-                       "Event id shown after 'id' (for elimina)."},
+                       "Event id (elimina)."},
                 "file": {"type": "string", "description":
-                         "Path of an .ics file, when not using Orchestra's own."},
+                         "Path of an .ics file instead of Orchestra's own."},
                 "nome": {"type": "string", "description":
-                         "Short name of a subscribed calendar, e.g. 'lavoro'."},
+                         "Short name of the subscribed calendar, e.g. 'lavoro'."},
                 "url": {"type": "string", "description":
-                        "iCal link of a subscribed calendar (http/https/webcal)."},
+                        "iCal link (http/https/webcal)."},
             },
             "required": [],
         },

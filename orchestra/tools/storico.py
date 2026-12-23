@@ -87,10 +87,9 @@ def tool_storico_cerca() -> Tool:
         name="storico_cerca",
         description=(
             "Searches past conversations. Use it when someone says \"that "
-            "thing we talked about\", \"how did we do it\", or when the answer "
-            "may be in an earlier chat instead of the web. Every result "
-            "carries the session id, so you can tell the user which one to "
-            "open."
+            "thing we talked about\" or when the answer may be in an earlier "
+            "chat. Every result carries the session id, so you can tell the "
+            "user which one to open."
         ),
         schema={
             "type": "object",
@@ -102,10 +101,8 @@ def tool_storico_cerca() -> Tool:
                 "progetto": {
                     "type": "string",
                     "description": (
-                        "Project to search in. Empty means the active "
-                        "project (conversations with no project are "
-                        "included). Use 'tutti' to search every "
-                        "conversation."
+                        "Project to search in. Empty = the active project; "
+                        "'tutti' = every conversation."
                     ),
                 },
             },

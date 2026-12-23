@@ -78,14 +78,11 @@ def tool_rubrica() -> Tool:
         name="rubrica",
         description=(
             "The user's address book: name, email, phone, company, notes. "
-            "The `azione` values are: `cerca` (testo: matches any field, and "
-            "phone numbers also match digit by digit), `aggiungi` "
-            "(nome/email/telefono/azienda/note, a contact with the same "
-            "email is UPDATED, not duplicated), `modifica` (id plus the "
-            "fields to change), `elimina` (id), `conta`. "
-            "Use it before asking the user 'who is this person?', and before "
-            "sending a mail to an address you are not sure about. Never "
-            "invent a contact: if it is not there, say so."
+            "azione: `cerca` (any field; phone numbers match digit by "
+            "digit), `aggiungi` (same email = UPDATED), `modifica` (id + "
+            "fields), `elimina` (id), `conta`. Use it before asking 'who is "
+            "this person?' or sending mail to an address you are not sure "
+            "about. Never invent a contact."
         ),
         schema={
             "type": "object",
@@ -95,7 +92,7 @@ def tool_rubrica() -> Tool:
                                     "elimina", "conta"],
                            "description": "What to do (default cerca)."},
                 "testo": {"type": "string", "description":
-                          "Text to search in every field (for cerca)."},
+                          "Text to search in every field (cerca)."},
                 "id": {"type": "string", "description":
                        "Contact id (for modifica/elimina)."},
                 "nome": {"type": "string", "description": "Full name."},

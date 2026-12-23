@@ -107,12 +107,10 @@ def tool_move_file() -> Tool:
         name="move_file",
         description=(
             "Moves or renames a file or a folder. `path` is what to move, "
-            "`destinazione` the final path, not the folder to move into: to "
-            "put 'report.txt' inside 'doc/' write "
-            "destinazione='doc/report.txt'. Missing parent folders are "
-            "created. Refuses to overwrite an existing destination unless "
-            "sovrascrivi=true. Same path rules as the other file tools: a "
-            "path outside the root asks the user for permission."
+            "`destinazione` the final path, not the folder: to put "
+            "'report.txt' inside 'doc/' write destinazione='doc/report.txt'. "
+            "Missing parent folders are created. Refuses to overwrite "
+            "unless sovrascrivi=true."
         ),
         schema={
             "type": "object",

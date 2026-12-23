@@ -111,12 +111,10 @@ def tool_compare_files() -> Tool:
         name="compare_files",
         description=(
             "Shows the difference between two text files as a unified diff "
-            "('---'/'+++', '@@' blocks, context lines) with a +added/-removed "
-            "summary. `path` is the old file, `altro` the new one: the diff "
-            "reads old -> new. Read-only: it writes nothing to either file. "
-            "Use it instead of reading both files to spot what changed. "
-            "Only text files: binaries are refused. An identical pair says "
-            "so in one line."
+            "with a +added/-removed summary. `path` is the old file, "
+            "`altro` the new one: old -> new. Read-only. Use it instead of "
+            "reading both files to spot what changed. Only text files; an "
+            "identical pair says so in one line."
         ),
         schema={
             "type": "object",
