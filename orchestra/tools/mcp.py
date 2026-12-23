@@ -182,13 +182,12 @@ def tool_mcp():
                                 "rimuovi", "connetti", "disconnetti",
                                 "connetti_tutti"],
                        "description": (
-                           "What to do: preset (list ready-made bridges), "
-                           "lista (list servers), tools, risorse "
-                           "(resources), risorsa (read one resource), prompt, "
-                           "stato (status), aggiungi (add), rimuovi (remove), "
-                           "connetti (connect; for powerful local presets "
-                           "requires explicit user confirmation), disconnetti (disconnect), "
-                           "connetti_tutti (connect all). Default: lista."
+                           "preset (ready-made bridges), lista (servers), "
+                           "tools, risorse, risorsa, prompt, stato, aggiungi "
+                           "(add), rimuovi (remove), connetti (connect; "
+                           "powerful local presets need explicit user "
+                           "confirmation), disconnetti, connetti_tutti. "
+                           "Default: lista."
                        )},
             "preset": {"type": "string",
                        "description": (
@@ -196,15 +195,15 @@ def tool_mcp():
                            "supabase, notion, linear, sentry, stripe, "
                            "playwright, filesystem, remoto. With "
                            "azione=aggiungi it fills transport, command, "
-                           "args, url and headers."
+                           "args, url, headers."
                        )},
             "valori": {"type": "object",
                        "description": (
-                           "Values required by the preset, e.g. "
+                           "Values the preset requires, e.g. "
                            "{\"token\": \"...\"} or "
                            "{\"cartella\": \"D:/progetti/app\"}. Only the "
-                           "fields shown by azione=preset; never invent "
-                           "extra ones."
+                           "fields azione=preset shows; never invent extra "
+                           "ones."
                        )},
             "nome": {"type": "string",
                      "description": (
@@ -263,13 +262,12 @@ def tool_mcp():
     }
     from ..types import Tool
     return Tool(name="mcp", description=(
-        "MCP client management: list, add and remove servers (stdio, http, "
-        "sse), connect and disconnect them, list their tools, resources and "
-        "prompts. Over 50 ready-made presets cover online services (GitHub, "
-        "GitLab, Supabase, Neon, Notion, Atlassian, Sentry, Datadog, "
-        "Cloudflare, PostHog, Stripe, PayPal), local programs (Unreal, Unity, "
-        "Godot, Blender, FreeCAD, GIMP, JetBrains, Obsidian), databases "
-        "(PostgreSQL, MongoDB, Redis, SQLite, Grafana) and utilities. Use "
-        "azione=preset and ask only for the token, folder or project. Tools "
-        "of connected servers become native tools with the mcp_ prefix."),
+        "MCP client management: servers over stdio, http or sse; list, add, "
+        "remove, connect and disconnect them, and list their tools, "
+        "resources and prompts. Over 50 ready-made presets cover online "
+        "services (GitHub, GitLab, Supabase, Notion, Stripe, ...), local "
+        "programs (Blender, Unity, Godot, ...), databases (PostgreSQL, "
+        "SQLite, ...) and utilities. Use azione=preset and ask only for the "
+        "token, folder or project. Tools of connected servers become native "
+        "tools with the mcp_ prefix."),
         schema=schema, handler=handler)

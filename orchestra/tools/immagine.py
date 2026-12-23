@@ -52,12 +52,11 @@ def _schema_operazioni() -> dict[str, Any]:
     return {
         "type": "array",
         "description": (
-            "modifica: the operations, in order, each with `tipo`. Example: "
+            "modifica: operations in order, each with `tipo`. Example: "
             "[{\"tipo\":\"incolla\",\"immagine\":\"logo.png\",\"x\":\"82%\","
             "\"y\":\"4%\",\"larghezza\":\"16%\",\"scontorna\":true},"
             "{\"tipo\":\"testo\",\"testo\":\"540 EUR\",\"x\":\"50%\","
-            "\"y\":\"86%\",\"dimensione\":96,\"grassetto\":true,"
-            "\"ancora\":\"mm\",\"riquadro\":\"#d40000\"}]"),
+            "\"y\":\"86%\",\"ancora\":\"mm\",\"riquadro\":\"#d40000\"}]"),
         "items": {
             "type": "object",
             "properties": {
@@ -72,27 +71,26 @@ def _schema_operazioni() -> dict[str, Any]:
                 "y": {"type": "string", "description":
                       "Vertical position, same forms as `x`."},
                 "larghezza": {"type": "string", "description":
-                              "Crop/resize: width in pixels or %. Paste: how "
-                              "wide the pasted image must be."},
+                              "Crop/resize: width in px or %. Paste: width "
+                              "of the pasted image."},
                 "altezza": {"type": "string", "description":
                             "Same as `larghezza`; give only one to keep the "
                             "proportions."},
                 "scala": {"type": "string", "description":
                           "Resize: \"50%\" or 0.5."},
                 "ancora": {"type": "string", "description":
-                           "Which point lands on x,y: horizontal l/m/r plus "
-                           "vertical a/m/b (\"la\" top left, \"mm\" center, "
-                           "\"rb\" bottom right)."},
+                           "Anchor point: l/m/r plus a/m/b (\"la\" top left, "
+                           "\"mm\" center, \"rb\" bottom right)."},
                 "immagine": {"type": "string", "description":
-                             "Paste: the file to paste (path, data URL, "
-                             "`ultimo`, `allegato:N`). PNG transparency is "
+                             "Paste: file to paste (path, data URL, "
+                             "`ultimo`, `allegato:N`). PNG transparency "
                              "kept."},
                 "opacita": {"type": "string", "description":
                             "Paste: 1-100, for a logo used as a watermark."},
                 "scontorna": {"type": "boolean", "description":
-                              "Paste: cut out a flat background (white by "
-                              "default) and keep the subject. Without it a "
-                              "JPEG logo is a white rectangle on the poster."},
+                              "Paste: cut a flat background (white default) "
+                              "keeping the subject; without it a JPEG logo "
+                              "is a white rectangle."},
                 "colore_sfondo": {"type": "string", "description":
                                   "scontorna: background color, #rrggbb."},
                 "tolleranza": {"type": "integer", "description":
@@ -114,8 +112,7 @@ def _schema_operazioni() -> dict[str, Any]:
                 "font": {"type": "string", "description":
                          "Text: path of a .ttf/.otf inside the project."},
                 "riquadro": {"type": "string", "description":
-                             "Text: background box color (#d40000) to keep it "
-                             "readable on a photo."},
+                             "Text: box color behind the text (#d40000)."},
                 "margine": {"type": "integer", "description":
                             "Text: padding between text and box (18)."},
                 "raggio": {"type": "integer", "description":
@@ -167,22 +164,19 @@ def tool_immagine() -> Tool:
     return Tool(
         name="immagine",
         description=(
-            "Images, two gestures in one tool. `azione=\"genera\"` calls a "
-            "generative model and redraws every pixel: for a new picture, or "
-            "a scene rebuilt around real files (`riferimenti`: the first is "
-            "the base, the others are named by position in `prompt`). It is "
-            "also the only one that can repaint a single area (`zone`, "
-            "OpenAI only) and the only one that spends credit. "
-            "`azione=\"modifica\"` composites instead: pastes the real logo "
-            "(PNG transparency kept, `scontorna` removes a flat background), "
-            "draws the real text, crops, resizes, every other pixel stays "
-            "the original, and it costs nothing. For a price, a logo or a "
-            "watermark on a photo the user attached, always use `modifica`: "
-            "a model invents the letters and the digits. Both write into "
-            "immagini/ and show a preview; `ultimo` is the image attached "
-            "last in the chat and `allegato:N` the Nth of the last message. "
-            "`elenco_modelli` lists the OpenRouter image models without "
-            "spending anything."
+            "Two gestures in one tool. azione='genera': a model redraws "
+            "every pixel — a new picture, or a scene rebuilt around real "
+            "files (`riferimenti`: first is the base, the others named by "
+            "position in `prompt`). Only genera can repaint an area "
+            "(`zone`, OpenAI only) and only it spends credit. "
+            "azione='modifica' composites real files: pastes the real logo "
+            "(PNG transparency kept; `scontorna` cuts a flat background), "
+            "draws real text, crops, resizes; other pixels stay original, "
+            "no cost. For a price, logo or watermark on a user's photo "
+            "always use modifica: a model invents letters and digits. Both "
+            "write into immagini/ with a preview; `ultimo` = last image "
+            "attached in chat, `allegato:N` = Nth of last message. "
+            "`elenco_modelli`: OpenRouter image models, no credit spent."
         ),
         schema={
             "type": "object",
@@ -190,42 +184,40 @@ def tool_immagine() -> Tool:
                 "azione": {
                     "type": "string",
                     "enum": ["genera", "modifica"],
-                    "description": "genera (model: create or redraw) or "
-                                   "modifica (composite real files, no model).",
+                    "description": "genera (model redraws) or modifica "
+                                   "(composite real files, free).",
                 },
                 "prompt": {
                     "type": "string",
-                    "description": "genera: what the picture must show, or "
-                                   "which change to apply when there is a "
-                                   "`riferimento`. English usually works "
-                                   "better.",
+                    "description": "genera: what the picture shows, or the "
+                                   "change to apply to `riferimento`. "
+                                   "English works better.",
                 },
                 "riferimento": {
                     "type": "string",
-                    "description": "The image to start from: path in the "
-                                   "project, data URL, `ultimo`, or "
-                                   "`allegato:N` (N from 1). Omit to "
-                                   "generate from scratch.",
+                    "description": "Starting image: project path, data "
+                                   "URL, `ultimo`, or `allegato:N` (N from "
+                                   "1). Omit to start from scratch.",
                 },
                 "riferimenti": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "genera: more images, the first being the "
-                                   "base and the others referenced by "
-                                   "position. Same forms as `riferimento`; "
-                                   "the cap depends on the model.",
+                    "description": "genera: more images; the first is the "
+                                   "base, the others named by position in "
+                                   "`prompt`. Same forms as `riferimento`; "
+                                   "cap depends on the model.",
                 },
                 "provider": {
                     "type": "string",
                     "enum": ["openai", "google", "openrouter"],
-                    "description": "Force a provider. Omit it: the one with a "
-                                   "configured key is used, and forcing one "
+                    "description": "Force a provider. Omit: the one with a "
+                                   "configured key is used; forcing one "
                                    "without a key fails.",
                 },
                 "modello": {
                     "type": "string",
-                    "description": "Model id of the provider (on OpenRouter "
-                                   "the catalog slug, see `elenco_modelli`).",
+                    "description": "Model id of the provider (OpenRouter: "
+                                   "catalog slug, see `elenco_modelli`).",
                 },
                 "dimensione": {
                     "type": "string",
@@ -235,10 +227,10 @@ def tool_immagine() -> Tool:
                 "risoluzione": {
                     "type": "string",
                     "enum": ["512", "1K", "1.5K", "2K", "4K"],
-                    "description": "Output size tier; 4K is what a printed "
-                                   "poster needs. Google and OpenRouter only "
-                                   "(OpenAI says so instead of spending), and "
-                                   "not every model accepts it.",
+                    "description": "Output size tier; 4K for a printed "
+                                   "poster. Google and OpenRouter only "
+                                   "(OpenAI errors instead of spending); not "
+                                   "every model accepts it.",
                 },
                 "nome_file": {
                     "type": "string",
@@ -247,10 +239,9 @@ def tool_immagine() -> Tool:
                 },
                 "zone": {
                     "type": "array",
-                    "description": "genera: the areas the model may redraw "
-                                   "and nothing else (inpainting). OpenAI "
-                                   "only; requires a reference image. Pixels "
-                                   "or percentages.",
+                    "description": "genera: the areas the model may redraw, "
+                                   "nothing else (inpainting). OpenAI only; "
+                                   "needs a reference. Pixels or %.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -273,7 +264,7 @@ def tool_immagine() -> Tool:
                 },
                 "maschera": {
                     "type": "string",
-                    "description": "genera: a ready-made mask (PNG with "
+                    "description": "genera: ready-made mask (PNG with "
                                    "transparency, or data URL): transparent "
                                    "= area to redraw. Alternative to `zone`.",
                 },
@@ -284,16 +275,15 @@ def tool_immagine() -> Tool:
                 },
                 "elenco_modelli": {
                     "type": "boolean",
-                    "description": "Lists the OpenRouter image models and "
-                                   "generates nothing. No cost.",
+                    "description": "Lists OpenRouter image models; "
+                                   "generates nothing, no cost.",
                 },
                 "operazioni": _schema_operazioni(),
                 "formato": {
                     "type": "string",
                     "enum": ["", "jpg", "png", "webp"],
-                    "description": "modifica: output format; empty keeps the "
-                                   "input one. Use png when transparency is "
-                                   "needed.",
+                    "description": "modifica: output format; empty = input "
+                                   "format. png when transparency is needed.",
                 },
                 "qualita": {
                     "type": "integer",

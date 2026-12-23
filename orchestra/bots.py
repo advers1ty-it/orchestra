@@ -65,7 +65,8 @@ MAX_PERSONA = 8000
 # `_PROFILI` (privato) per validare significherebbe che rinominare un
 # profilo dentro i tool rompe il salvataggio dei bot senza che nessuno
 # se ne accorga.
-PROFILI_VALIDI = ("", "base", "ricerca", "skill", "pieno")
+PROFILI_VALIDI = ("", "auto", "base", "ricerca", "skill", "browser",
+                  "automazione", "computer", "pieno")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bots (

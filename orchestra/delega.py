@@ -519,7 +519,21 @@ class Delegatore:
         vivi: dict[str, Any] = {}
         vivi_lock = threading.Lock()
 
+        # La root del progetto sta in un threading.local e il thread del
+        # pool non la eredita: il figlio cercherebbe i file nella cartella
+        # di lavoro di default invece che nel progetto del padre. Si legge
+        # qui, nel thread chiamante, e si rimette in ogni worker.
+        try:
+            from . import progetti as _pr
+            contesto_sessione = _pr._contesto_sessione()
+        except Exception:  # noqa: BLE001 - senza progetti resta la root di default
+            _pr = None
+            contesto_sessione = ("", "")
+
         def lavora(indice: int, obiettivo: str, id_delega: str) -> Figlio:
+            if _pr is not None:
+                _pr._applica_contesto_sessione(contesto_sessione)
+
             def creato(ag: Any) -> None:
                 with vivi_lock:
                     vivi[id_delega] = ag

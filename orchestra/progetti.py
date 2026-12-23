@@ -424,6 +424,35 @@ def _root_progetto() -> str:
     return getattr(_LOCALE, "nome", "") or ""
 
 
+def _contesto_sessione() -> tuple[str, str]:
+    """(root, nome) del progetto del thread corrente, da passare a un worker.
+
+    I thread di un pool (`ThreadPoolExecutor`) non ereditano il
+    `threading.local`: un tool di file o un figlio che gira li' vedrebbe
+    la cartella di lavoro di default, e risponderebbe "NON ESISTE" a un
+    path relativo che esiste (o chiederebbe permesso per un path
+    assoluto che sta nel progetto). Chi lancia il lavoro in un thread
+    legge qui il contesto, nel proprio thread, e lo rimette nel worker
+    con `_applica_contesto_sessione`.
+
+    Sta qui e non nei chiamanti perche' quello che va copiato e' un
+    dettaglio di questo modulo: se domani al contesto si aggiunge un
+    campo, si aggiorna questo punto solo.
+    """
+    return _root_sessione(), _root_progetto()
+
+
+def _applica_contesto_sessione(contesto: tuple[str, str]) -> None:
+    """Rimette nel thread corrente il contesto letto da `_contesto_sessione`.
+
+    Senza root (nessun progetto) non tocca niente: il worker resta sulla
+    root di default, come il thread chiamante.
+    """
+    root, nome = contesto
+    if root:
+        _set_root_sessione(root, nome)
+
+
 def per_percorso(percorso: str) -> tuple[str, str]:
     """(nome, percorso) del progetto registrato che contiene `percorso`.
 

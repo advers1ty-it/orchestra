@@ -161,7 +161,7 @@
 <p>È la stanza dei comandi. Le sezioni sono elencate dentro il pannello; qui sotto trovi cosa fa ognuna e cosa toccare.</p>
 
 <h3>Modello</h3>
-<p>Servizio e modello in uso (gli stessi menu che hai in alto), il <b>profilo strumenti</b> (quanti e quali strumenti dare all'agente: <i>pieno</i> = tutti, <i>base</i> = file, comandi e calcoli, <i>ricerca</i> = base più web e memoria, <i>skill</i> = anche le procedure salvate, <i>auto</i> = deciso dall'input), il livello di <b>reasoning</b> e due tetti:</p>
+<p>Servizio e modello in uso (gli stessi menu che hai in alto), il <b>profilo strumenti</b> (quanti e quali strumenti dare all'agente: <i>auto</i> = consigliato, sceglie da solo il minimo che serve; <i>pieno</i> = tutti, <i>base</i> = file, comandi e calcoli, <i>ricerca</i> = base più web e memoria, <i>skill</i> = anche le procedure salvate, <i>browser</i> / <i>automazione</i> / <i>computer</i> = una capacità in più senza caricare tutto), il livello di <b>reasoning</b> e due tetti:</p>
 <ul>
   <li><b>Max iterazioni</b>: quanti passi può fare un turno prima di fermarsi (1–200). Un passo è «chiamo il modello, eseguo quello che chiede»: un compito semplice ne consuma due o tre, uno che legge, modifica e verifica può arrivare a venti.</li>
   <li><b>Tempo massimo per turno (min)</b>: oltre quel tempo il turno si chiude, e i comandi non ancora eseguiti vengono annullati invece di partire a metà. <b>0 significa nessun limite</b>. Il valore è espresso in minuti, quindi «15» e non «900»: è lo stesso limite, scritto come lo pensi.</li>
@@ -295,7 +295,7 @@ python3 -m orchestra.cli pulizia --file vecchio.txt --applica</code></pre>
 
 <section id="tool">
 <h2>Cosa può fare l'agente</h2>
-<p>Legge e scrive file, cerca nel progetto, esegue comandi, naviga il web, genera immagini, apre un browser, ragiona su dati. Gli strumenti disponibili dipendono dal <b>profilo</b> scelto in Opzioni → Modello: <b>pieno</b> li dà tutti, <b>base</b> solo file, comandi e calcoli, <b>ricerca</b> aggiunge web e memoria, <b>skill</b> aggiunge le procedure salvate, <b>auto</b> decide in base a cosa scrivi.</p>
+<p>Legge e scrive file, cerca nel progetto, esegue comandi, naviga il web, genera immagini, apre un browser, ragiona su dati. Gli strumenti disponibili dipendono dal <b>profilo</b> scelto in Opzioni → Modello: <b>auto</b> (il default) sceglie da solo il minimo che serve in base a cosa scrivi, <b>pieno</b> li dà tutti, <b>base</b> solo file, comandi e calcoli, <b>ricerca</b> aggiunge web e memoria, <b>skill</b> aggiunge le procedure salvate, <b>browser</b>, <b>automazione</b> e <b>computer</b> aggiungono una capacità senza caricare tutto.</p>
 
 <h3>La posta</h3>
 <p>L'agente può leggere la casella e mandare messaggi, con i protocolli che usano tutti: <b>IMAP</b> per leggere, <b>SMTP</b> per inviare. Non serve un servizio di invio: si collega alla casella che hai già (Gmail, Outlook, Libero, Virgilio, Aruba, Tiscali, iCloud, Yahoo, Fastmail, GMX, o un server tuo).</p>

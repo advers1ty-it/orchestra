@@ -211,23 +211,19 @@ def tool_calendario() -> Tool:
     return Tool(
         name="calendario",
         description=(
-            "Reads and writes the user's calendar, stored as an .ics file "
-            "(the format every calendar app can import and export). The "
-            "`azione` values are: `oggi` and `settimana` (what is coming), "
-            "`periodo` (da, a), `cerca` (testo), `aggiungi` (titolo, inizio, "
-            "fine optional, luogo, note), `elimina` (id), plus the "
-            "subscriptions: `fonti` (what is subscribed), `aggiungi_fonte` "
-            "(nome, url of an iCal link), `elimina_fonte` (nome), "
-            "`sincronizza` (fonte optional, necessary before new remote "
-            "events appear). A subscribed calendar is remote and read-only: "
-            "its events are marked with the source and cannot be deleted "
-            "here, say so instead of pretending. Dates are 'AAAA-MM-GG' or "
-            "'AAAA-MM-GG HH:MM'; without an hour the event is all-day. "
-            "Without `file` it uses Orchestra's own calendar; with `file` it "
-            "reads an .ics exported from another app. Use it whenever the "
-            "user asks what they have on a day, or asks to be reminded of a "
-            "date. Never invent an event: if the answer is empty, say the "
-            "day is empty."
+            "Reads and writes the user's calendar (.ics, the format every "
+            "calendar app imports). `azione`: `oggi`, `settimana` (what is "
+            "coming), `periodo` (da, a), `cerca` (testo), `aggiungi` "
+            "(titolo, inizio, fine optional, luogo, note), `elimina` (id), "
+            "`fonti`, `aggiungi_fonte` (nome, url), `elimina_fonte` (nome), "
+            "`sincronizza` (fonte optional; needed before new remote events "
+            "appear). A subscribed calendar is remote and read-only: its "
+            "events carry the source and cannot be deleted here — say so. "
+            "Dates: 'AAAA-MM-GG' or 'AAAA-MM-GG HH:MM'; no hour = all-day. "
+            "Without `file` it uses Orchestra's own calendar; with `file` "
+            "an exported .ics. Use it when the user asks about a day or a "
+            "reminder. Never invent an event: empty answer = say the day "
+            "is empty."
         ),
         schema={
             "type": "object",

@@ -49,24 +49,24 @@ for nome in NOMI:
     check(f"{nome} nel profilo pieno", nome in profili._PROFILI["pieno"])
     check(f"{nome} bloccato in modalita' piano",
           nome in piano.TOOL_CHE_CAMBIANO)
-check("auto: 'scorri la pagina' sceglie pieno",
+check("auto: 'scorri la pagina' sceglie pieno (browser + computer)",
       profilo_per_testo("scorri la pagina") == "pieno")
-check("auto: 'premi ctrl+c' sceglie pieno",
-      profilo_per_testo("premi ctrl+c") == "pieno")
-check("auto: 'attiva la finestra' sceglie pieno",
-      profilo_per_testo("attiva la finestra di Notepad") == "pieno")
-check("auto: 'trascina la finestra' sceglie pieno",
-      profilo_per_testo("trascina la finestra") == "pieno")
-check("auto: 'doppio click' sceglie pieno",
-      profilo_per_testo("fai doppio click") == "pieno")
-check("auto: 'usa il clipboard' sceglie pieno",
-      profilo_per_testo("usa il clipboard") == "pieno")
-check("auto: 'leggi gli appunti' sceglie pieno",
-      profilo_per_testo("leggi gli appunti") == "pieno")
-check("auto: 'screenshot della finestra' sceglie pieno",
-      profilo_per_testo("fai uno screenshot della finestra") == "pieno")
-check("auto: 'aspetta un cambiamento dello schermo' sceglie pieno",
-      profilo_per_testo("aspetta un cambiamento dello schermo") == "pieno")
+check("auto: 'premi ctrl+c' sceglie computer",
+      profilo_per_testo("premi ctrl+c") == "computer")
+check("auto: 'attiva la finestra' sceglie computer",
+      profilo_per_testo("attiva la finestra di Notepad") == "computer")
+check("auto: 'trascina la finestra' sceglie computer",
+      profilo_per_testo("trascina la finestra") == "computer")
+check("auto: 'doppio click' sceglie computer",
+      profilo_per_testo("fai doppio click") == "computer")
+check("auto: 'usa il clipboard' sceglie computer",
+      profilo_per_testo("usa il clipboard") == "computer")
+check("auto: 'leggi gli appunti' sceglie computer",
+      profilo_per_testo("leggi gli appunti") == "computer")
+check("auto: 'screenshot della finestra' sceglie computer",
+      profilo_per_testo("fai uno screenshot della finestra") == "computer")
+check("auto: 'aspetta un cambiamento dello schermo' sceglie computer",
+      profilo_per_testo("aspetta un cambiamento dello schermo") == "computer")
 
 print("\n[2] I permessi restano davanti a ogni azione")
 permessi: list[tuple[str, str]] = []

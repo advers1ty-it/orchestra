@@ -12,7 +12,7 @@ li hanno sempre cercati li'.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # solo per i tipi: importare `tools` a runtime sarebbe un ciclo
     from .tools import ToolRegistry
@@ -127,6 +127,33 @@ for _nomi_profilo in _PROFILI.values():
 del _nomi_profilo
 
 
+# ---------------------------------------------------------------------------
+# I profili di capacita'
+# ---------------------------------------------------------------------------
+# Perche' stanno qui e non dentro `_PROFILI` piu' su: partono da `skill` (che
+# a questo punto ha gia' i comuni, aggiunti dal ciclo) e portano una
+# famiglia di tool. `pieno` resta l'unione di tutto: si prende quando il
+# testo nomina due famiglie insieme o lo si sceglie a mano.
+#
+# Il peso e' il motivo: chiedere un sito non deve costare gli schemi di
+# desktop, cron e MCP (60 tool, ~15k token); con `browser` ne servono 43 e
+# ~11,5k.
+_PROFILI["browser"] = set(_PROFILI["skill"]) | {
+    "browser_apri", "browser_render", "browser_screenshot",
+    "browser_click", "browser_digita", "browser_attendi",
+    "browser_console", "browser_rete",
+}
+_PROFILI["automazione"] = set(_PROFILI["skill"]) | {"cron", "mcp"}
+_PROFILI["computer"] = set(_PROFILI["skill"]) | {
+    "computer_screenshot", "computer_click", "computer_drag",
+    "computer_open", "computer_type", "computer_scroll",
+    "computer_hotkey", "computer_clipboard", "computer_clipboard_read",
+    "computer_clipboard_write", "computer_window",
+    "computer_window_posizione", "computer_window_screenshot",
+    "computer_screenshot_region", "computer_wait",
+}
+
+
 def applica_profilo(registry: ToolRegistry, profilo: str) -> None:
     """Attiva i tool del profilo specificato sul registro.
 
@@ -184,7 +211,9 @@ def applica_profilo(registry: ToolRegistry, profilo: str) -> None:
 # contiene tutte. Nessuna parola chiave nuova va aggiunta a occhio:
 # questi gruppi sono quelli che i profili distinguono davvero.
 _AUTO_BROWSER = (
-    "browser", "sito", "url", "http", "https", "pagina", "clic",
+    # "clic" non c'e': cliccare e' anche sul desktop, e da solo faceva
+    # scattare browser + computer (cioe' pieno) per "clicca sul desktop".
+    "browser", "sito", "url", "http", "https", "pagina",
     "modulo", "login", "cdp",
 )
 _AUTO_COMPUTER = ("desktop", "mouse", "finestra", "programma",
@@ -215,25 +244,92 @@ _AUTO_WEB = ("cerca", "web", "storico", "passato", "internet",
              "documentazione")
 
 
-def profilo_per_testo(testo: str) -> str:
-    """Sceglie il profilo in base a quello che l'utente chiede di fare.
+def famiglia_di_tool(nome: str) -> str:
+    """La famiglia di un tool ("" se non e' una famiglia di capacita').
 
-    Il profilo scelto deve contenere TUTTI i tool che il testo richiede:
-    "pieno" e' l'unico che ha browser, computer, cron e mcp insieme, e
-    per questo vince appena il testo nomina uno di quelli. Un testo che
-    non nomina nessuna capacita' speciale resta su "base", che e' il
-    minimo onesto: file, comandi, ricerca e immagini.
+    Una tabella sola per due usi: capire che capacita' chiede il testo
+    (`profilo_per_testo`) e che capacita' era in uso nel turno prima
+    (`ultimo_tool_usato`). `mcp_<server>__<tool>` e' automazione: i tool
+    dei server MCP nascono a runtime, il prefisso non e' `mcp`.
     """
-    t = testo.lower()
-    # Una capacita' speciale vale il profilo che la contiene: browser e
-    # computer stanno solo in "pieno", insieme a cron e mcp. Prendere un
-    # profilo piu' piccolo vorrebbe dire togliere il tool richiesto.
-    if any(k in t for k in _AUTO_BROWSER + _AUTO_COMPUTER + _AUTO_AUTOMAZIONE):
-        return "pieno"
+    n = (nome or "").strip()
+    if n.startswith("browser_"):
+        return "browser"
+    if n.startswith("computer_"):
+        return "computer"
+    if n in {"cron", "mcp"} or n.startswith("mcp_"):
+        return "automazione"
+    if n.startswith("skill_"):
+        return "skill"
+    return ""
+
+
+def ultimo_tool_usato(messaggi: Any) -> str:
+    """Il nome dell'ultimo tool chiamato nella conversazione ("" se nessuno).
+
+    Serve all'auto per "continua": senza, il turno dopo un browser ricade
+    su `base` e i tool di quel browser spariscono proprio quando servono.
+    """
+    try:
+        for m in reversed(list(messaggi or [])):
+            chiamate = getattr(m, "tool_calls", None) or []
+            if chiamate:
+                nome = getattr(chiamate[-1], "name", "") or ""
+                if nome:
+                    return nome
+    except Exception:  # noqa: BLE001 - l'auto non deve mai far cadere il turno
+        return ""
+    return ""
+
+
+def _famiglie_di_testo(t: str) -> set[str]:
+    """Le famiglie di capacita' che il testo nomina."""
+    famiglie: set[str] = set()
+    if any(k in t for k in _AUTO_BROWSER):
+        famiglie.add("browser")
+    if any(k in t for k in _AUTO_COMPUTER):
+        famiglie.add("computer")
+    if any(k in t for k in _AUTO_AUTOMAZIONE):
+        famiglie.add("automazione")
     if (any(v in t for v in _AUTO_MCP_VERBI)
             and any(s in t for s in _AUTO_MCP_SERVIZI)):
+        famiglie.add("automazione")
+    return famiglie
+
+
+def profilo_per_testo(testo: str, recenti: Any = None,
+                      ultimo_tool: str = "") -> str:
+    """Sceglie il profilo in base a quello che l'utente chiede di fare.
+
+    Tre segnali, in ordine di fiducia:
+    - il testo di questo turno: e' la richiesta vera;
+    - la finestra dei messaggi precedenti dell'utente, quando il testo non
+      dice niente da solo ("e adesso?" dopo una richiesta sul browser);
+    - l'ultimo tool usato, per "continua": il turno dopo un browser deve
+      restare sul browser.
+
+    Le famiglie si sommano: una sola porta il suo profilo (`browser`,
+    `computer`, `automazione`, che contengono gia' `skill`), due o piu'
+    insieme portano a `pieno`, l'unico che le ha tutte. Senza famiglie si
+    scende alla scala del lavoro: `skill`, `ricerca`, `base`.
+    """
+    t = (testo or "").lower()
+    famiglie = _famiglie_di_testo(t)
+    contesto = ""
+    if not famiglie:
+        # Il contesto si guarda solo quando il turno non dice niente: un
+        # messaggio che parla chiaro vale piu' di uno di due righe fa.
+        contesto = " ".join(str(r) for r in (recenti or [])).lower()
+        famiglie = _famiglie_di_testo(contesto)
+        f = famiglia_di_tool(ultimo_tool)
+        if f in {"browser", "computer", "automazione"}:
+            famiglie.add(f)
+    if len(famiglie) >= 2:
         return "pieno"
-    if any(k in t for k in _AUTO_SKILL):
+    if famiglie:
+        return famiglie.pop()
+    t = f"{t} {contesto}"
+    if any(k in t for k in _AUTO_SKILL) or famiglia_di_tool(ultimo_tool) == "skill":
         return "skill"
     if any(k in t for k in _AUTO_WEB):
         return "ricerca"

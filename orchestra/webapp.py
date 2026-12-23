@@ -1955,7 +1955,7 @@ class OrchestraApp:
                                                               "ORCHESTRA_MAX_SECONDI_TURNO",
                                                               900),
                                                           reasoning_level=_testo("ORCHESTRA_REASONING"),
-                                                          tool_profile=_testo("ORCHESTRA_TOOL_PROFILE")),
+                                                          tool_profile=_testo("ORCHESTRA_TOOL_PROFILE") or "auto"),
                     summarize=summarizer_llm(_provider),
                     # L'etichetta delle risposte in chat: il nome del bot
                     # se c'e', altrimenti quello dell'identita' scelta in

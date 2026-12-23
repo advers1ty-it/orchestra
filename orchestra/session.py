@@ -1492,11 +1492,28 @@ class Session:
                 from .tools import applica_profilo, profilo_per_testo
                 nome = self.agent.config.tool_profile
                 if nome == "auto":
-                    # L'auto si specializza sul testo del turno: il registro
-                    # viene rifatto a ogni turno, e quello che conta e' che
-                    # gli strumenti disponibili corrispondano a quello che
-                    # sta per succedere.
-                    nome = profilo_per_testo(user_input)
+                    # L'auto si specializza sul turno: il registro viene
+                    # rifatto a ogni turno. Il testo da solo non basta
+                    # ("e adesso?" o "continua" non dicono niente), quindi
+                    # si passano anche i messaggi recenti dell'utente e
+                    # l'ultimo tool usato.
+                    try:
+                        from .skills import contesto_dai_messaggi
+                        from .profili import ultimo_tool_usato
+                        ultimo_msg, recenti = contesto_dai_messaggi(
+                            self.agent.state.messages)
+                        if (ultimo_msg or "").strip() == (user_input or "").strip():
+                            finestra = list(recenti)
+                        elif ultimo_msg:
+                            finestra = (list(recenti) + [ultimo_msg])[-4:]
+                        else:
+                            finestra = list(recenti)
+                        nome = profilo_per_testo(
+                            user_input, recenti=finestra,
+                            ultimo_tool=ultimo_tool_usato(
+                                self.agent.state.messages))
+                    except Exception:  # noqa: BLE001 - l'auto non ferma il turno
+                        nome = profilo_per_testo(user_input)
                 applica_profilo(self.agent.registry, nome)
             except Exception:
                 pass

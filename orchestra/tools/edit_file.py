@@ -231,14 +231,12 @@ def tool_edit_file() -> Tool:
     return Tool(
         name="edit_file",
         description=(
-            "Edits a file without rewriting it from scratch. Pass ONE "
-            "replacement with `trova`/`sostituisci`, or SEVERAL with "
-            "`modifiche` (a list of {trova, sostituisci, all?, count?} "
-            "applied in order). A batch is atomic: every pattern must "
-            "match, it gets ONE checkpoint and ONE write, and if any "
-            "pattern is missing nothing is written. Read the content with "
-            "read_file FIRST, and pass the exact strings as they appear "
-            "in the file."
+            "Edits a file without rewriting it. Pass ONE replacement with "
+            "`trova`/`sostituisci`, or SEVERAL with `modifiche` (a list of "
+            "{trova, sostituisci, all?, count?} applied in order). A batch "
+            "is atomic: every pattern must match, one checkpoint, one "
+            "write; one missing and nothing is written. Read the file with "
+            "read_file FIRST and pass the exact strings."
         ),
         schema={
             "type": "object",
@@ -246,59 +244,55 @@ def tool_edit_file() -> Tool:
                 "path": {
                     "type": "string",
                     "description": (
-                        "Path relative to the project root, or ABSOLUTE: a "
-                        "path outside the root asks the user for permission."
+                        "Path relative to the project root or ABSOLUTE; "
+                        "outside the root asks permission."
                     ),
                 },
                 "trova": {
                     "type": "string",
                     "description": (
-                        "Single replacement: exact string to find in the "
-                        "file (copy it from read_file, whitespace and line "
-                        "breaks included). For several, use `modifiche`."
+                        "Exact string to find (copy from read_file, "
+                        "whitespace and line breaks included). For several, "
+                        "use `modifiche`."
                     ),
                 },
                 "sostituisci": {
                     "type": "string",
                     "description": (
-                        "Single replacement: string that replaces it. "
-                        "Empty deletes the match."
+                        "The replacement. Empty deletes the match."
                     ),
                 },
                 "all": {
                     "type": "boolean",
                     "description": (
-                        "Single replacement: replace EVERY occurrence. "
-                        "Default false: only the first one. In a batch, set "
-                        "`all` on each item."
+                        "Replace EVERY occurrence. Default false: only the "
+                        "first. In a batch, set it on each item."
                     ),
                     "default": False,
                 },
                 "count": {
                     "type": "integer",
                     "description": (
-                        "Single replacement: replace at most N occurrences "
-                        "(alternative to `all`). Default: 1. In a batch, set "
-                        "`count` on each item."
+                        "At most N occurrences (alternative to `all`). "
+                        "Default 1. In a batch, set it on each item."
                     ),
                 },
                 "dry_run": {
                     "type": "boolean",
                     "description": (
-                        "Reports how many replacements it would make WITHOUT "
-                        "writing. Useful before changing anything; it works "
-                        "for a batch too."
+                        "How many replacements it would make WITHOUT "
+                        "writing; works for a batch too."
                     ),
                     "default": False,
                 },
                 "modifiche": {
                     "type": "array",
                     "description": (
-                        "Batch: replacements to apply in order. Each item is "
+                        "Batch: replacements applied in order; each "
                         "{trova, sostituisci, all?, count?}. Use INSTEAD of "
-                        "`trova`/`sostituisci`. All patterns must match; if "
-                        "one is missing, nothing is written. One checkpoint "
-                        "and one write for the whole batch."
+                        "`trova`/`sostituisci`. All patterns must match; "
+                        "one missing and nothing is written. One checkpoint, "
+                        "one write."
                     ),
                     "items": {
                         "type": "object",
@@ -328,8 +322,8 @@ def tool_edit_file() -> Tool:
                             "count": {
                                 "type": "integer",
                                 "description": (
-                                    "Replace at most N occurrences of this "
-                                    "item (alternative to `all`). Default: 1."
+                                    "At most N occurrences of this item "
+                                    "(alternative to `all`). Default 1."
                                 ),
                             },
                         },

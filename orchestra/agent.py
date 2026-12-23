@@ -106,10 +106,12 @@ class LoopConfig:
     # reasoning effort: none | minimal | low | medium | high | xhigh | max
     # None = usa default per provider/category
     reasoning_level: str | None = None
-    # Profilo strumenti opzionale. None = registro intatto (default,
-    # massima disponibilita'). "auto" = scelta dall'input; altrimenti nome
-    # profilo esplicito ("base", "ricerca", "skill", "pieno").
-    tool_profile: str | None = None
+    # Profilo strumenti. "auto" (default) = il piu' piccolo che basta a
+    # quello che l'utente chiede, scelto a ogni turno da `profilo_per_testo`
+    # (testo + finestra recente + ultimo tool usato). None = registro
+    # intatto (tutti i tool); oppure un nome esplicito ("base", "ricerca",
+    # "skill", "browser", "automazione", "computer", "pieno").
+    tool_profile: str | None = "auto"
     # Budget limits per questa run (None = usa default)
     budget_limits: BudgetLimits | None = None
     # Le chiamate di sola lettura di uno stesso giro partono insieme
@@ -556,10 +558,26 @@ class Agent:
 
         import concurrent.futures as cf
 
+        # La root del progetto sta in un threading.local (`progetti._LOCALE`)
+        # e i thread del pool non la ereditano: senza il passaggio il tool di
+        # file dentro il worker cerca nella cartella di lavoro di default.
+        # Si legge qui, nel thread del turno, e si rimette in ogni worker.
+        try:
+            from . import progetti as _pr
+            contesto_sessione = _pr._contesto_sessione()
+        except Exception:  # noqa: BLE001 - senza progetti resta la root di default
+            _pr = None
+            contesto_sessione = ("", "")
+
+        def esegui_con_contesto(nome: str, args: dict[str, Any]):
+            if _pr is not None:
+                _pr._applica_contesto_sessione(contesto_sessione)
+            return self._execute_tool(nome, args)
+
         esiti: dict[str, tuple] = {}
         with cf.ThreadPoolExecutor(max_workers=min(4, len(chiamate))) as pool:
             futuri = {
-                pool.submit(self._execute_tool, tc.name, tc.parsed_args()): tc
+                pool.submit(esegui_con_contesto, tc.name, tc.parsed_args()): tc
                 for tc in chiamate
             }
             for futuro, tc in futuri.items():
@@ -603,6 +621,20 @@ class Agent:
                 [],
                 [],
             )
+
+        # Rete di sicurezza del profilo "auto": il tool esiste nel registro
+        # ma il profilo scelto per questo turno non lo prevede (l'auto ha
+        # letto "sito" e ha dato browser, e il modello chiama
+        # `computer_click`). `get` lo eseguiva lo stesso, perche' guarda i
+        # registrati e non gli attivi, ma restava invisibile alle
+        # iterazioni successive: qui lo si riaccende, cosi' torna nel
+        # prossimo payload. Il profilo e' una scelta di token, non un
+        # permesso: il confine lo fa il gate dei permessi.
+        try:
+            if name not in {t.name for t in self.registry.active}:
+                self.registry.activate(name)
+        except Exception:  # noqa: BLE001, S110 - non fermare il tool per questo
+            pass
 
         # Modalita' piano: il blocco sta QUI e non nei singoli tool.
         # Sparso nei tool, dimenticarsene in uno solo basta a rendere la

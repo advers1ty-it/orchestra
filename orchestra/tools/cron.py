@@ -154,13 +154,10 @@ def tool_cron() -> Tool:
 
     return Tool(
         name="cron",
-        description=("Manages scheduled jobs (cron): create, edit and delete jobs that "
-                     "run objectives or shell commands on a schedule (5-field cron "
-                     "expression, or the shortcuts @daily, @hourly, @weekly, @monthly, "
-                     "@yearly, @reboot). Actions: lista, crea, modifica, elimina, abilita, "
-                     "disabilita, esegui, dettagli, stato, avvia_scheduler, "
-                     "ferma_scheduler (list, create, edit, delete, enable, disable, run "
-                     "now, details, status, start/stop scheduler)."),
+        description=("Manages scheduled jobs (cron): create, edit, delete, enable, "
+                     "disable and run jobs that execute objectives or shell commands on "
+                     "a schedule (5-field cron expression, or @daily, @hourly, @weekly, "
+                     "@monthly, @yearly, @reboot)."),
         schema={
             "type": "object",
             "properties": {
@@ -170,15 +167,15 @@ def tool_cron() -> Tool:
                                     "dettagli", "stato", "avvia_scheduler",
                                     "ferma_scheduler", "autostart_stato",
                                     "autostart_on", "autostart_off"],
-                           "description": "The action to run: lista|crea|modifica|elimina|abilita|disabilita|esegui|dettagli|stato|avvia_scheduler|ferma_scheduler|autostart_* (list|create|edit|delete|enable|disable|run|details|status|start/stop scheduler; autostart_* is the start-at-login entry)."},
+                           "description": "lista|crea|modifica|elimina|abilita|disabilita|esegui|dettagli|stato|avvia_scheduler|ferma_scheduler|autostart_* (list|create|edit|delete|enable|disable|run|details|status|start/stop scheduler; autostart_* = start-at-login)."},
                 "id": {"type": "string", "description": "Job id (for modifica/elimina/esegui/dettagli)."},
                 "nome": {"type": "string", "description": "Job name."},
-                "schedule": {"type": "string", "description": "5-field cron expression or a shortcut (@daily, @hourly, @weekly, @monthly, @yearly, @reboot)."},
-                "action_type": {"type": "string", "description": "goal or shell: what the job runs. For crea the default is goal; for modifica omit it to leave the job type unchanged."},
+                "schedule": {"type": "string", "description": "5-field cron expression or @daily, @hourly, @weekly, @monthly, @yearly, @reboot."},
+                "action_type": {"type": "string", "description": "goal or shell: what the job runs. Default goal for crea; omit for modifica to keep it."},
                 "objective": {"type": "string", "description": "Objective to run (when action_type=goal)."},
-                "profile": {"type": "string", "description": "Tool profile for the goal (auto/base/ricerca/skill/pieno). For modifica, omit it to leave the job's current profile unchanged."},
+                "profile": {"type": "string", "description": "Tool profile for the goal (auto/base/ricerca/skill/browser/automazione/computer/pieno); for modifica omit to keep it."},
                 "command": {"type": "string", "description": "Shell command (when action_type=shell)."},
-                "enabled": {"type": "boolean", "description": "Whether the job is enabled. For crea the default is true; for modifica omit it to leave the job as it is."},
+                "enabled": {"type": "boolean", "description": "Whether the job is enabled. Default true for crea; omit for modifica to keep it."},
             },
             "required": [],
         },

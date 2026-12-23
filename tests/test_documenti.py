@@ -267,18 +267,20 @@ check("il profilo pieno ha TUTTI i tool registrati", not mancanti,
 from orchestra.tools import profilo_per_testo  # noqa: E402
 
 for testo, atteso, tool in (
-    ("apri https://esempio.it e dimmi cosa c'e'", "pieno", "browser_apri"),
-    ("clicca il pulsante Accedi sul sito", "pieno", "browser_click"),
-    ("spegni la finestra del desktop", "pieno", "computer_click"),
-    ("ogni giorno alle 8 fai il riepilogo", "pieno", "cron"),
-    ("collega Notion al mio workspace", "pieno", "mcp"),
-    ("collega Blender via MCP", "pieno", "mcp"),
-    ("collega PostgreSQL al database", "pieno", "mcp"),
-    ("collega Unity al progetto", "pieno", "mcp"),
+    ("apri https://esempio.it e dimmi cosa c'e'", "browser", "browser_apri"),
+    ("clicca il pulsante Accedi sul sito", "browser", "browser_click"),
+    ("spegni la finestra del desktop", "computer", "computer_click"),
+    ("ogni giorno alle 8 fai il riepilogo", "automazione", "cron"),
+    ("collega Notion al mio workspace", "automazione", "mcp"),
+    ("collega Blender via MCP", "automazione", "mcp"),
+    ("collega PostgreSQL al database", "automazione", "mcp"),
+    ("collega Unity al progetto", "automazione", "mcp"),
     ("usa la skill del deploy per pubblicare", "skill", "skill_leggi"),
     ("cerca sul web quanto costa", "ricerca", "web_cerca"),
     ("sistema il bug in src/app.py", "base", "read_file"),
     ("genera un'immagine di un gatto", "base", "immagine"),
+    ("apri il sito e clicca sul desktop", "pieno", "browser_apri"),
+    ("ogni giorno alle 8 apri il sito", "pieno", "cron"),
 ):
     scelto = profilo_per_testo(testo)
     check(f"auto: {testo[:34]!r} -> {atteso}", scelto == atteso, scelto)

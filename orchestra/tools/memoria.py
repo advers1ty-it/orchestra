@@ -424,13 +424,13 @@ def tool_memoria() -> Tool:
         name="memoria",
         description=(
             "Searches, adds, removes or rewrites facts in long-term "
-            "memory. Use 'cerca' BEFORE asking for something you may "
-            "already know from earlier conversations, and 'aggiungi' when "
-            "the user says to remember something or takes a decision that "
-            "will still hold tomorrow. With priorita='alta' the fact is "
-            "repeated in every conversation: use it only for the very few "
-            "things that must always be true. 'feedback' tells whether a "
-            "fact helped, so the next searches rank it better."
+            "memory. 'cerca' BEFORE asking something you may already know "
+            "from earlier conversations; 'aggiungi' when the user says to "
+            "remember something or takes a decision that still holds "
+            "tomorrow. priorita='alta' repeats the fact in every "
+            "conversation: only for the few things that must always be "
+            "true. 'feedback' marks whether a fact helped, so searches rank "
+            "it better."
         ),
         schema={
             "type": "object",
@@ -439,16 +439,16 @@ def tool_memoria() -> Tool:
                     "type": "string",
                     "enum": ["cerca", "aggiungi", "elimina", "modifica", "elenca", "feedback", "ottimizza"],
                     "description": (
-                        "What to do: cerca (search), aggiungi (add), "
-                        "elimina (delete), modifica (edit), elenca (list), "
-                        "ottimizza (dedupe). Default: cerca."
+                        "cerca (search), aggiungi (add), elimina (delete), "
+                        "modifica (edit), elenca (list), ottimizza (dedupe). "
+                        "Default: cerca."
                     ),
                 },
                 "query": {
                     "type": "string",
                     "description": (
-                        "Text to search for. For 'elimina' and 'modifica' "
-                        "it can also be the fact to remove or to change."
+                        "Text to search for; for 'elimina' and 'modifica' "
+                        "also the fact to remove or change."
                     ),
                 },
                 "fatto": {
@@ -481,21 +481,16 @@ def tool_memoria() -> Tool:
                 "progetto": {
                     "type": "string",
                     "description": (
-                        "The project the fact belongs to. Optional: empty "
-                        "means 'all projects'. Use it to separate one "
-                        "project's facts from the others, so you can later "
-                        "ask only for the one you are working on."
+                        "Project the fact belongs to; empty = all projects. "
+                        "Keeps one project's facts apart from the others."
                     ),
                 },
                 "dry_run": {
                     "type": "boolean",
                     "description": (
-                        "Only meaningful for azione='ottimizza': when true "
-                        "(default) it reports what would be pruned or "
-                        "merged without touching memory. 'aggiungi', "
-                        "'modifica' and 'elimina' always act, whatever "
-                        "this says, do not set it expecting a preview "
-                        "of them."
+                        "Only for azione='ottimizza': true (default) reports "
+                        "what would be pruned or merged without touching "
+                        "memory. The other actions always act."
                     ),
                 },
                 "giorni_grazia": {
@@ -508,16 +503,14 @@ def tool_memoria() -> Tool:
                 "unisci": {
                     "type": "boolean",
                     "description": (
-                        "When true, merges similar facts (needs a "
-                        "provider)."
+                        "When true, merge similar facts (needs a provider)."
                     ),
                 },
                 "utile": {
                     "type": "boolean",
                     "description": (
-                        "Only for azione='feedback': true (default) marks "
-                        "the fact as useful, false as not useful, so it "
-                        "ranks lower next time."
+                        "Only for azione='feedback': true (default) = useful, "
+                        "false = not, so its rank drops."
                     ),
                 },
             },

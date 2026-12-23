@@ -66,7 +66,7 @@ def _config(env: dict[str, str]) -> LoopConfig:
         # proposito), 900 secondi e' il default prudente.
         max_secondi_turno=flt("ORCHESTRA_MAX_SECONDI_TURNO", 900.0),
         reasoning_level=env.get("ORCHESTRA_REASONING", None),
-        tool_profile=env.get("ORCHESTRA_TOOL_PROFILE") or None,
+        tool_profile=env.get("ORCHESTRA_TOOL_PROFILE") or "auto",
     )
 
 

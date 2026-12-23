@@ -140,21 +140,17 @@ def tool_processo() -> Tool:
     return Tool(
         name="processo",
         description=(
-            "Starts a long-running command and keeps it alive across tool "
-            "calls, then reads its output and stops it. Use it for dev "
-            "servers, watchers, tunnels: commands that never finish. "
-            "run_shell WAITS and kills the command at its timeout, so a "
-            "server started there is gone before you can open it. Flow: "
-            "azione='avvia' returns an id and says immediately whether the "
-            "process is still alive (a command that dies at startup: port "
-            "in use or a missing module is reported with its output right "
-            "there); azione='leggi' returns the last lines of the log "
-            "without consuming them; azione='scrivi' writes text to the "
-            "process's stdin, so a REPL or a CLI that asks a question can "
-            "receive an answer (use a_capo=False to leave a line open); "
-            "azione='ferma' kills the whole process tree; azione='elenca' "
-            "lists what is running. The same permission checks as "
-            "run_shell apply. Processes stop when Orchestra exits."
+            "Starts a long-running command that stays alive across tool "
+            "calls: dev servers, watchers, tunnels, commands that never "
+            "finish. run_shell WAITS and kills at its timeout, so a server "
+            "started there is gone before you can open it. azione='avvia' "
+            "returns an id and says whether the process is alive (a startup "
+            "death — port in use, missing module — shows its output right "
+            "away); 'leggi' gives the last log lines without consuming "
+            "them; 'scrivi' writes stdin (a_capo=False leaves a line open); "
+            "'ferma' kills the whole process tree; 'elenca' lists what is "
+            "running. Same permission checks as run_shell. Processes stop "
+            "when Orchestra exits."
         ),
         schema={
             "type": "object",
@@ -163,24 +159,22 @@ def tool_processo() -> Tool:
                     "type": "string",
                     "enum": ["avvia", "leggi", "scrivi", "ferma", "elenca"],
                     "description": (
-                        "avvia (start)|leggi (read the log)|scrivi (write "
-                        "to stdin)|ferma (stop)|elenca (list). Default "
-                        "'elenca'."),
+                        "avvia (start)|leggi (read log)|scrivi (stdin)|"
+                        "ferma (stop)|elenca (list). Default 'elenca'."),
                 },
                 "comando": {
                     "type": "string",
                     "description": (
-                        "The command to run, for azione='avvia'. It may "
-                        "name ABSOLUTE paths: if they lie outside the "
-                        "working directory the user is asked, exactly as "
-                        "with run_shell."),
+                        "The command to run (azione='avvia'). ABSOLUTE "
+                        "paths outside the working directory ask the user, "
+                        "as with run_shell."),
                 },
                 "cwd": {
                     "type": "string",
                     "description": (
-                        "Working directory for the command. Relative to "
-                        "the project, or ABSOLUTE: a path outside the root "
-                        "asks the user for permission. Default '.'."),
+                        "Working directory; relative to the project, or "
+                        "ABSOLUTE (outside the root asks permission). "
+                        "Default '.'."),
                     "default": ".",
                 },
                 "id": {
@@ -192,32 +186,31 @@ def tool_processo() -> Tool:
                 "testo": {
                     "type": "string",
                     "description": (
-                        "Text to write to the process's stdin, for "
-                        "azione='scrivi'. Max 4000 UTF-8 bytes per call; "
-                        "split longer input. The text is not echoed back."),
+                        "Text for the process's stdin (azione='scrivi'). "
+                        "Max 4000 UTF-8 bytes per call; split longer input. "
+                        "Not echoed back."),
                     "default": "",
                 },
                 "a_capo": {
                     "type": "boolean",
                     "description": (
-                        "For azione='scrivi': add a newline after the text "
-                        "(default true). Set false to leave a line open and "
-                        "send the rest with a later call."),
+                        "For azione='scrivi': newline after the text "
+                        "(default true). False leaves the line open for a "
+                        "later call."),
                     "default": True,
                 },
                 "righe": {
                     "type": "integer",
                     "description": (
-                        "How many lines from the end of the log to return "
-                        "(default 80). The output is not consumed: reading "
-                        "twice gives the same lines."),
+                        "Lines from the end of the log (default 80). Output "
+                        "is not consumed: two reads give the same lines."),
                     "default": 80,
                 },
                 "attesa": {
                     "type": "number",
                     "description": (
                         "Seconds to wait after starting, to catch a command "
-                        "that dies immediately (default 2). Only used by "
+                        "that dies immediately (default 2). Only for "
                         "'avvia'."),
                     "default": 2.0,
                 },

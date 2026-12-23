@@ -508,6 +508,9 @@ SUITES = [
     # Il test di verifica degli errori: "NON ESISTE" e' un errore per il
     # loop, non un successo (circuit breaker, tool_errors, cache).
     ("tool-errori", "test_tool_errori.py", True),
+    # Il profilo automatico: famiglia giusta, finestra recente, ultimo
+    # tool usato, rete di sicurezza e default 'auto'.
+    ("auto-profili", "test_auto_profili.py", True),
     ("ttl-catalogo", "test_ttl_catalogo.py", True),
     # Questi due erano in stile pytest: senza un main il runner leggeva
     # un exit 0 come "verde" mentre nessuna asserzione girava.

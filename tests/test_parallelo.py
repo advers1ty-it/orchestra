@@ -131,6 +131,36 @@ a.config.parallelo = False
 esiti, avviate = a._prepara_parallelo(chiamate("read_file", "read_file"))
 check("con parallelo=False si va in fila", esiti == {} and avviate == set())
 
+print("\n== la root del progetto arriva ai worker del pool ==")
+
+# La root di sessione sta in un threading.local: i thread del pool non
+# la ereditano. Senza il passaggio esplicito il tool di file dentro il
+# worker cerca nella cartella di lavoro di default e risponde
+# "NON ESISTE" a un path relativo che esiste (o chiede permesso per un
+# path assoluto che sta nel progetto).
+from orchestra import progetti as _pr  # noqa: E402
+from orchestra.tools import _guard  # noqa: E402
+
+reg = ToolRegistry()
+reg.registra(Tool("read_file", "legge", {},
+                  lambda **kw: str(_guard._root())))
+reg.registra(Tool("list_dir", "elenca", {},
+                  lambda **kw: str(_guard._root())))
+a = agente(reg)
+root_prima = _pr._root_sessione()
+nome_prima = _pr._root_progetto()
+_pr._set_root_sessione(RADICE, "Orchestra")
+try:
+    esiti, _ = a._prepara_parallelo(chiamate("read_file", "list_dir"))
+finally:
+    _pr._set_root_sessione(root_prima, nome_prima)
+radici = [e[0] for e in esiti.values()]
+check("i worker vedono la root del turno",
+      len(radici) == 2
+      and all(os.path.normcase(r) == os.path.normcase(RADICE)
+              for r in radici),
+      str(radici))
+
 print("\n" + "=" * 60)
 print(f"PASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
