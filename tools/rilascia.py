@@ -148,7 +148,17 @@ def commit_da_ultimo_tag(root: str) -> tuple[list[tuple[str, str, str]], str]:
     intervallo = f"{ultimo}..HEAD" if ultimo else "HEAD"
     # Un separatore che non puo' comparire in un messaggio: 0x1f fra i
     # campi, 0x1e fra i commit.
-    grezzo = git(root, "log", intervallo, "--format=%h%x1f%s%x1f%b%x1e")
+    #
+    # Si legge l'output grezzo e non da `git()`, che fa .strip(): 0x1f e
+    # 0x1e sono whitespace per Python, e l'ultimo record perderebbe i
+    # separatori finali — con il corpo vuoto resterebbero due campi e il
+    # commit sparirebbe dalle note.
+    r = esegui(["git", "log", intervallo, "--format=%h%x1f%s%x1f%b%x1e"],
+               root)
+    if r.returncode != 0:
+        raise ErroreRelease(f"git log {intervallo}: "
+                            f"{(r.stderr or r.stdout).strip()}")
+    grezzo = r.stdout or ""
     voci: list[tuple[str, str, str]] = []
     for pezzo in grezzo.split("\x1e"):
         pezzo = pezzo.strip("\n")

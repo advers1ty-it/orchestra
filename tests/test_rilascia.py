@@ -122,6 +122,26 @@ check("e i due installer, sempre",
       and comando[-1].endswith(os.path.join("installer", "Installa-Orchestra.sh")),
       str(comando[-2:]))
 
+# Un commit con il corpo vuoto non deve sparire dalle note: l'output di
+# git finisce con i separatori 0x1f/0x1e, che Python considera
+# whitespace, e uno .strip() li mangerebbe (resterebbero due campi).
+print("\n[1b] Il commit con il corpo vuoto resta nelle note")
+cartella = tempfile.mkdtemp(prefix="orch_note_")
+try:
+    git(cartella, "init", "-b", "master")
+    git(cartella, "config", "user.email", "test@example.invalid")
+    git(cartella, "config", "user.name", "Prova")
+    with open(os.path.join(cartella, "a.txt"), "w", encoding="utf-8") as f:
+        f.write("x\n")
+    git(cartella, "add", "a.txt")
+    git(cartella, "commit", "-m", "Solo soggetto, senza corpo")
+    voci, _ = rilascia.commit_da_ultimo_tag(cartella)
+    check("il commit senza corpo non sparisce",
+          len(voci) == 1 and voci[0][1] == "Solo soggetto, senza corpo",
+          str(voci))
+finally:
+    shutil.rmtree(cartella, ignore_errors=True)
+
 # ------------------------------------------------ il giro vero, in locale
 print("\n[2] Il giro completo in locale (senza GitHtub)")
 
