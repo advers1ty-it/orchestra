@@ -385,7 +385,12 @@ globalThis.location = {
     OUT.paginaVecchia = html.indexOf(process.env.ORCHESTRA_TEST_MARKER_OLD) >= 0;
     const stato = await (await globalThis.fetch("/api/state")).json();
     OUT.versioneDopo = String((stato && stato.version) || "");
-    const agg = await (await globalThis.fetch("/api/aggiornamento")).json();
+    const rispostaAgg = await globalThis.fetch("/api/aggiornamento");
+    OUT.aggStato = rispostaAgg.status;
+    const aggTesto = await rispostaAgg.text();
+    OUT.aggTesto = aggTesto.slice(0, 300);
+    let agg = {};
+    try { agg = JSON.parse(aggTesto); } catch (e) { OUT.aggParse = String(e); }
     OUT.aggDopo = {
       ok: agg.ok === true,
       locale: String(agg.locale || ""),
@@ -515,7 +520,9 @@ def main() -> int:
                   and agg_dopo.get("remota") == nuova
                   and agg_dopo.get("aggiornamento") is False
                   and int(agg_dopo.get("release", -1)) >= 1,
-                  str(agg_dopo))
+                  f"{agg_dopo} stato={dati_ui.get('aggStato')} "
+                  f"testo={str(dati_ui.get('aggTesto'))[:300]!r} "
+                  f"parse={dati_ui.get('aggParse')}")
 
             print("\n[4] Download finto, applicazione e file conservati")
             check("il download finto e' stato scaricato una volta",
