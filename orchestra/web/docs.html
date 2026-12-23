@@ -139,7 +139,11 @@
   </div>
   <div class="box">
     <h3>I pannelli</h3>
-    <p>Le azioni rare stanno nel menu <b>Strumenti</b>, divise per uso: <b>Lavoro</b> (<b>Cosa fai?</b> per la domanda iniziale), <b>Automazioni</b> (<b>Cron</b> per i lavori programmati, <b>MCP</b> per gli strumenti esterni), <b>Aiuto</b> (<b>Docs</b> per questa guida, <b>Consiglio</b> per più pareri su una decisione) e <b>Sistema</b> (<b>Opzioni</b> per chiavi, modello, limiti, bot e remoto).</p>
+    <p>Le azioni rare stanno nel menu <b>Strumenti</b>, divise per uso: <b>Lavoro</b> (<b>Cosa fai?</b> per la domanda iniziale), <b>Automazioni</b> (<b>Obiettivi</b> per i lavori autonomi, <b>Cron</b> per i lavori programmati, <b>MCP</b> per gli strumenti esterni), <b>Aiuto</b> (<b>Docs</b> per questa guida, <b>Consiglio</b> per più pareri su una decisione) e <b>Sistema</b> (<b>Permessi</b> per cosa può fare l'agente fuori dalla cartella di lavoro, <b>Benchmark</b> per misurare i modelli, <b>Opzioni</b> per chiavi, modello, limiti, bot e remoto).</p>
+  </div>
+  <div class="box">
+    <h3>Permessi e Benchmark</h3>
+    <p>Si aprono dal menu <b>Strumenti → Sistema</b>, in un pannello a parte. <b>Permessi</b> mostra cosa è stato concesso all'agente e cosa no: il pulsante <b>Prova il canale</b> fa comparire una domanda di prova, così scopri senza spendere un token se la finestra dei permessi funziona; le cartelle di sistema non sono autorizzabili. <b>Benchmark</b> misura cosa sa fare ogni modello, per categoria, su task veri: <b>costa token reali</b> (i modelli marcati <code>:free</code> no), e i risultati servono al menu «Automatica a ogni messaggio»: acceso, Orchestra sceglie il modello in base a cosa ha misurato. Sceglierne uno a mano dal menu in alto spegne quell'automatismo.</p>
   </div>
   <div class="box">
     <h3>MCP senza parametri</h3>
@@ -178,9 +182,6 @@
 <p>Un elenco solo, diviso in tre gruppi: <b>gratis</b> (con una chiave o con il collegamento diretto), <b>a pagamento</b> e <b>sul tuo computer</b>. Ogni servizio porta la sua descrizione accanto al campo dove si mette la chiave: si legge cosa costa e cosa serve prima di incollarla, invece di cercarlo in un'altra sezione. Un modello locale costa zero ma richiede un programma che lo faccia girare: Orchestra ti dice cosa manca.</p>
 <p>Una chiave salvata non viene mai rimostrata: vedi solo se c'è e le ultime quattro cifre. Restano nel <code>.env</code> della cartella dati dell'istanza, sul tuo disco, e non vengono mai stampate nei messaggi né nei log. Un indirizzo locale e i numeri di configurazione invece si leggono in chiaro, perché nasconderli renderebbe impossibile accorgersi di un errore di battitura. In fondo ci sono le chiavi che non appartengono a un servizio, come quella di Artificial Analysis.</p>
 
-<h3>Permessi</h3>
-<p>Cosa è stato concesso all'agente e cosa no. Il pulsante <b>Prova il canale</b> fa comparire una domanda di prova: così scopri qui, senza spendere un token, se la finestra dei permessi funziona. Le cartelle di sistema non sono autorizzabili.</p>
-
 <h3>La posta</h3>
 <p>Nelle chiavi non c'è un campo per la casella: si configura nel <code>.env</code> della cartella dati dell'istanza con <code>ORCHESTRA_MAIL_INDIRIZZO</code> e <code>ORCHESTRA_MAIL_PASSWORD</code>. Il motivo è che la password per le app è un segreto come una chiave API, e il campo delle chiavi lo mostrerebbe in parte nella stessa lista. Il dettaglio dei server è in <a href="#tool">La posta</a>.</p>
 
@@ -199,8 +200,6 @@
 <h3>Bot</h3>
 <p>Le identità alternative: nome, servizio, modello, persona, progetto e conversazione propri, più i limiti di cosa possono fare. Vedi <a href="#bot">Bot</a>.</p>
 
-<h3>Benchmark</h3>
-<p>Apre un pannello che misura cosa sa fare ogni modello, per categoria, su task veri. <b>Costa token reali</b> (i modelli marcati <code>:free</code> no). I risultati servono anche al menu «Automatica a ogni messaggio»: acceso, Orchestra sceglie il modello in base a cosa ha misurato. Sceglierne uno a mano dal menu in alto spegne quell'automatismo.</p>
 </section>
 
 <section id="capacita">
@@ -303,7 +302,7 @@ python3 -m orchestra.cli pulizia --file vecchio.txt --applica</code></pre>
 <p>La lettura è in sola lettura, quindi non sposta i messaggi né li segna come letti. L'invio parte solo quando glielo chiedi: il messaggio, i destinatari e gli allegati sono quelli che hai indicato, e un allegato che non esiste ferma l'invio invece di mandare la mail senza il file.</p>
 
 <h3>La cartella di lavoro è un confine</h3>
-<p>Dentro il progetto l'agente lavora liberamente. Fuori, no: compare una domanda con quattro scelte: <b>Solo questa volta</b>, <b>Per questa sessione</b> (due ore), <b>Sempre</b>, <b>Mai</b>. Le cartelle di sistema non sono autorizzabili e vengono negate senza domanda. «Mai» resta ricordato e si revoca da Opzioni → Permessi.</p>
+<p>Dentro il progetto l'agente lavora liberamente. Fuori, no: compare una domanda con quattro scelte: <b>Solo questa volta</b>, <b>Per questa sessione</b> (due ore), <b>Sempre</b>, <b>Mai</b>. Le cartelle di sistema non sono autorizzabili e vengono negate senza domanda. «Mai» resta ricordato e si revoca da Strumenti → Permessi.</p>
 <p>I file di credenziali (<code>.env</code>, <code>.ssh</code>, <code>id_rsa</code>, <code>.git/config</code>) sono negati agli strumenti <b>anche dentro</b> la cartella di lavoro. I modelli di esempio (<code>.env.example</code>) restano leggibili.</p>
 
 <h3>La sandbox dei comandi (opzionale)</h3>
@@ -472,7 +471,7 @@ ORCHESTRA_SANDBOX_RETE=1
   <li><b>«Manca la chiave».</b> Opzioni → Servizi: controlla che ci sia la chiave del servizio selezionato, e che il servizio sia quello giusto.</li>
   <li><b>Un modello non risponde o risponde male.</b> Prova un altro modello dal menu in alto: se va, era il servizio. Opzioni → Diagnosi → <b>doctor</b> dice cosa vede il server.</li>
   <li><b>L'agente non vede un file.</b> Controlla il progetto attivo: è la cartella in cui scrive. I file di credenziali sono negati per scelta.</li>
-  <li><b>Un comando è stato bloccato.</b> È un permesso o una regola del bot: Opzioni → Permessi mostra lo stato, e le Tracce dicono la regola violata.</li>
+  <li><b>Un comando è stato bloccato.</b> È un permesso o una regola del bot: Strumenti → Permessi mostra lo stato, e le Tracce dicono la regola violata.</li>
   <li><b>Una modifica non ti piace.</b> <b>Δ</b> per vederla, <b>↶</b> per annullarla.</li>
 </ul>
 </section>

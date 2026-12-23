@@ -87,6 +87,7 @@ if (btnUndo) btnUndo.addEventListener("click", annullaModifica);
 function apriDiff(opener) {
   const m = $("diff-modal");
   if (!m) return;
+  chiudiAltriPannelli(m);
   m.hidden = false;
   m.classList.add("show");
   apriFocusModale(m, opener);
@@ -100,6 +101,7 @@ function chiudiDiff() {
   m.classList.remove("show");
   chiudiFocusModale(m);
 }
+registraChiusuraPannello("diff-modal", chiudiDiff);
 
 function classeRiga(riga) {
   if (riga.startsWith("+++") || riga.startsWith("---")) return " meta";
@@ -712,6 +714,7 @@ async function caricaSideTracce() {
 function apriModaleTraccia(opener) {
   const m = $("traccia-modal");
   if (!m) return;
+  chiudiAltriPannelli(m);
   m.hidden = false;
   m.classList.add("show");
   apriFocusModale(m, opener);
@@ -723,6 +726,7 @@ function chiudiModaleTraccia() {
   m.classList.remove("show");
   chiudiFocusModale(m);
 }
+registraChiusuraPannello("traccia-modal", chiudiModaleTraccia);
 on($("traccia-chiudi"), "click", chiudiModaleTraccia);
 on($("traccia-filtro-esito"), "change", caricaSideTracce);
 on($("traccia-filtro-errori"), "change", caricaSideTracce);

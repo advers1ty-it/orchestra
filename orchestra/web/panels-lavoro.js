@@ -87,6 +87,33 @@ async function caricaPermessi() {
   }
 }
 
+// Il pannello dei permessi si apre dal menu Strumenti, non da Opzioni:
+// e' una cosa che si guarda mentre si lavora, non una configurazione.
+// Stesso schema degli altri pannelli (apriFocusModale per il ritorno del
+// focus alla chiusura).
+const permessiPanel = $("permessi");
+function apriPermessi(opener) {
+  if (!permessiPanel) return;
+  chiudiAltriPannelli(permessiPanel);
+  permessiPanel.classList.remove("hidden");
+  apriFocusModale(permessiPanel, opener);
+  caricaPermessi();
+}
+function chiudiPermessi() {
+  if (!permessiPanel) return;
+  permessiPanel.classList.add("hidden");
+  chiudiFocusModale(permessiPanel);
+}
+registraChiusuraPannello("permessi", chiudiPermessi);
+on($("btn-permessi"), "click", (e) => apriPermessi(e.currentTarget));
+on($("permessi-close"), "click", chiudiPermessi);
+if (permessiPanel) {
+  on(permessiPanel, "click", (e) => { if (e.target === permessiPanel) chiudiPermessi(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !permessiPanel.classList.contains("hidden")) chiudiPermessi();
+  });
+}
+
 on($("permessi-prova"), "click", async () => {
   permessiMsg.textContent = "genero una domanda…";
   try {
@@ -416,7 +443,6 @@ async function caricaOpzioni() {
       optResidenza.value = d.residenza || "";
     }
 
-    caricaPermessi();
     caricaAutostart();
     // Le skill anche.
     caricaSkill();

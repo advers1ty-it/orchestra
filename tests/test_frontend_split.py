@@ -177,6 +177,7 @@ const IDS = ["log","main","input","btn-send","btn-cancel","btn-reset","dot","sta
              "model-pick","model-btn","model-label","bench","bench-sample","bench-cat","bench-count",
              "bench-free","bench-allfree","bench-models","bench-none","bench-run","bench-status","bench-log","bench-out","bench-close",
              "btn-capacita","capacita","capacita-close","cap-filtro","cap-lista","cap-msg",
+             "btn-permessi","permessi","permessi-close","btn-benchmark",
              "btn-opzioni","opzioni","opzioni-close","opzioni-deps","opzioni-nota","opt-context-note","opt-max-iters",
              "opt-model","opt-model-figlio","opt-provider","opt-provider-msg","opt-reasoning","opt-tool-profile","provider-note","provider-pick",
              "reasoning-pick","routing-cat","routing-go","routing-out","routing-top","scope-note","scope-note-btn","scope-pick",
@@ -274,8 +275,8 @@ IDS.forEach(function (id) {
 // Le sezioni di Opzioni. Skill e cestino non ci sono piu': sono tab del
 // modale Capacita', dove il pannello vero e' sempre stato.
 globalThis.SEZIONI_OPZIONI = ["modello", "identita", "budget", "servizi",
-                              "permessi", "diagnosi", "remoto",
-                              "autostart", "bot", "benchmark"];
+                              "diagnosi", "remoto",
+                              "autostart", "bot"];
 SEZIONI_OPZIONI.forEach(
   function (n) {
     const sez = mkEl("section");

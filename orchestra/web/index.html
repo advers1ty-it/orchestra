@@ -192,6 +192,8 @@
       </div>
       <div class="hm-gruppo">
         <div class="hm-titolo">Sistema</div>
+        <button id="btn-permessi" class="ghost" title="Cosa può fare l'agente fuori dalla cartella di lavoro">Permessi</button>
+        <button id="btn-benchmark" class="ghost" title="Misura cosa sa fare ogni modello">Benchmark</button>
         <button id="btn-opzioni" class="ghost" title="Chiavi API e servizi gratuiti">Opzioni</button>
       </div>
     </div>
@@ -312,12 +314,10 @@
               <button id="opz-tab-identita" class="opzioni-tab" data-sez="identita">Identità</button>
               <button id="opz-tab-budget" class="opzioni-tab" data-sez="budget">Budget</button>
               <button id="opz-tab-servizi" class="opzioni-tab" data-sez="servizi">Servizi</button>
-              <button id="opz-tab-permessi" class="opzioni-tab" data-sez="permessi">Permessi</button>
               <button id="opz-tab-diagnosi" class="opzioni-tab" data-sez="diagnosi">Diagnosi</button>
               <button id="opz-tab-remoto" class="opzioni-tab" data-sez="remoto">Remoto</button>
               <button id="opz-tab-autostart" class="opzioni-tab" data-sez="autostart">Avvio automatico</button>
               <button id="opz-tab-bot" class="opzioni-tab" data-sez="bot">Bot</button>
-              <button id="opz-tab-benchmark" class="opzioni-tab" data-sez="benchmark">Benchmark</button>
               <button id="opz-tab-backup" class="opzioni-tab" data-sez="backup">Backup</button>
               <button id="opz-tab-aggiornamenti" class="opzioni-tab" data-sez="aggiornamenti">Aggiornamenti</button>
             </nav>
@@ -537,27 +537,6 @@
           <div id="servizi-lista" class="servizi-lista"></div>
         </section>
 
-        <section id="opz-sez-permessi" class="opz-sez" data-sez="permessi" hidden>
-          <!-- Permessi: stato e prova. La prova genera una domanda
-               vera senza spendere un token e senza dipendere da quello
-               che un modello decide di fare: meglio scoprire qui che il
-               canale e' rotto, che accorgersene quando un'operazione
-               ti viene negata senza spiegazione. -->
-          <div class="opzioni-permessi">
-            <div class="opzioni-permessi-testa">
-              <b>Permessi</b>
-              <span class="dim">l'agente puo' uscire dalla cartella di lavoro
-                solo se glielo consenti. Le cartelle di sistema non sono
-                autorizzabili.</span>
-            </div>
-            <div class="opzioni-permessi-azioni">
-              <button id="permessi-prova" class="ghost">Prova il canale</button>
-              <span id="permessi-msg" class="small dim"></span>
-            </div>
-            <div id="permessi-stato" class="permessi-stato"></div>
-          </div>
-        </section>
-
         <!-- Diagnostica: i quattro comandi allowlisted girano dal server.
              Prima erano un modal costruito a mano da JavaScript, aperto da
              un pulsante in alto: un secondo overlay in più, con il suo
@@ -755,18 +734,6 @@
           </div>
         </section>
 
-        <section id="opz-sez-benchmark" class="opz-sez" data-sez="benchmark" hidden>
-          <div class="opzioni-servizi-testa">
-            <b>Benchmark</b>
-            <span class="dim">misura cosa sa fare ogni modello, per categoria.</span>
-          </div>
-          <div class="goal-bar-inner" style="margin-top:10px">
-            <button id="opz-bench-apri" class="primary">Apri pannello Benchmark</button>
-            <span class="small dim">costa token reali; i modelli :free non costano nulla.</span>
-          </div>
-          <p class="opzioni-nota">Il benchmark gira in un pannello a parte, per non perdere lo stato delle Opzioni.</p>
-        </section>
-
         <section id="opz-sez-backup" class="opz-sez" data-sez="backup" hidden>
           <div class="opzioni-servizi-testa">
             <b>Backup</b>
@@ -914,7 +881,30 @@
   </div>
 </div>
 
-  
+<!-- Permessi: stato e prova del canale. Si apre dal menu Strumenti,
+     non da Opzioni: e' una cosa che si guarda mentre si lavora, non
+     una configurazione. La prova genera una domanda vera senza
+     spendere un token: meglio scoprire qui che il canale e' rotto,
+     che accorgersene quando un'operazione ti viene negata senza
+     spiegazione. -->
+<div id="permessi" class="panel hidden" role="dialog" aria-modal="true" aria-labelledby="permessi-titolo">
+  <div class="panel-box">
+    <div class="panel-head">
+      <div>
+        <b id="permessi-titolo">Permessi</b>
+        <span class="dim">l'agente puo' uscire dalla cartella di lavoro solo se glielo consenti. Le cartelle di sistema non sono autorizzabili.</span>
+      </div>
+      <button id="permessi-close" class="ghost">Chiudi</button>
+    </div>
+    <div class="opzioni-permessi">
+      <div class="opzioni-permessi-azioni">
+        <button id="permessi-prova" class="ghost">Prova il canale</button>
+        <span id="permessi-msg" class="small dim"></span>
+      </div>
+      <div id="permessi-stato" class="permessi-stato"></div>
+    </div>
+  </div>
+</div>
 
 <!-- Capacita': un posto solo per tutto quello che l'agente sa fare.
 

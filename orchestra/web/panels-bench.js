@@ -200,6 +200,7 @@ const benchOut = $("bench-out");
 let benchTimer = null;
 
 function openBench(opener) {
+  chiudiAltriPannelli(benchPanel);
   benchPanel.classList.remove("hidden");
   apriFocusModale(benchPanel, opener);
   pollBench();
@@ -210,8 +211,9 @@ function closeBench() {
   chiudiFocusModale(benchPanel);
   if (benchTimer) { clearInterval(benchTimer); benchTimer = null; }
 }
+registraChiusuraPannello("bench", closeBench);
 on($("bench-close"), "click", closeBench);
-on($("opz-bench-apri"), "click", (e) => { chiudiOpzioni(); openBench(e.currentTarget); });
+on($("btn-benchmark"), "click", (e) => openBench(e.currentTarget));
 // via on(), non addEventListener diretto: se il pannello manca, questo era l'unico punto che uccideva TUTTO lo script
 // che segue.
 on(benchPanel, "click", (e) => { if (e.target === benchPanel) closeBench(); });

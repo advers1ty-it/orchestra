@@ -117,6 +117,43 @@ function chiudiFocusModale(root) {
   if (fallback && typeof fallback.focus === "function") fallback.focus();
 }
 
+// I pannelli a tutto schermo stanno uno alla volta.
+//
+// Sono overlay che coprono la chat: aprirne uno mentre l'altro e'
+// aperto lo copre ma non lo chiude. Restano due pannelli visibili nel
+// DOM, due voci nello stack del focus, e alla chiusura del secondo il
+// focus tornerebbe dentro il primo invece che al proprio pulsante.
+//
+// Ogni pannello registra qui la propria chiusura (id dell'elemento ->
+// funzione), cosi' chi apre non deve conoscere i nomi degli altri e un
+// pannello nuovo entra da solo. Non si registrano i dialog che BLOCCANO
+// il turno — la domanda di permesso, ask_user, la conferma MCP,
+// l'onboard — perche' non sono pannelli da consultare e non si chiudono
+// da soli: restano sopra tutto finche' l'utente non risponde.
+const _chiusurePannelli = new Map();
+
+function registraChiusuraPannello(id, chiudi) {
+  if (id && typeof chiudi === "function") _chiusurePannelli.set(id, chiudi);
+}
+
+function pannelloAperto(el) {
+  if (!el) return false;
+  // Due modi di nascondere, in questo frontend: la classe `hidden` dei
+  // pannelli e la proprieta' `hidden` dei modali piu' vecchi.
+  if (el.hidden) return false;
+  if (el.classList && el.classList.contains("hidden")) return false;
+  return true;
+}
+
+function chiudiAltriPannelli(tranne) {
+  const tranneId = tranne && tranne.id ? tranne.id : "";
+  for (const [id, chiudi] of _chiusurePannelli) {
+    if (id === tranneId) continue;
+    if (!pannelloAperto($(id))) continue;
+    chiudi();
+  }
+}
+
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Tab" || !modaliFocus.length) return;
   const root = modaliFocus[modaliFocus.length - 1].root;

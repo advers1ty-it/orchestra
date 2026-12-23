@@ -32,7 +32,8 @@ PANNELLI = [
     ("progetti", "Progetti", "side-progetti-gestisci", "progetti-modal",
      "chiudiProgetti"),
     ("capacita", "Capacità", "side-cap", "capacita", "chiudiCapacita"),
-    ("benchmark", "Benchmark", "opz-bench-apri", "bench", "closeBench"),
+    ("benchmark", "Benchmark", "btn-benchmark", "bench", "closeBench"),
+    ("permessi", "Permessi", "btn-permessi", "permessi", "chiudiPermessi"),
     ("diff", "Diff", "btn-diff", "diff-modal", "chiudiDiff"),
     ("mcp-aggiungi", "conferma MCP da Aggiungi", "mcp-add", "mcp-conferma",
      "mcpConfermaChiudi"),
@@ -70,7 +71,9 @@ class El {
     this._on = {};
     this._attrs = {};
     this._cls = new Set();
+    this.parentElement = null;
   }
+  closest(sel){ return sel === "button" && this.tagName === "BUTTON" ? this : null; }
   appendChild(c){ this.children.push(c); return c; }
   replaceChildren(...c){ this.children = c; }
   set textContent(v){ this._text = v == null ? "" : String(v); this.children = []; }
@@ -83,6 +86,11 @@ class El {
       add: (...c) => c.forEach(x => this._cls.add(x)),
       remove: (...c) => c.forEach(x => this._cls.delete(x)),
       contains: (c) => this._cls.has(c),
+      toggle: (c, forza) => {
+        const on = forza === undefined ? !this._cls.has(c) : !!forza;
+        if (on) this._cls.add(c); else this._cls.delete(c);
+        return on;
+      },
     };
   }
   setAttribute(k, v){ this._attrs[k] = String(v); }
@@ -143,17 +151,44 @@ try {
   esca.id = "fuori";
   document.activeElement = esca;
 
-  async function provaPulsante(nome, pulsante, chiudi){
+  // I pulsanti del menu Strumenti: nel browser il menu si chiude al click
+  // sulla voce (main.js), quindi il pulsante non e' piu' visibile e
+  // chiudiFocusModale non puo' ridargli il focus: va al fallback, che e'
+  // l'input della chat. Il DOM finto riproduce quel comportamento: il
+  // parentElement del pulsante e' il menu, e il click sulla voce chiude
+  // il menu con lo stesso listener del bundle.
+  const PULSANTI_MENU = ["btn-opzioni", "btn-benchmark", "btn-permessi", "btn-council"];
+  function clickMenu(el){
+    const menu = mk("menu-strumenti");
+    const ev = { target: el, currentTarget: menu, preventDefault(){}, stopPropagation(){} };
+    return (menu._on.click || []).map(fn => fn(ev));
+  }
+  function preparaPulsante(id){
+    const p = mk(id);
+    p.id = id;
+    p.tagName = "BUTTON";
+    if (PULSANTI_MENU.includes(id)) {
+      p.parentElement = mk("menu-strumenti");
+      mk("menu-strumenti").hidden = false;   // il menu e' aperto quando lo si sceglie
+    }
+    return p;
+  }
+  function focusAtteso(pulsante, idPulsante){
+    // Con il menu chiuso il pulsante non e' visibile: resta il fallback.
+    return idPulsante && PULSANTI_MENU.includes(idPulsante) ? mk("input") : pulsante;
+  }
+  async function provaPulsante(nome, pulsante, chiudi, idPulsante){
     pulsante.tagName = "BUTTON";
     document.activeElement = esca;
     await click(pulsante);
+    const cima = modaliFocus[modaliFocus.length - 1];
+    verifica("opener:" + nome, !!cima && cima.opener === pulsante);
+    if (idPulsante && PULSANTI_MENU.includes(idPulsante)) clickMenu(pulsante);
     chiudi();
-    verifica(nome, document.activeElement === pulsante);
+    verifica(nome, document.activeElement === focusAtteso(pulsante, idPulsante));
   }
   async function provaPannello(nome, idPulsante, chiudi){
-    const pulsante = mk(idPulsante);
-    pulsante.id = idPulsante;
-    await provaPulsante(nome, pulsante, chiudi);
+    await provaPulsante(nome, preparaPulsante(idPulsante), chiudi, idPulsante);
   }
 
   // MCP: il preset richiede la conferma e il pulsante Aggiungi deve
@@ -161,6 +196,64 @@ try {
   mcpPresets = [{id: "potente", nome: "Server potente", richiede_conferma: true, campi: []}];
   mk("mcp-preset").value = "potente";
 __SCENARI__
+
+  // Due pannelli dello stesso menu, aperti uno dopo l'altro senza
+  // chiudere il primo: il secondo deve chiudere il primo (niente due
+  // overlay sovrapposti) e alla chiusura il focus torna al pulsante del
+  // secondo, non dentro il primo.
+  async function provaSovrapposizione(nome, idPulsante1, idPannello1,
+                                      idPulsante2, idPannello2, chiudiSecondo) {
+    const p1 = preparaPulsante(idPulsante1);
+    const p2 = preparaPulsante(idPulsante2);
+    document.activeElement = esca;
+    await click(p1);
+    if (PULSANTI_MENU.includes(idPulsante1)) clickMenu(p1);
+    if (PULSANTI_MENU.includes(idPulsante2)) mk("menu-strumenti").hidden = false;
+    await click(p2);
+    if (PULSANTI_MENU.includes(idPulsante2)) clickMenu(p2);
+    verifica("sovrapposti:" + nome,
+             mk(idPannello1).classList.contains("hidden")
+             && !mk(idPannello2).classList.contains("hidden"));
+    chiudiSecondo();
+    verifica("focus:" + nome, document.activeElement === focusAtteso(p2, idPulsante2));
+  }
+  await provaSovrapposizione("bench>permessi", "btn-benchmark", "bench",
+                             "btn-permessi", "permessi", chiudiPermessi);
+  await provaSovrapposizione("permessi>bench", "btn-permessi", "permessi",
+                             "btn-benchmark", "bench", closeBench);
+  // Un pannello aperto da un altro menu (Capacita', dalla barra laterale)
+  // si chiude allo stesso modo: la chiusura vale per tutti gli overlay,
+  // non solo per quelli del menu Strumenti.
+  await provaSovrapposizione("capacita>permessi", "side-cap", "capacita",
+                             "btn-permessi", "permessi", chiudiPermessi);
+  await provaSovrapposizione("permessi>capacita", "btn-permessi", "permessi",
+                             "side-cap", "capacita", chiudiCapacita);
+
+  // I dialog che BLOCCANO il turno non sono pannelli: chiudiAltriPannelli
+  // non li tocca. Si apre #domanda (ask_user) e poi Benchmark: la
+  // domanda resta aperta e intatta, Benchmark si vede, e chiudendo
+  // Benchmark il focus torna dentro la domanda (e' ancora il modale in
+  // cima), non al pulsante.
+  mostraDomanda({id: "d1", testo: "Che faccio?", opzioni: []});
+  const domandaEl = mk("domanda");
+  verifica("domanda: aperta prima di benchmark",
+           !domandaEl.classList.contains("hidden"));
+  const pb = preparaPulsante("btn-benchmark");
+  document.activeElement = esca;
+  await click(pb);
+  clickMenu(pb);
+  verifica("domanda: resta aperta dopo benchmark",
+           !domandaEl.classList.contains("hidden"));
+  verifica("domanda: benchmark visibile",
+           !mk("bench").classList.contains("hidden"));
+  closeBench();
+  verifica("domanda: ancora aperta dopo la chiusura di benchmark",
+           !domandaEl.classList.contains("hidden"));
+  verifica("domanda: il focus torna dentro il dialog",
+           document.activeElement === domandaEl);
+  verifica("domanda: il dialog non e' stato toccato",
+           domandaAttiva === "d1");
+  nascondiDomanda();
 
   // Lo stesso modale si apre dalla riga Connetti, costruita a runtime.
   const riga = mcpRiga({id: "s1", name: "Server uno", preset: "potente", connected: false});
@@ -196,9 +289,46 @@ if r is not None:
               ((r.stderr or "") + (r.stdout or ""))[:300])
         check("il probe non e' crashato", "ERROR" not in out,
               out.get("ERROR", "")[:300])
+        # I pulsanti dentro il menu Strumenti: nel browser il menu si
+        # chiude al click sulla voce, quindi il pulsante non e' piu'
+        # visibile e il focus va al fallback (l'input della chat).
+        NEL_MENU = ("opzioni", "benchmark", "permessi")
         for chiave, etichetta, _, _, _ in PANNELLI:
-            check(f"{etichetta} torna al proprio pulsante",
-                  out.get(chiave) is True, out.get(chiave, ""))
+            check(f"{etichetta}: il pannello registra il proprio pulsante come opener",
+                  out.get("opener:" + chiave) is True,
+                  str(out.get("opener:" + chiave)))
+            if chiave in NEL_MENU:
+                check(f"{etichetta}: chiuso con il menu chiuso, il focus va all'input",
+                      out.get(chiave) is True, out.get(chiave, ""))
+            else:
+                check(f"{etichetta} torna al proprio pulsante",
+                      out.get(chiave) is True, out.get(chiave, ""))
+        for nome in ("bench>permessi", "permessi>bench",
+                     "capacita>permessi", "permessi>capacita"):
+            check(f"{nome}: il secondo pannello chiude il primo",
+                  out.get("sovrapposti:" + nome) is True,
+                  str(out.get("sovrapposti:" + nome)))
+            check(f"{nome}: alla chiusura il focus va all'atteso "
+                  "(pulsante se visibile, altrimenti l'input)",
+                  out.get("focus:" + nome) is True,
+                  str(out.get("focus:" + nome)))
+        # L'esclusione di #domanda (ask_user) da chiudiAltriPannelli.
+        check("#domanda resta aperto quando si apre Benchmark",
+              out.get("domanda: resta aperta dopo benchmark") is True,
+              str(out.get("domanda: resta aperta dopo benchmark")))
+        check("Benchmark si vede con #domanda aperto",
+              out.get("domanda: benchmark visibile") is True,
+              str(out.get("domanda: benchmark visibile")))
+        check("chiudendo Benchmark #domanda e' ancora aperto",
+              out.get("domanda: ancora aperta dopo la chiusura di benchmark")
+              is True,
+              str(out.get("domanda: ancora aperta dopo la chiusura di benchmark")))
+        check("chiudendo Benchmark il focus torna dentro #domanda",
+              out.get("domanda: il focus torna dentro il dialog") is True,
+              str(out.get("domanda: il focus torna dentro il dialog")))
+        check("#domanda non e' stato toccato",
+              out.get("domanda: il dialog non e' stato toccato") is True,
+              str(out.get("domanda: il dialog non e' stato toccato")))
         check("conferma MCP da Connetti torna al proprio pulsante",
               out.get("mcp-connetti") is True, out.get("mcp-connetti", ""))
 

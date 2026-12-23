@@ -882,7 +882,9 @@ on("mcp-connect-all", "click", async () => {
     panel.classList.add('hidden');
     chiudiFocusModale(panel);
   }
+  registraChiusuraPannello('council-panel', chiudiCouncil);
   btn.addEventListener('click', () => {
+    chiudiAltriPannelli(panel);
     panel.classList.remove('hidden');
     apriFocusModale(panel, btn);
     loadRoster();

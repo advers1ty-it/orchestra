@@ -494,6 +494,7 @@ if (progModalOk) {
 // sopra tutto, show/hide, Escape chiude.
 function apriProgetti(opener) {
   if (!progModal) return;
+  chiudiAltriPannelli(progModal);
   progModal.hidden = false;
   apriFocusModale(progModal, opener);
   caricaProgetti();
@@ -503,6 +504,7 @@ function chiudiProgetti() {
   progModal.hidden = true;
   chiudiFocusModale(progModal);
 }
+registraChiusuraPannello("progetti-modal", chiudiProgetti);
 on(progGestisci, "click", (e) => apriProgetti(e.currentTarget));
 on(progChiudi, "click", chiudiProgetti);
 on(progChiudi2, "click", chiudiProgetti);

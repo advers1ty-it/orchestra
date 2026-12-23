@@ -184,7 +184,7 @@ probe = """
   OUT.agganciati = [];
   for (const id of ["skill-ricarica", "skill-importa", "skill-filtro",
                     "opz-tab-modello", "opz-tab-servizi",
-                    "opz-tab-permessi", "opzioni-nav",
+                    "opz-tab-budget", "opzioni-nav",
                     "cap-tab-skill", "cap-tab-cestino", "cap-tab-tool",
                     "cap-filtro", "side-cap"]) {
     const e = document.getElementById(id);
@@ -257,7 +257,7 @@ probe = """
     const e = document.getElementById("opz-sez-" + n);
     return e ? e.getAttribute("hidden") === null : null;
   };
-  OUT.sezioni = ["modello", "identita", "servizi", "permessi", "diagnosi"]
+  OUT.sezioni = ["modello", "identita", "servizi", "budget", "diagnosi"]
     .map((n) => [n, visibile(n)]);
 
   // --- il modale Capacita' ------------------------------------------
@@ -299,18 +299,18 @@ probe = """
     // un click vero sulla tab
     document.getElementById("opz-tab-servizi").fire("click");
     OUT.dopoClickServizi = [visibile("modello"), visibile("servizi"),
-                            visibile("permessi")];
+                            visibile("budget")];
     OUT.tabAttiva = attiva();
     // e un click su una terza
-    document.getElementById("opz-tab-permessi").fire("click");
-    OUT.dopoClickPermessi = [visibile("servizi"), visibile("permessi")];
-    OUT.attivaPermessi = attiva();
+    document.getElementById("opz-tab-budget").fire("click");
+    OUT.dopoClickBudget = [visibile("servizi"), visibile("budget")];
+    OUT.attivaBudget = attiva();
   } catch (e) { OUT.erroreSezioni = String(e); }
 
   // una sezione inesistente non deve lasciare tutto nascosto
   try {
     mostraSezione("non-esiste");
-    OUT.dopoInesistente = ["modello", "servizi", "permessi"].map(visibile);
+    OUT.dopoInesistente = ["modello", "servizi", "budget"].map(visibile);
   } catch (e) { OUT.erroreInesistente = String(e); }
 
   console.log("SKILLUI" + JSON.stringify(OUT));
@@ -370,12 +370,12 @@ else:
               len(d) == 3 and d[1] is True and d[0] is False and d[2] is False, str(d))
         check("e la tab attiva segue",
               o.get("tabAttiva") == "opz-tab-servizi", str(o.get("tabAttiva")))
-        p2 = o.get("dopoClickPermessi") or []
-        check("il secondo click apre Permessi",
+        p2 = o.get("dopoClickBudget") or []
+        check("il secondo click apre Budget",
               len(p2) >= 2 and p2[0] is False and p2[1] is True, str(p2))
-        check("e la tab attiva e' Permessi",
-              o.get("attivaPermessi") == "opz-tab-permessi",
-              str(o.get("attivaPermessi")))
+        check("e la tab attiva e' Budget",
+              o.get("attivaBudget") == "opz-tab-budget",
+              str(o.get("attivaBudget")))
         ini = o.get("dopoInesistente") or []
         check("una sezione inesistente non nasconde tutto",
               any(v is True for v in ini), str(ini))
@@ -422,7 +422,7 @@ else:
 print("\n[9] I nomi che il test usa esistono nell'HTML")
 _html = open(os.path.join(ROOT, "orchestra", "web", "index.html"),
               encoding="utf-8").read()
-_nomi_usati = ("modello", "identita", "servizi", "permessi", "diagnosi")
+_nomi_usati = ("modello", "identita", "servizi", "budget", "diagnosi")
 for _n in _nomi_usati:
     check(f"data-sez=\"{_n}\" esiste nell'HTML",
           f'data-sez="{_n}"' in _html,

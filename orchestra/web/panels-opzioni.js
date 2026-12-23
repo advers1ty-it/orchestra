@@ -4,6 +4,7 @@
 const opzioniPanel = $("opzioni");
 
 function apriOpzioni(opener) {
+  chiudiAltriPannelli(opzioniPanel);
   opzioniPanel.classList.remove("hidden");
   apriFocusModale(opzioniPanel, opener);
   caricaOpzioni();
@@ -12,6 +13,7 @@ function chiudiOpzioni() {
   opzioniPanel.classList.add("hidden");
   chiudiFocusModale(opzioniPanel);
 }
+registraChiusuraPannello("opzioni", chiudiOpzioni);
 on($("btn-opzioni"), "click", (e) => apriOpzioni(e.currentTarget));
 on($("opzioni-close"), "click", chiudiOpzioni);
 on(opzioniPanel, "click", (e) => { if (e.target === opzioniPanel) chiudiOpzioni(); });

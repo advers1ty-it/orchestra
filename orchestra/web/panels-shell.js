@@ -260,6 +260,7 @@ let capTool = [];
 
 function apriCapacita(opener) {
   if (!capacita) return;
+  chiudiAltriPannelli(capacita);
   capacita.classList.remove("hidden");
   mostraCapTab(capTab);
   apriFocusModale(capacita, opener);
@@ -273,6 +274,7 @@ function chiudiCapacita() {
   capacita.classList.add("hidden");
   chiudiFocusModale(capacita);
 }
+registraChiusuraPannello("capacita", chiudiCapacita);
 
 // Una tab per volta, come le sezioni di Opzioni. Il caricamento segue
 // la tab: gli strumenti si chiedono quando li guardi, non prima.
