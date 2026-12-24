@@ -22,12 +22,21 @@ Fonti e limiti:
   Grafana, Terraform) usano i server ufficiali o i progetti indicati, con
   una nota sui limiti di sicurezza.
 - Un servizio che richiede OAuth senza un token statico (per esempio Slack,
-  Asana, Figma, HubSpot, Dropbox) non ha un preset: meglio dire che non e'
+  Asana, Figma, Dropbox) non ha un preset: meglio dire che non e'
   coperto che inventare una config.
+- Google Workspace (Gmail, Calendar), HubSpot, Shopify, Vercel, Canva e
+  WordPress.com usano `mcp-remote` verso il loro endpoint remoto: l'OAuth si
+  fa nel browser al primo collegamento. Gmail e Calendar richiedono anche un
+  progetto Google Cloud con un client OAuth.
+- WordPress self-hosted e' un caso a parte: il plugin MCP Adapter espone un
+  endpoint sul sito, con Basic auth (utente + application password).
+- Tavily e Brave Search sono server locali via npx, con la chiave in una
+  variabile d'ambiente.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 from typing import Any
 
@@ -937,6 +946,191 @@ PRESET: tuple[dict[str, Any], ...] = (
                  "Usalo solo se ti fidi dell'agente; richiede Node 22.12+."),
     },
     {
+        "id": "google-gmail",
+        "nome": "Gmail",
+        "descrizione": "Cercare, leggere, scrivere bozze e inviare email Gmail.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://gmailmcp.googleapis.com/mcp/v1"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://developers.google.com/workspace/gmail/api/reference/mcp",
+        "nota": ("Server MCP ufficiale di Google Workspace. Serve un progetto "
+                 "Google Cloud con un client OAuth (ID e secret) e Node/npx: "
+                 "mcp-remote apre il browser per l'accesso. Le azioni "
+                 "sensibili (invio, cancellazione) chiedono approvazione."),
+    },
+    {
+        "id": "google-calendar",
+        "nome": "Google Calendar",
+        "descrizione": "Eventi, calendari e disponibilita' su Google Calendar.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://calendarmcp.googleapis.com/mcp/v1"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://developers.google.com/workspace/calendar/api/reference/mcp",
+        "nota": ("Come Gmail: progetto Google Cloud con client OAuth, Node/npx "
+                 "e accesso dal browser al primo collegamento."),
+    },
+    {
+        "id": "hubspot",
+        "nome": "HubSpot",
+        "descrizione": "CRM, contatti, aziende, deal e ticket HubSpot.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://mcp.hubspot.com"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://developers.hubspot.com/ai-tools/mcp",
+        "nota": ("Endpoint ufficiale remoto con OAuth: eredita i permessi "
+                 "dell'utente HubSpot. Serve Node/npx."),
+    },
+    {
+        "id": "shopify",
+        "nome": "Shopify",
+        "descrizione": "Prodotti, ordini e dati del negozio Shopify.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://mcp.shopify.com"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://shopify.dev/docs/api/shopify-mcp",
+        "nota": ("Server MCP remoto ufficiale di Shopify con OAuth: serve "
+                 "Node/npx e l'accesso al negozio nel browser."),
+    },
+    {
+        "id": "vercel",
+        "nome": "Vercel",
+        "descrizione": "Progetti, deploy, domini e analitiche Vercel.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://mcp.vercel.com"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://vercel.com/docs/agent-resources/vercel-mcp",
+        "nota": ("Endpoint ufficiale remoto con OAuth: serve Node/npx. "
+                 "Per la sola lettura si puo' usare il token API di Vercel."),
+    },
+    {
+        "id": "tavily",
+        "nome": "Tavily",
+        "descrizione": "Ricerca web, estrazione e crawl di pagine (Tavily).",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "tavily-mcp"],
+        "env": {"TAVILY_API_KEY": "{token}"},
+        "campi": [{
+            "nome": "token",
+            "etichetta": "Tavily API key",
+            "esempio": "tvly-...",
+            "dove": "https://app.tavily.com/home",
+            "segreto": True,
+        }],
+        "categoria": "servizio",
+        "docs": "https://docs.tavily.com/documentation/mcp",
+        "nota": ("Server locale via npx: la chiave resta nella config locale. "
+                 "Serve Node/npx."),
+    },
+    {
+        "id": "brave-search",
+        "nome": "Brave Search",
+        "descrizione": "Ricerca web e locale con l'API di Brave Search.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@brave/brave-search-mcp-server"],
+        "env": {"BRAVE_API_KEY": "{token}"},
+        "campi": [{
+            "nome": "token",
+            "etichetta": "Brave Search API key",
+            "esempio": "...",
+            "dove": "https://api-dashboard.search.brave.com/app/keys",
+            "segreto": True,
+        }],
+        "categoria": "servizio",
+        "docs": "https://github.com/brave/brave-search-mcp-server",
+        "nota": ("Server locale via npx; il piano gratuito di Brave Search API "
+                 "ha un tetto mensile di richieste. Serve Node/npx."),
+    },
+    {
+        "id": "canva",
+        "nome": "Canva",
+        "descrizione": "Design, ricerca, esportazione e creazione di contenuti Canva.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://mcp.canva.com"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://www.canva.dev/docs/apps/mcp/",
+        "nota": ("Server MCP remoto ufficiale di Canva con OAuth: ogni utente "
+                 "accede col proprio account e i propri permessi. Serve "
+                 "Node/npx."),
+    },
+    {
+        "id": "wordpress",
+        "nome": "WordPress.com",
+        "descrizione": "Siti, articoli, pagine e media su WordPress.com.",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "mcp-remote",
+                 "https://public-api.wordpress.com/wpcom/v2/mcp/v1"],
+        "campi": [],
+        "oauth": True,
+        "categoria": "servizio",
+        "docs": "https://developer.wordpress.com/docs/mcp/",
+        "nota": ("Server MCP integrato di WordPress.com con OAuth 2.1: vale "
+                 "per i siti ospitati su WordPress.com. Per un sito "
+                 "self-hosted usa il preset wordpress-selfhosted. Serve "
+                 "Node/npx."),
+    },
+    {
+        "id": "wordpress-selfhosted",
+        "nome": "WordPress (self-hosted)",
+        "descrizione": "Sito WordPress su hosting proprio, col plugin MCP Adapter.",
+        "transport": "http",
+        "url": "{sito}/wp-json/mcp/mcp-adapter-default-server",
+        "headers": {"Authorization": "Basic {credenziali}"},
+        "campi": [
+            {
+                "nome": "sito",
+                "etichetta": "URL del sito, senza barra finale",
+                "esempio": "https://miosito.it",
+                "dove": "",
+                "segreto": False,
+            },
+            {
+                "nome": "utente",
+                "etichetta": "Nome utente WordPress",
+                "esempio": "admin",
+                "dove": "",
+                "segreto": False,
+            },
+            {
+                "nome": "password",
+                "etichetta": "Application password (non la password di accesso)",
+                "esempio": "abcd efgh ijkl mnop",
+                "dove": "https://miosito.it/wp-admin/profile.php",
+                "segreto": True,
+            },
+        ],
+        # Basic auth: l'header vuole utente:password in base64. Si compone
+        # qui, cosi' l'utente incolla i due dati e non codifica niente.
+        "base64": {"credenziali": "{utente}:{password}"},
+        "categoria": "servizio",
+        "docs": "https://github.com/WordPress/mcp-adapter",
+        "nota": ("Serve il plugin MCP Adapter attivo sul sito (WordPress 6.9+). "
+                 "L'URL e' il server di default: se ne hai creato un altro, "
+                 "cambia l'ultimo pezzo. La password e' una Application "
+                 "Password (Utenti -> Profilo -> Application Passwords), non "
+                 "quella di accesso; l'header Basic lo compone Orchestra."),
+    },
+    {
         "id": "remoto",
         "nome": "Server remoto (OAuth)",
         "descrizione": "Ponte generico per un server MCP remoto con OAuth.",
@@ -1041,6 +1235,11 @@ def configura(preset_id: str, valori: dict[str, Any] | None = None,
             dove = f" Da: {c['dove']}." if c.get("dove") else ""
             raise ValueError(f"serve {n} ({c.get('etichetta') or n}).{dove}")
         dati[n] = v
+    # Un campo composto (es. Basic auth): si costruisce qui, cosi' l'utente
+    # incolla utente e password e non deve codificare niente a mano.
+    for nome, modello in (p.get("base64") or {}).items():
+        dati[nome] = base64.b64encode(
+            _riempi(modello, dati).encode("utf-8")).decode("ascii")
     cfg: dict[str, Any] = {
         "id": p["id"],
         "name": str(nome or p["nome"]).strip() or p["nome"],
@@ -1052,3 +1251,30 @@ def configura(preset_id: str, valori: dict[str, Any] | None = None,
         if chiave in p:
             cfg[chiave] = _riempi(p[chiave], dati)
     return cfg
+
+
+def anteprima(cfg: dict[str, Any]) -> dict[str, Any]:
+    """La config da mostrare (chat, log, pannello): i segreti restano fuori.
+
+    L'header Basic composto da `configura` contiene utente e password in
+    base64: qui diventa `Basic ***`. La config vera serve a connettersi e
+    non passa da questa funzione.
+    """
+    fuori = dict(cfg)
+    headers = cfg.get("headers")
+    if isinstance(headers, dict):
+        puliti: dict[str, str] = {}
+        for k, v in headers.items():
+            testo = str(v).strip()
+            basso = testo.lower()
+            if basso.startswith("basic "):
+                puliti[str(k)] = "Basic ***"
+            elif basso.startswith("bearer "):
+                puliti[str(k)] = "Bearer ***"
+            else:
+                puliti[str(k)] = "***"
+        fuori["headers"] = puliti
+    env = cfg.get("env")
+    if isinstance(env, dict):
+        fuori["env"] = {str(k): "***" for k in env}
+    return fuori

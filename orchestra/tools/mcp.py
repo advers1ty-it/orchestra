@@ -124,8 +124,16 @@ def tool_mcp():
                                               dettaglio):
                     return "NON AGGIUNTO: permesso non concesso."
             c = add_server(cfg)
-            return "aggiunto: " + json.dumps(_config_pubblica(c),
-                                              ensure_ascii=False)
+            # L'anteprima mostra gli header e le variabili con i segreti
+            # mascherati (`Basic ***`): si vede che ci sono, non cosa c'e'.
+            from ..mcp_preset import anteprima
+            vista = _config_pubblica(c)
+            vista.update({k: v for k, v in anteprima(c).items()
+                          if k in ("headers", "env")})
+            if vista.get("headers") or vista.get("env"):
+                vista["nota"] = ("*** = mascherato qui; la config salvata "
+                                 "e' quella vera")
+            return "aggiunto: " + json.dumps(vista, ensure_ascii=False)
         if a in ("rimuovi", "remove", "delete"):
             sid = kwargs.get("id") or kwargs.get("nome")
             if not sid:

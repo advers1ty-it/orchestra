@@ -16,6 +16,7 @@ I casi che contano:
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -530,6 +531,78 @@ check("Atlassian passa dal ponte OAuth",
       and "mcp-remote" in (cfg_atl.get("args") or [])
       and "https://mcp.atlassian.com/v2/mcp" in (cfg_atl.get("args") or []),
       str(cfg_atl.get("args")))
+cfg_gm = mcp_preset.configura("google-gmail")
+check("Gmail passa dal ponte OAuth verso l'endpoint di Google",
+      cfg_gm.get("command") == "npx"
+      and "https://gmailmcp.googleapis.com/mcp/v1" in (cfg_gm.get("args") or []),
+      str(cfg_gm.get("args")))
+cfg_gc = mcp_preset.configura("google-calendar")
+check("Calendar passa dal ponte OAuth verso l'endpoint di Google",
+      "https://calendarmcp.googleapis.com/mcp/v1" in (cfg_gc.get("args") or []),
+      str(cfg_gc.get("args")))
+cfg_hb = mcp_preset.configura("hubspot")
+check("HubSpot passa dal ponte OAuth",
+      "https://mcp.hubspot.com" in (cfg_hb.get("args") or []),
+      str(cfg_hb.get("args")))
+cfg_sh = mcp_preset.configura("shopify")
+check("Shopify passa dal ponte OAuth",
+      "https://mcp.shopify.com" in (cfg_sh.get("args") or []),
+      str(cfg_sh.get("args")))
+cfg_vc = mcp_preset.configura("vercel")
+check("Vercel passa dal ponte OAuth",
+      "https://mcp.vercel.com" in (cfg_vc.get("args") or []),
+      str(cfg_vc.get("args")))
+cfg_tv = mcp_preset.configura("tavily", {"token": "tvly-x"})
+check("Tavily mette la chiave nell'ambiente",
+      (cfg_tv.get("env") or {}).get("TAVILY_API_KEY") == "tvly-x",
+      str(cfg_tv.get("env")))
+cfg_bs = mcp_preset.configura("brave-search", {"token": "b-x"})
+check("Brave Search mette la chiave nell'ambiente",
+      (cfg_bs.get("env") or {}).get("BRAVE_API_KEY") == "b-x",
+      str(cfg_bs.get("env")))
+cfg_cv = mcp_preset.configura("canva")
+check("Canva passa dal ponte OAuth",
+      "https://mcp.canva.com" in (cfg_cv.get("args") or []),
+      str(cfg_cv.get("args")))
+cfg_wp = mcp_preset.configura("wordpress")
+check("WordPress.com passa dal ponte OAuth",
+      "https://public-api.wordpress.com/wpcom/v2/mcp/v1"
+      in (cfg_wp.get("args") or []), str(cfg_wp.get("args")))
+cfg_wps = mcp_preset.configura(
+    "wordpress-selfhosted",
+    {"sito": "https://miosito.it", "utente": "admin",
+     "password": "abcd efgh"})
+check("WordPress self-hosted chiede URL, utente e application password",
+      cfg_wps.get("url")
+      == "https://miosito.it/wp-json/mcp/mcp-adapter-default-server"
+      and (cfg_wps.get("headers") or {}).get("Authorization")
+      == "Basic " + base64.b64encode(b"admin:abcd efgh").decode("ascii"),
+      str(cfg_wps))
+ant = mcp_preset.anteprima(cfg_wps)
+check("l'anteprima maschera l'header Basic",
+      (ant.get("headers") or {}).get("Authorization") == "Basic ***",
+      str(ant.get("headers")))
+check("l'anteprima non porta la password ne' il base64",
+      "admin" not in str(ant) and "abcd" not in str(ant), str(ant))
+salvato = mcp.add_server(cfg_wps)
+check("la config salvata tiene l'header Basic non mascherato",
+      (salvato.get("headers") or {}).get("Authorization")
+      == "Basic " + base64.b64encode(b"admin:abcd efgh").decode("ascii"),
+      str(salvato.get("headers")))
+ant_b = mcp_preset.anteprima({"headers": {"Authorization": "Bearer tok123"}})
+check("l'anteprima maschera Bearer",
+      (ant_b.get("headers") or {}).get("Authorization") == "Bearer ***",
+      str(ant_b.get("headers")))
+ant_g = mcp_preset.anteprima({"headers": {"X-Api-Key": "segreta"},
+                              "env": {"K": "valore"}})
+check("l'anteprima maschera un header generico e le env",
+      (ant_g.get("headers") or {}).get("X-Api-Key") == "***"
+      and (ant_g.get("env") or {}).get("K") == "***", str(ant_g))
+check("il catalogo elenca i nuovi preset",
+      all(k in elementi for k in ("google-gmail", "google-calendar", "hubspot",
+                                  "shopify", "vercel", "tavily",
+                                  "brave-search", "canva", "wordpress")),
+      str(sorted(elementi)))
 cfg_unity = mcp_preset.configura("unity")
 check("Unity usa il bridge MCP for Unity",
       cfg_unity.get("command") == "uvx"
@@ -673,6 +746,12 @@ out = t.handler(azione="aggiungi", nome="gate-test", transport="stdio",
                 command=sys.executable, args=[FAKE])
 check("con il consenso il server viene aggiunto", "aggiunto" in out.lower(), out)
 mcp.remove_server("gate-test")
+out = t.handler(azione="aggiungi", nome="nota-test", transport="http",
+                url="http://127.0.0.1:9/mcp",
+                headers={"Authorization": "Bearer abc"})
+check("l'anteprima dell'aggiunta maschera l'header e lo spiega",
+      "Bearer ***" in out and "mascherato qui" in out, out)
+mcp.remove_server("nota-test")
 _guard.set_permission_gate(None)
 
 print("\n== il tool mcp non connette un preset potente senza conferma ==")
