@@ -121,6 +121,19 @@ def tool_edit_file() -> Tool:
             voci = [{"trova": trova, "sostituisci": sostituisci,
                      "all": bool(all), "count": count}]
 
+        # Una sostituzione di una stringa con se stessa non cambia niente:
+        # il tool direbbe "sostituito" e il file resterebbe identico. E'
+        # quasi sempre una svista del chiamante (ha incollato la riga
+        # vecchia in entrambi i campi), quindi si rifiuta prima di
+        # scrivere, come per ogni altra voce non valida del batch.
+        for i, voce in enumerate(voci, 1):
+            if voce["trova"] == voce["sostituisci"]:
+                if len(voci) == 1:
+                    return ("ERRORE: 'trova' e 'sostituisci' sono identici: "
+                            "non cambierebbe nulla.")
+                return (f"ERRORE: la modifica {i} ha 'trova' e 'sostituisci' "
+                        f"identici: non cambierebbe nulla.")
+
         p = _safe_path(path, "scrivere")
         if not p.exists():
             return f"NON ESISTE: {path}"

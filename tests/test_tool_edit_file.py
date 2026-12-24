@@ -197,6 +197,29 @@ check("all fuori dal batch e' errore", "ERRORE" in out, out)
 out = h(path=P, modifiche=[])
 check("lista vuota e' errore", "ERRORE" in out, out)
 
+print("\n[10] Una sostituzione con se stessa non e' un successo")
+scrivi("alfa\n")
+out = h(path=P, trova="alfa", sostituisci="alfa")
+check("la singola identica e' errore", "ERRORE" in out and "identici" in out, out)
+check("il file e' intatto", leggi() == "alfa\n", leggi())
+
+conta = {"checkpoint": 0, "scritture": 0}
+checkpoint_mod.registra = cp_conta
+scrittura_mod.scrivi_bytes = sc_conta
+try:
+    out = h(path=P, modifiche=[
+        {"trova": "alfa", "sostituisci": "ALFA"},
+        {"trova": "beta", "sostituisci": "beta"},
+    ])
+finally:
+    checkpoint_mod.registra = cp_orig
+    scrittura_mod.scrivi_bytes = sc_orig
+check("la voce identica nel batch e' errore",
+      "ERRORE" in out and "modifica 2" in out, out)
+check("il batch non scrive", leggi() == "alfa\n", leggi())
+check("niente checkpoint", conta["checkpoint"] == 0, str(conta))
+check("niente scrittura", conta["scritture"] == 0, str(conta))
+
 print(f"\n{'='*60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)
