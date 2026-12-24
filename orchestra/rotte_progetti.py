@@ -332,6 +332,14 @@ class RotteProgetti:
                 testo = percorso.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 testo = ""
+        # La proposta si calcola qui, al momento della lettura: e' un
+        # conto sui fatti, non un evento da salvare a ogni turno.
+        proposta = None
+        try:
+            from . import proposta_istruzioni as pi
+            proposta = pi.maturata(nome)
+        except Exception:  # noqa: BLE001 - una proposta mancata non rompe la rotta
+            proposta = None
         self._json({"ok": True, "progetto": nome, "esiste": esiste,
                     "file": percorso.name if esiste else "",
                     "percorso": str(percorso) if esiste else "",
@@ -341,7 +349,50 @@ class RotteProgetti:
                     # frattempo si risponde 409 invece di sovrascrivere
                     # la modifica di qualcun altro (l'agente stesso, con
                     # write_file, puo' averlo riscritto).
-                    "versione": ip.versione(testo) if esiste else ""})
+                    "versione": ip.versione(testo) if esiste else "",
+                    # La proposta di AGENTS.md: se le cose imparate sul
+                    # progetto bastano, si offre una bozza. Il calcolo e'
+                    # meccanico (nessun modello) e non scrive niente: la
+                    # salva solo chi accetta.
+                    "proposta": proposta})
+
+    @rotta("POST", "/api/progetto/istruzioni/proposta")
+    def _r_post_progetto_istruzioni_proposta(self, path: str,
+                                             body: dict[str, Any],
+                                             s: Any) -> None:
+        # Accetta o scarta la proposta di AGENTS.md. Accettare scrive il
+        # testo che arriva dal corpo (quello che l'utente ha corretto),
+        # non la bozza ricalcolata: la proposta e' un punto di partenza,
+        # e quello che l'utente salva e' la sua versione.
+        from . import istruzioni_progetto as ip
+        from . import progetti as _pr
+        from . import proposta_istruzioni as pi
+
+        nome = (str(body.get("progetto") or "").strip()
+                or self.app._progetto_attivo())
+        azione = str(body.get("azione") or "").strip().lower()
+        if not nome:
+            return self._json({"error": "manca il progetto"}, 400)
+        radice = _pr.percorso_di(nome)
+        if not radice:
+            return self._json({"error": f"progetto sconosciuto: {nome}"}, 404)
+        if azione == "accetta":
+            testo = str(body.get("testo") or "").strip()
+            if not testo:
+                testo = pi.bozza(nome)
+            try:
+                percorso = ip.percorso_istruzioni(radice)
+                ip.scrivi(percorso, testo)
+            except (OSError, ValueError) as e:
+                return self._json(
+                    {"error": f"non riesco a scrivere le istruzioni: {e}"}, 403)
+            pi.segna(nome, "accettata")
+            return self._json({"ok": True, "scritto": str(percorso)})
+        if azione == "scarta":
+            pi.segna(nome, "scartata")
+            return self._json({"ok": True})
+        return self._json(
+            {"error": "azione sconosciuta: usa accetta o scarta"}, 400)
 
     @rotta("PUT", "/api/progetto/istruzioni")
     def _r_put_progetto_istruzioni(self, path: str, body: dict[str, Any],
@@ -391,6 +442,13 @@ class RotteProgetti:
         except OSError as e:
             return self._json(
                 {"error": f"non riesco a scrivere {percorso}: {e}"}, 403)
+        # Salvare e' accettare: se c'era una proposta di AGENTS.md, non
+        # si ripropone finche' non ci sono fatti nuovi.
+        try:
+            from . import proposta_istruzioni as pi
+            pi.segna(nome, "accettata")
+        except Exception:  # noqa: BLE001 - segnare non deve far fallire il salvataggio
+            pi = None  # il salvataggio e' riuscito lo stesso
         self._json({"ok": True, "salvato": True, "file": percorso.name,
                     "percorso": str(percorso), "versione": ip.versione(scritto)})
 
@@ -433,6 +491,14 @@ class RotteProgetti:
     def _r_post_progetti_registra(self, path: str, body: dict[str, Any],
                                   s: Any) -> None:
         self._json(self.app._api_progetti_registra(body))
+
+    @rotta("POST", "/api/progetti/modifica")
+    def _r_post_progetti_modifica(self, path: str, body: dict[str, Any],
+                                  s: Any) -> None:
+        # Cambia alias, cartella o nota di un progetto che esiste. Il
+        # nome non si cambia: e' la chiave, e rinominare e' registrare
+        # un progetto nuovo.
+        self._json(self.app._api_progetti_modifica(body))
 
     @rotta("POST", "/api/progetti/elimina")
     def _r_post_progetti_elimina(self, path: str, body: dict[str, Any],

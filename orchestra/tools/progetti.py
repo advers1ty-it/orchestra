@@ -197,8 +197,93 @@ def tool_progetti() -> Tool:
             pulita = pulita[:MAX_NOTA_ELENCO].rstrip() + "…"
         return f"Nota del progetto «{nome}» aggiornata: {pulita}"
 
+    def crea(nome: str = "", cartella: str = "", alias: str = "",
+             testo: str = "") -> str:
+        """Crea un progetto nuovo: cartella (se manca, in Documenti/Orchestra)."""
+        from .. import progetti as _pr
+
+        nome = (nome or "").strip()
+        if not nome:
+            return "Serve il nome del progetto: richiama `crea` con `nome`."
+        try:
+            if _pr.per_nome(nome):
+                return (f"Il progetto «{nome}» esiste gia': usa `modifica` "
+                        f"per cambiargli alias o cartella.")
+        except Exception as e:  # noqa: BLE001 - il controllo non deve impedire la creazione
+            return f"Non riesco a leggere i progetti: {type(e).__name__}: {e}"
+        cartella = (cartella or "").strip()
+        if cartella:
+            # Una cartella scelta a mano non si crea da qui: il tool non
+            # scrive fuori dalla sua area. Se non c'e', lo si dice.
+            import os as _os
+            p = _os.path.abspath(_os.path.expanduser(cartella))
+            if not _os.path.isdir(p):
+                return (f"La cartella non esiste: `{p}`. Creala prima, "
+                        f"oppure lascia vuoto `cartella`: la creo in "
+                        f"Documenti/Orchestra/{_pr._slug(nome)}.")
+            cartella = p
+        try:
+            riga = _pr.registra(nome, cartella, note=testo or "",
+                                alias=(alias or None), crea_cartella=True)
+        except Exception as e:  # noqa: BLE001 - l'errore si racconta al modello, non si nasconde
+            return f"Non riesco a creare il progetto: {type(e).__name__}: {e}"
+        dove = str(riga.get("percorso") or cartella or "")
+        righe = [f"Progetto «{nome}» creato in `{dove}`."]
+        try:
+            al = _pr.alias_di(riga)
+        except Exception:  # noqa: BLE001 - senza alias il progetto e' creato lo stesso
+            al = []
+        if al:
+            righe.append("Chiamato anche: " + ", ".join(al))
+        righe.append("Per lavorarci va attivato dalla UI (o chiesto in "
+                     "una frase): questo tool non sposta la cartella.")
+        return "\n".join(righe)
+
+    def modifica(alias: str = "", cartella: str = "",
+                 testo: str = "") -> str:
+        """Cambia alias, cartella o nota del progetto ATTIVO."""
+        from .. import progetti as _pr
+
+        nome = _attivo()
+        if not nome:
+            return ("Nessun progetto attivo: `modifica` lavora sul "
+                    "progetto attivo. Attivane uno dalla UI.")
+        try:
+            riga = _pr.per_nome(nome)
+        except Exception as e:  # noqa: BLE001 - l'errore si racconta al modello
+            return f"Non riesco a leggere i progetti: {type(e).__name__}: {e}"
+        if not riga:
+            return f"Il progetto attivo «{nome}» non e' registrato."
+        cambi = []
+        percorso = str(riga.get("percorso") or "")
+        if cartella:
+            import os as _os
+            p = _os.path.abspath(_os.path.expanduser(cartella.strip()))
+            if not _os.path.isdir(p):
+                return f"La cartella non esiste: `{p}`."
+            percorso = p
+            cambi.append("cartella")
+        al = None
+        if alias is not None and str(alias).strip() != "":
+            al = "" if str(alias).strip() == "-" else str(alias)
+            cambi.append("alias")
+        nota_nuova = None
+        if testo is not None and str(testo).strip() != "":
+            nota_nuova = str(testo)
+            cambi.append("nota")
+        if not cambi:
+            return ("Niente da cambiare: passa `alias`, `cartella` o "
+                    "`testo` (la nota).")
+        note = str(riga.get("note") or "") if nota_nuova is None else nota_nuova
+        try:
+            _pr.registra(nome, percorso, note=note, alias=al)
+        except Exception as e:  # noqa: BLE001 - l'errore si racconta al modello
+            return f"Non riesco a salvare: {type(e).__name__}: {e}"
+        return f"Progetto «{nome}» aggiornato: " + ", ".join(cambi) + "."
+
     def handler(azione: str = "elenca", limite: int = 50,
-                testo: str = "") -> str:
+                testo: str = "", nome: str = "", cartella: str = "",
+                alias: str = "") -> str:
         try:
             azione = (azione or "elenca").strip().lower()
             if azione == "elenca":
@@ -207,8 +292,12 @@ def tool_progetti() -> Tool:
                 return stato()
             if azione == "nota":
                 return nota(testo)
+            if azione == "crea":
+                return crea(nome, cartella, alias, testo)
+            if azione == "modifica":
+                return modifica(alias, cartella, testo)
             return ("Azione non riconosciuta: " + azione
-                    + ". Puoi fare: elenca, stato, nota.")
+                    + ". Puoi fare: elenca, stato, nota, crea, modifica.")
         except Exception as e:  # noqa: BLE001 - un tool non uccide il turno
             return f"Errore nei progetti: {type(e).__name__}: {e}"
 
@@ -225,10 +314,12 @@ def tool_progetti() -> Tool:
             "properties": {
                 "azione": {
                     "type": "string",
-                    "enum": ["elenca", "stato", "nota"],
+                    "enum": ["elenca", "stato", "nota", "crea", "modifica"],
                     "description": (
                         "elenca (list projects), stato (active project's "
-                        "card), nota (write its note). Default: elenca."
+                        "card), nota (write its note), crea (new project), "
+                        "modifica (alias, folder or note of the active "
+                        "project). Default: elenca."
                     ),
                 },
                 "limite": {
@@ -240,6 +331,28 @@ def tool_progetti() -> Tool:
                     "description": (
                         "The new note, for azione='nota'. Empty clears it. "
                         "Only meaningful for the active project."
+                    ),
+                },
+                "nome": {
+                    "type": "string",
+                    "description": (
+                        "Project name, for azione='crea'. A name that "
+                        "already exists is refused."
+                    ),
+                },
+                "cartella": {
+                    "type": "string",
+                    "description": (
+                        "Folder: for 'crea' empty = Documenti/Orchestra/"
+                        "<nome> (created); for 'modifica' the new folder of "
+                        "the active project (must exist)."
+                    ),
+                },
+                "alias": {
+                    "type": "string",
+                    "description": (
+                        "Comma-separated other names, for crea/modifica. "
+                        "'-' clears them."
                     ),
                 },
             },

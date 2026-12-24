@@ -144,6 +144,15 @@ SUITES = [
     # progetto e non nella cartella di installazione: e' il difetto
     # che un test solo sulla memoria non vedrebbe.
     ("progetti", "test_progetti.py", True),
+    # Modificare ed eliminare un progetto: i campi si cambiano uno alla
+    # volta (un campo assente non si tocca), e senza percorso la cartella
+    # nasce da sola in Documenti/Orchestra/<slug>.
+    ("progetti-modifica", "test_progetti_modifica.py", True),
+    # La proposta di AGENTS.md: le cose imparate sul progetto diventano
+    # una bozza meccanica (nessun modello, nessun token). Non scrive
+    # niente da sola, non insiste dopo uno scarto, non ripropone gli
+    # stessi fatti dopo un'accettazione.
+    ("proposta-istruzioni", "test_proposta_istruzioni.py", True),
     # I bot: identita' persistenti, sessioni separate e `bot_chiedi` con
     # profondita' 1. Non toccano la rete: il provider e' finto.
     ("bots", "test_bots.py", True),

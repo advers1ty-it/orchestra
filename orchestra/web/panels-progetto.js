@@ -103,6 +103,11 @@ const progIstruzioniSalva = $("side-progetto-istruzioni-salva");
 const progIstruzioniAnnulla = $("side-progetto-istruzioni-annulla");
 const progIstruzioniSovrascrivi = $("side-progetto-istruzioni-sovrascrivi");
 const progIstruzioniRicarica = $("side-progetto-istruzioni-ricarica");
+const progIstruzioniProposta = $("side-progetto-istruzioni-proposta");
+const progIstruzioniPropostaTesto = $("side-progetto-istruzioni-proposta-testo");
+const progIstruzioniPropostaVedi = $("side-progetto-istruzioni-proposta-vedi");
+const progIstruzioniPropostaScarta = $("side-progetto-istruzioni-proposta-scarta");
+let proposteIstruzioni = null;
 
 // La versione è l'impronta del testo che l'editor ha caricato: la PUT la
 // rimanda, e se il file è cambiato nel frattempo il server risponde 409
@@ -130,6 +135,23 @@ function istruzioniStato(stato) {
   if (progIstruzioniRicarica) progIstruzioniRicarica.hidden = true;
 }
 
+// La proposta di AGENTS.md: un avviso, non una scrittura. Si apre
+// nell'editor come un testo qualsiasi, e resta bozza finche' l'utente
+// non salva.
+function mostraProposta() {
+  if (!progIstruzioniProposta) return;
+  if (!proposteIstruzioni) {
+    progIstruzioniProposta.hidden = true;
+    return;
+  }
+  progIstruzioniProposta.hidden = false;
+  if (progIstruzioniPropostaTesto) {
+    progIstruzioniPropostaTesto.textContent =
+      "Ho imparato " + (proposteIstruzioni.motivo || "altre cose") +
+      ": propongo di aggiornare AGENTS.md";
+  }
+}
+
 async function caricaIstruzioniProgetto(nome) {
   if (!progIstruzioni) return;
   istruzioniFile = "";
@@ -150,6 +172,11 @@ async function caricaIstruzioniProgetto(nome) {
       return;
     }
     progIstruzioni.hidden = false;
+    // La proposta di AGENTS.md: arriva con la stessa lettura, e si
+    // mostra anche quando il file non c'e' ancora (e' il caso in cui
+    // serve di piu').
+    proposteIstruzioni = d.proposta || null;
+    mostraProposta();
     // `esiste` vuol dire "il progetto ha uno dei cinque file", non
     // "c'è AGENTS.md": chi ha CLAUDE.md non deve vedere l'avviso.
     if (!d.esiste) {
@@ -320,6 +347,34 @@ if (progIstruzioniAnnulla) {
     }
   });
 }
+if (progIstruzioniPropostaVedi) {
+  progIstruzioniPropostaVedi.addEventListener("click", () => {
+    if (!proposteIstruzioni) return;
+    istruzioniFile = istruzioniFile || "AGENTS.md";
+    // Il testo proposto e' una bozza: si apre nell'editor, e da li' in
+    // poi e' dell'utente. `sporco` evita che un ricaricamento lo butti.
+    istruzioniSporco = true;
+    if (progIstruzioniEditor) progIstruzioniEditor.value = proposteIstruzioni.testo || "";
+    istruzioniStato("modifica");
+    if (progIstruzioniTesto) progIstruzioniTesto.textContent = "proposta per " + istruzioniFile;
+    if (progIstruzioniEditor) progIstruzioniEditor.focus();
+  });
+}
+if (progIstruzioniPropostaScarta) {
+  progIstruzioniPropostaScarta.addEventListener("click", async () => {
+    const nome = _progettoLabel();
+    if (!nome) return;
+    try {
+      await fetch("/api/progetto/istruzioni/proposta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ progetto: nome, azione: "scarta" }),
+      });
+    } catch (e) { /* l'avviso sparisce lo stesso */ }
+    proposteIstruzioni = null;
+    mostraProposta();
+  });
+}
 
 // Scegliere nel menu cambia subito il progetto: niente bottone, e
 // niente Invio. Il gesto e' la selezione stessa.
@@ -335,9 +390,13 @@ const progModal = $("progetti-modal"),
   progModalAlias = $("progetti-modal-alias"),
   progModalOk = $("progetti-modal-registra"),
   progModalFile = $("progetti-modal-file"),
+  progModalAnnulla = $("progetti-modal-annulla"),
   progGestisci = $("side-progetti-gestisci"),
   progChiudi = $("progetti-modal-chiudi"),
   progChiudi2 = $("progetti-modal-chiudi2");
+
+// Il progetto che si sta modificando: vuoto = il form ne crea uno nuovo.
+let progInModifica = "";
 
 async function caricaProgetti() {
   if (!progModalLista) return;
@@ -367,6 +426,21 @@ async function caricaProgetti() {
 
       // Il pulsante "apri" non c'e' piu': il menu a tendina in alto sceglie il progetto attivo, e qui sarebbe
       // ridondante.
+
+      const mod = document.createElement("button");
+      mod.className = "ghost";
+      mod.textContent = "modifica";
+      mod.title = "Cambia cartella o alias di questo progetto";
+      mod.addEventListener("click", () => {
+        progInModifica = p.nome;
+        if (progModalNome) { progModalNome.value = p.nome; progModalNome.readOnly = true; }
+        if (progModalPercorso) progModalPercorso.value = p.percorso || "";
+        if (progModalAlias) progModalAlias.value = (p.alias || []).join(", ");
+        if (progModalOk) progModalOk.textContent = "Salva modifiche";
+        if (progModalAnnulla) progModalAnnulla.hidden = false;
+        if (progFatti) progFatti.textContent = "modifica «" + p.nome + "»: il nome non si cambia";
+      });
+      riga.appendChild(mod);
 
       const file = document.createElement("button");
       file.className = "ghost";
@@ -457,31 +531,56 @@ async function caricaFileProgetto(nome) {
   }
 }
 
+// Il form fa due cose: crea un progetto nuovo, o salva le modifiche di
+// quello che si sta modificando (`progInModifica`). Il nome e' la chiave:
+// in modifica non si cambia, e la rotta e' un'altra.
+function esciDallaModifica() {
+  progInModifica = "";
+  if (progModalNome) { progModalNome.readOnly = false; progModalNome.value = ""; }
+  if (progModalPercorso) progModalPercorso.value = "";
+  if (progModalAlias) progModalAlias.value = "";
+  if (progModalOk) progModalOk.textContent = "Registra";
+  if (progModalAnnulla) progModalAnnulla.hidden = true;
+}
+
+if (progModalAnnulla) {
+  progModalAnnulla.addEventListener("click", () => {
+    esciDallaModifica();
+    if (progFatti) progFatti.textContent = "";
+  });
+}
+
 if (progModalOk) {
   progModalOk.addEventListener("click", async () => {
     const nome = (progModalNome && progModalNome.value || "").trim();
     const percorso = (progModalPercorso && progModalPercorso.value || "").trim();
     // Gli alias: gli altri nomi dello stesso progetto.
     const alias = (progModalAlias && progModalAlias.value || "").trim();
-    if (!nome || !percorso) {
-      if (progFatti) progFatti.textContent = "serve il nome e la cartella";
+    if (!nome) {
+      if (progFatti) progFatti.textContent = "serve il nome";
       return;
     }
+    // Senza cartella il progetto nasce in Documenti/Orchestra/<nome>:
+    // la cartella la crea il server.
+    const inModifica = progInModifica !== "";
+    const url = inModifica ? "/api/progetti/modifica" : "/api/progetti/registra";
+    const corpo = inModifica
+      ? { nome: progInModifica, percorso: percorso, alias: alias }
+      : { nome: nome, percorso: percorso, alias: alias };
     try {
-      const r = await fetch("/api/progetti/registra", {
+      const r = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome: nome, percorso: percorso, alias: alias }),
+        body: JSON.stringify(corpo),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
         if (progFatti) progFatti.textContent = d.errore || ("errore " + r.status);
         return;
       }
-      if (progModalNome) progModalNome.value = "";
-      if (progModalPercorso) progModalPercorso.value = "";
-      if (progModalAlias) progModalAlias.value = "";
-      if (progSelect) progSelect.value = nome;
+      const creato = inModifica ? progInModifica : nome;
+      esciDallaModifica();
+      if (progSelect) progSelect.value = creato;
       await impostaProgetto();
       await caricaProgetti();
     } catch (e) {

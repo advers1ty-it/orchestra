@@ -750,6 +750,45 @@ class OrchestraApp:
             return {"ok": False, "errore": str(e)}
         return {"ok": True, "alias": _pr.alias_di(riga)}
 
+    def _api_progetti_modifica(self, corpo: dict[str, Any]) -> dict[str, Any]:
+        """Cambia i dati di un progetto senza rinominarlo.
+
+        Solo i campi presenti nel corpo: un campo assente (o None) non si
+        tocca. La differenza conta — togliere tutti gli alias e' una
+        stringa vuota, non l'assenza del campo.
+
+        Il nome e' la chiave: per rinominare non c'e' una rotta, si
+        registra un progetto nuovo.
+        """
+        from . import progetti as _pr
+        nome = str(corpo.get("nome") or corpo.get("progetto") or "").strip()
+        if not nome:
+            return {"ok": False, "errore": "manca il nome del progetto"}
+        riga = _pr.per_nome(nome)
+        if not riga:
+            return {"ok": False, "errore": f"progetto sconosciuto: {nome}"}
+        percorso = str(riga.get("percorso") or "")
+        if "percorso" in corpo and corpo.get("percorso") is not None:
+            percorso = str(corpo.get("percorso") or "").strip()
+            if not percorso:
+                return {"ok": False,
+                        "errore": "il percorso non puo' essere vuoto"}
+            percorso = os.path.abspath(os.path.expanduser(percorso))
+            if not os.path.isdir(percorso):
+                return {"ok": False,
+                        "errore": f"la cartella non esiste: {percorso}"}
+        alias = None
+        if "alias" in corpo and corpo.get("alias") is not None:
+            alias = str(corpo.get("alias") or "")
+        note = str(riga.get("note") or "")
+        if "note" in corpo and corpo.get("note") is not None:
+            note = str(corpo.get("note") or "")
+        try:
+            _pr.registra(riga["nome"], percorso, note=note, alias=alias)
+        except Exception as e:  # noqa: BLE001 - l'errore si restituisce, non si nasconde
+            return {"ok": False, "errore": str(e)}
+        return {"ok": True, "progetti": self._elenco_progetti()}
+
     def _api_progetti_elimina(self, corpo: dict[str, Any]) -> dict[str, Any]:
         from . import progetti as _pr
         nome = str(corpo.get("nome") or "").strip()

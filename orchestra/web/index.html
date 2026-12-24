@@ -1061,6 +1061,11 @@
             <button id="side-progetto-istruzioni-sovrascrivi" class="side-cap-btn" type="button" hidden>Sovrascrivi</button>
             <button id="side-progetto-istruzioni-ricarica" class="side-cap-btn" type="button" hidden>Ricarica</button>
           </div>
+          <div id="side-progetto-istruzioni-proposta" class="side-istruzioni-proposta" hidden>
+            <span id="side-progetto-istruzioni-proposta-testo" class="small dim"></span>
+            <button id="side-progetto-istruzioni-proposta-vedi" class="side-cap-btn" type="button">Vedi proposta</button>
+            <button id="side-progetto-istruzioni-proposta-scarta" class="side-cap-btn" type="button">Ignora</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1142,7 +1147,7 @@
          Stanno qui, sopra il campo, dove si guarda quando il turno e'
          appena finito. -->
     <div id="suggerimenti" class="suggerimenti" hidden></div>
-    <div class="row">
+    <div class="row" id="chat-row">
       <div class="chat-form" id="chat-form">
         <button id="btn-allega" class="ghost" title="Allega una foto, un PDF o un file di testo" disabled>
           <span aria-hidden="true"><svg class="icona" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20.5 11.5 11.9 20a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></span><span class="sr">Allega un file</span>
@@ -1362,9 +1367,10 @@
             <div class="progetti-modal-titolo-col">Nuovo progetto</div>
             <div class="progetti-modal-campi">
               <input id="progetti-modal-nome" type="text" aria-label="Nome del progetto" placeholder="Nome del progetto" spellcheck="false" />
-              <input id="progetti-modal-percorso" type="text" aria-label="Cartella del progetto" placeholder="Cartella (D:\lavori\mio-progetto)" spellcheck="false" />
+              <input id="progetti-modal-percorso" type="text" aria-label="Cartella del progetto" placeholder="Cartella (vuoto = la creo in Documenti\Orchestra)" spellcheck="false" />
               <input id="progetti-modal-alias" type="text" aria-label="Alias del progetto" placeholder="Alias: restaurant site, menu, sito" spellcheck="false" />
               <button id="progetti-modal-registra" class="primary">Registra</button>
+              <button id="progetti-modal-annulla" class="ghost" hidden>Annulla</button>
             </div>
           </div>
           <div class="progetti-modal-col">

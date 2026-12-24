@@ -193,8 +193,29 @@ def alias_di(riga: dict[str, Any]) -> list[str]:
     return _normalizza_alias(str(riga.get("alias") or ""))
 
 
+def _slug(nome: str) -> str:
+    """Il nome come nome di cartella: minuscolo, trattini, niente stranezze."""
+    s = re.sub(r"[^a-z0-9]+", "-", (nome or "").strip().lower())
+    return s.strip("-") or "progetto"
+
+
+def cartella_default(nome: str) -> str:
+    """La cartella di un progetto quando l'utente non ne sceglie una.
+
+    Sta in Documenti/Orchestra/<slug>: visibile, l'utente la trova senza
+    cercarla, e fuori dalla cartella di installazione (i progetti non
+    sono codice di Orchestra).
+    """
+    casa = os.path.expanduser("~")
+    base = os.path.join(casa, "Documents")
+    if not os.path.isdir(base):
+        base = casa
+    return os.path.join(base, "Orchestra", _slug(nome))
+
+
 def registra(nome: str, percorso_progetto: str, note: str = "",
-             alias: str | None = None) -> dict[str, Any]:
+             alias: str | None = None,
+             crea_cartella: bool = False) -> dict[str, Any]:
     """Registra un progetto, o aggiorna quello che c'e' gia' col nome.
 
     Aggiornare invece di duplicare e' la scelta che rende il comando
@@ -220,11 +241,19 @@ def registra(nome: str, percorso_progetto: str, note: str = "",
     finche' non smette di funzionare.
     """
     nome = (nome or "").strip()
-    percorso_progetto = os.path.abspath(os.path.expanduser(percorso_progetto or ""))
     if not nome:
         raise ValueError("il progetto ha bisogno di un nome")
-    if not percorso_progetto:
-        raise ValueError("il progetto ha bisogno di un percorso")
+    percorso_progetto = (percorso_progetto or "").strip()
+    if percorso_progetto:
+        percorso_progetto = os.path.abspath(os.path.expanduser(percorso_progetto))
+    else:
+        # Nessuna cartella scelta: se ne crea una in Documenti/Orchestra.
+        # Il progetto e' una cartella, e "crea un progetto" deve poter
+        # funzionare senza che l'utente scelga un percorso prima.
+        percorso_progetto = cartella_default(nome)
+        crea_cartella = True
+    if crea_cartella:
+        os.makedirs(percorso_progetto, exist_ok=True)
     alias_txt = (None if alias is None
                  else ",".join(_normalizza_alias(alias)))
     ora = time.time()
