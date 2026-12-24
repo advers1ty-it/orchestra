@@ -1,84 +1,72 @@
-# v0.5.118 — edit_file: rifiuta una sostituzione con trova e sostituisci identici
+# v0.5.118 — Progetti modificabili, schemi più leggeri, correzioni
 
-## edit_file: rifiuta una sostituzione con trova e sostituisci identici
+## Progetti: si creano senza cartella e si possono modificare
 
-## test_file_ops: la descrizione di compare_files puo' dire "read-only" o "writes nothing"
+Prima un progetto si poteva solo creare — e solo indicando subito una
+cartella — oppure cancellare. Se la cartella era sbagliata o c'era un
+alias di troppo, bisognava rifarlo da zero.
 
-L'asserzione pretendeva la frase esatta "writes nothing", che nessun altro
-tool del repo usa: compare_files dice "Read-only", che e' lo stesso
-contratto. Il controllo ora accetta l'una o l'altra forma, e resta il
-divieto di chiamare "destinazione" il secondo parametro.
+Ora:
+- si può creare un progetto senza indicare una cartella: Orchestra la
+  crea da sola in Documenti/Orchestra/<nome>;
+- si può modificare un progetto esistente (nota, alias, cartella)
+  toccando solo i campi che si passano: un alias vuoto li cancella, un
+  alias non passato resta com'è; la cartella deve esistere;
+- il nome del progetto resta la chiave e non cambia;
+- anche l'agente può creare e modificare progetti, con le nuove azioni
+  del suo strumento.
 
-## UI: via la striscia che sembrava un input sopra la barra guida
+## Proposta di AGENTS.md
 
-Quando l'agente lavora, il form chat viene nascosto ma il <div class="row">
-che gli disegna attorno bordo, sfondo e ombra restava acceso e vuoto:
-sopra la barra "Guida il modello mentre lavora" compariva una striscia
-che sembrava un campo di testo fantasma.
+Orchestra impara dal lavoro fatto sul progetto (fatti e comandi che si
+ripetono) e, quando ne sa abbastanza, propone una bozza di AGENTS.md.
+La bozza è scritta senza chiamare un modello, quindi non costa token, e
+non viene salvata da sola: si accetta o si scarta dalla scheda del
+progetto. Dopo un rifiuto aspetta sette giorni; dopo un'accettazione non
+ripropone gli stessi contenuti.
 
-- il .row del composer prende l'id chat-row
-- setBusy() spegne anche quello, insieme a #chat-form
-- #chat-row[hidden] vince sul display:flex del riquadro
-- aggiornato il digest della cache del service worker (app.css e' cambiato)
-- test_ui: due controlli nuovi (occupato nasconde il riquadro, libero lo riporta)
+## Schemi degli strumenti più corti: meno token a ogni chiamata
 
-## Progetti: creare senza percorso, modificare ed eliminare; la proposta di AGENTS.md
+Ogni chiamata al modello porta con sé la descrizione di tutti gli
+strumenti disponibili. Ora:
+- c'è un profilo "immagine": lo strumento per le immagini si attiva
+  solo quando la richiesta parla di immagini, foto, logo e simili
+  ("logo" vale come parola intera: "catalogo" non lo attiva);
+- le descrizioni di 20 strumenti sono state riscritte, con un terzo di
+  testo in meno;
+- lo schema dello strumento immagine è stato semplificato.
 
-Un progetto registrato con la cartella sbagliata o un alias di troppo si
-poteva solo cancellare e rifare. E "crea un progetto" pretendeva un
-percorso scelto prima, mentre il progetto e' una cartella e Orchestra
-puo' crearla da sola.
+Risultato: il profilo base passa da 10.860 a 7.715 token per chiamata
+(-29%), il profilo completo da 16.523 a 14.932.
 
-- registra() senza percorso crea Documenti/Orchestra/<slug> (cartella_default)
-- POST /api/progetti/modifica: cambia nota, alias o percorso toccando solo
-  i campi presenti (alias vuoto li cancella, alias assente no); il percorso
-  deve esistere; il nome resta la chiave
-- il tool progetti guadagna le azioni crea e modifica
-- proposta_istruzioni.py: le cose imparate sul progetto e i comandi
-  ricorrenti diventano una bozza meccanica di AGENTS.md (nessun modello,
-  nessun token). Non scrive niente da sola: si accetta o si scarta dalla
-  scheda del progetto; dopo uno scarto aspetta sette giorni, dopo
-  un'accettazione non ripropone gli stessi fatti
-- test: test_progetti_modifica.py, test_proposta_istruzioni.py, e le due
-  rotte nuove nell'inventario di test_rotte.py
+## Interfaccia: via la striscia fantasma sopra la barra di guida
 
-## Schemi dei tool: profilo immagine e descrizioni piu' corte
+Mentre l'agente lavora, il campo di scrittura viene nascosto, ma il
+riquadro che lo contiene restava visibile e vuoto: sopra la barra
+"Guida il modello mentre lavora" compariva una striscia che sembrava
+un campo di testo. Ora sparisce insieme al campo e torna quando torna
+il campo.
 
-- nuovo profilo immagine (skill + immagine): immagine esce da base,
-  ricerca e skill e si accende quando il testo parla di immagini, foto,
-  logo (a parola intera: catalogo non e' un logo)
-- descrizioni riscritte in 20 tool: -33% di testo
-- schema di immagine sfoltito (via il default di zone.tipo)
-- base 10.860 -> 7.715 token (-29%), pieno 16.523 -> 14.932
-- test aggiornati: auto_profili, documenti, image_edit, image_gen
+## edit_file: una sostituzione che non cambia nulla è un errore
 
-## e2e aggiornamento: il check fallito dice cosa ha risposto il server
+Se "trova" e "sostituisci" sono identici, il file non cambierebbe, ma
+lo strumento rispondeva "sostituito". Ora risponde con un errore chiaro
+e non scrive nulla, sia per una singola sostituzione sia per una voce
+di un gruppo.
 
-Il check 'dopo il riavvio il controllo dice aggiornato' fallisce a volte
-in CI (anche sul tag v0.5.117, prima di questo giro) con un aggDopo
-vuoto che puo' essere un 404, un 401 o la risposta del fetch finto.
-Nel dettaglio ora finiscono lo status HTTP, il corpo grezzo e l'errore
-di parse: la prossima volta si legge la risposta vera invece di
-indovinare.
+## Benchmark: si può fermare mentre gira
 
-## Benchmark: si puo' fermare mentre gira
+Un benchmark avviato non si poteva interrompere: l'unica scelta era
+lasciarlo finire. Ora c'è il pulsante Ferma (rosso): il task in corso
+si ferma subito e, se si ferma a metà, i punteggi non vengono salvati
+(non sarebbero veri). Il registro resta.
 
-Il benchmark partito non si poteva interrompere: modello sbagliato, o un
-provider che risponde solo con rate limit, e l'unica scelta era pagarlo
-fino in fondo.
+## Test e manutenzione
 
-- run_task accetta should_stop: se e' gia' vero non parte (nessuna
-  chiamata), altrimenti lo passa all'agent come should_continue, cosi'
-  il task in corso si cancella subito, non alla fine. Il risultato
-  fermato non passa la verify: non e' un ok ne' un fail.
-- POST /api/bench/stop alza il flag che il worker guarda prima di ogni
-  modello e di ogni task; /api/bench/status lo espone. 409 senza
-  benchmark in corso.
-- Fermato a meta' i punteggi NON si salvano: un modello valutato su
-  meta' dei task prenderebbe un punteggio che non e' il suo. Il log
-  resta, il catalogo resta.
-- Il bottone Avvia benchmark diventa Ferma (rosso) mentre gira, dice
-  sto fermando... finche' il worker non esce, poi torna com'era. Nel
-  ramo di chiusura il timer si ferma prima di toccare il bottone: un
-  errore li' non deve lasciare un polling che interroga il vuoto.
-- sw.js: digest della cache alzato (app.css e' cache-first).
+- Il controllo su compare_files accetta ora "read-only" oppure "writes
+  nothing": sono la stessa cosa.
+- Il test end-to-end sull'aggiornamento, quando fallisce, riporta la
+  risposta vera del server (stato HTTP, corpo, errore) invece di un
+  valore vuoto.
+- Nuovi test per la modifica dei progetti e per la proposta di
+  AGENTS.md.
