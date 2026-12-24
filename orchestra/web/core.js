@@ -652,6 +652,92 @@ function addNote(text) {
   scrollDown();
 }
 
+// Le proposte che aspettano un'occhiata: la bozza di AGENTS.md del
+// progetto e le procedure imparate. Un avviso in chat con il pulsante che
+// porta a vederle: senza, chi non apre il pannello non lo sa.
+//
+// La chiave che dice "gia' annunciata" vive in memoria di PAGINA, non in
+// localStorage: una proposta che aspetta non deve spegnersi per sempre
+// perche' l'utente ha ricaricato. Nella stessa pagina non si ripete a
+// ogni giro; alla ricarica torna, finche' la proposta c'e'.
+let proposteAvvisate = "";
+let proposteInCorso = false;
+
+function notaConAzione(testo, etichetta, azione) {
+  const n = el("div", "sysnote sysnote-azione");
+  n.appendChild(el("span", "sysnote-testo", testo));
+  const b = el("button", "sysnote-btn", etichetta);
+  b.type = "button";
+  b.addEventListener("click", () => { try { azione(b); } catch (e) {} });
+  n.appendChild(b);
+  log.appendChild(n);
+  scrollDown();
+  return n;
+}
+
+async function apriPropostaProgetto(nome) {
+  try {
+    if (typeof apriSide === "function") apriSide(true);
+    if (typeof mostraVistaSide === "function") mostraVistaSide("progetti");
+  } catch (e) { /* la sidebar si apre lo stesso */ }
+  try {
+    if (typeof caricaIstruzioniProgetto === "function") {
+      await caricaIstruzioniProgetto(nome);
+      const box = $("side-progetto-istruzioni-proposta");
+      const b = $("side-progetto-istruzioni-proposta-vedi");
+      if (b && box && !box.hidden) b.click();
+    }
+  } catch (e) { /* l'editor si apre dal pulsante nella sidebar */ }
+}
+
+function apriProposteSkill(btn) {
+  try {
+    if (typeof apriCapacita === "function") apriCapacita(btn || null);
+    if (typeof mostraCapTab === "function") mostraCapTab("skill");
+  } catch (e) { /* il pannello si apre dal menu */ }
+}
+
+async function proposteAvvisa() {
+  if (proposteInCorso) return;
+  proposteInCorso = true;
+  try {
+    const r = await fetch("/api/proposte");
+    if (!r.ok) return;
+    const d = await r.json();
+    const ist = d.istruzioni || null;
+    const skill = Array.isArray(d.skill) ? d.skill : [];
+    if (!ist && !skill.length) return;
+    const chiave = JSON.stringify([
+      ist ? [ist.progetto || "", ist.fatti || 0, ist.comandi || 0] : null,
+      skill.map((s) => s.nome || ""),
+    ]);
+    if (chiave === proposteAvvisate) return;
+    proposteAvvisate = chiave;
+    if (ist) {
+      notaConAzione(
+        "Ho imparato " + (ist.motivo || "altre cose") +
+        " su questo progetto: c'è una proposta per AGENTS.md.",
+        "Vedi proposta",
+        () => apriPropostaProgetto(ist.progetto || ""));
+    }
+    if (skill.length) {
+      const nomi = skill.slice(0, 3).map((s) => s.nome || "").join(", ");
+      notaConAzione(
+        (skill.length === 1
+          ? "L'agente ha proposto una procedura: " + nomi
+          : "L'agente ha proposto " + skill.length + " procedure: " + nomi +
+            (skill.length > 3 ? ", …" : "")) +
+        ". Da accettare in Capacità.",
+        "Vedi proposte",
+        (b) => apriProposteSkill(b));
+    }
+  } catch (e) {
+    /* l'avviso e' un extra: se manca, i pannelli restano come prima */
+  } finally {
+    proposteInCorso = false;
+  }
+}
+
 // L'attesa: una riga sola che pulsa e sparisce quando arriva qualcosa.
 const FRASI_ATTESA = [
   "sto ragionando…",
@@ -1034,6 +1120,9 @@ function handle(kind, d) {
       const eraPrimoSnapshot = primoSnapshot;
       if (primoSnapshot) {
         primoSnapshot = false;
+        // Alla prima fotografia si guarda se c'e' una proposta che
+        // aspetta: e' il momento in cui l'utente apre Orchestra.
+        proposteAvvisa();
       } else if (d.busy && !cambiaSessione) {
         setBusy(true);
         return;
@@ -1287,6 +1376,7 @@ function handle(kind, d) {
         if (typeof caricaProgetto === "function") caricaProgetto();
         if (typeof caricaProgetti === "function") caricaProgetti();
       } catch (e) { /* la sidebar si aggiorna al prossimo giro */ }
+      proposteAvvisa();
       break;
     }
     case "log":
@@ -1335,6 +1425,7 @@ function handle(kind, d) {
       // E' qui e non su `riepilogo` perche' `idle` arriva sempre, anche quando il riepilogo non si e' potuto costruire:
       // un turno finito senza pulsanti lascerebbe l'utente senza la cosa piu' utile.
       suggerimentiCarica();
+      proposteAvvisa();
       // A fine turno arrivano i totali: la barra del contesto si
       // aggiorna qui, non solo al reload della pagina.
       if (typeof d.total_tokens === "number") renderStats(d);

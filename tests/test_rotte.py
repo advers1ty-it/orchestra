@@ -131,6 +131,7 @@ ATTESE = frozenset({
     "GET /api/prior",
     "GET /api/progetti",
     "GET /api/progetto/istruzioni",
+    "GET /api/proposte",
     "POST /api/progetti/elimina",
     "POST /api/progetti/file",
     "POST /api/progetti/modifica",

@@ -173,6 +173,57 @@ check("il nome si normalizza in minuscolo",
       "alfa" in (pi.leggi().get("progetti") or {}))
 check("lo stato di Alfa non tocca Beta", pi.maturata("Beta") is None)
 
+# --------------------------------------------------------------------------
+# 7. il filtro: la cronaca non entra nella proposta
+# --------------------------------------------------------------------------
+sezione("filtro dei fatti")
+svuota()
+m = memoria()
+for f in [
+    "il deploy passa da tools/rilascia.py e non da git push",
+    "l'utente vuole confrontare i consumi con altri orchestratori",
+    "Decisione ancora aperta: aggiungere la voce nel menu o no",
+    "Resta da verificare se il fix e' stato applicato",
+    "Commit e push richiesti per queste modifiche",
+    "Suite frontend verde e test passati",
+    "Il working tree contiene due modifiche non committate",
+    "L'utente considera trova una ricerca e sostituisci una modifica",
+    "Va deciso se esporre la convenzione al modello",
+    "Da fare: verificare cosa non e' committato",
+]:
+    m.aggiungi(f, progetto="Filtro")
+utili = pi._fatti_utili("Filtro")
+check("la cronaca resta fuori dalla proposta", len(utili) == 1, str(utili))
+check("il fatto di conoscenza resta", any("rilascia.py" in u for u in utili))
+
+svuota()
+m = memoria()
+m.aggiungi("la porta di sviluppo e 8737 e non si cambia", progetto="Dup")
+m.aggiungi("La porta di sviluppo e 8737 e non si cambia.", progetto="Dup")
+m.aggiungi("la porta di sviluppo e 8737 e non si cambia mai", progetto="Dup")
+check("lo stesso fatto scritto due volte entra una volta",
+      len(pi._fatti_utili("Dup")) == 1, str(pi._fatti_utili("Dup")))
+
+# --------------------------------------------------------------------------
+# 8. il tetto: la proposta resta leggibile
+# --------------------------------------------------------------------------
+sezione("tetto della proposta")
+svuota()
+m = memoria()
+# Righe scritte a mano: `aggiungi` unisce i fatti troppo simili, e qui
+# servono 200 fatti distinti per superare il tetto.
+righe = [
+    f"- convenzione {i:03d}: le righe di codice stanno sotto gli ottanta "
+    f"caratteri e i nomi sono in italiano [progetto:Tetto]"
+    for i in range(200)
+]
+m.scrivi("## Fatti\n\n" + "\n".join(righe) + "\n")
+testo = pi.bozza("Tetto")
+check("la proposta non supera il tetto",
+      len(testo) <= pi.TETTO_CARATTERI, f"{len(testo)} caratteri")
+check("il tetto dice quanti fatti restano fuori", "… e altri" in testo)
+check("i fatti che ci stanno sono elencati", "- convenzione 000" in testo)
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:

@@ -487,6 +487,40 @@ class RotteProgetti:
                     "file": destinazione.name,
                     "percorso": str(destinazione)})
 
+    @rotta("GET", "/api/proposte")
+    def _r_get_proposte(self, path: str, body: dict[str, Any],
+                        s: Any) -> None:
+        # Le proposte che aspettano un'occhiata: la bozza di AGENTS.md
+        # per il progetto attivo e le procedure che l'agente ha proposto.
+        # Una rotta sola perche' la chat le annuncia insieme, con un
+        # avviso e un pulsante: senza, chi non apre il pannello non sa
+        # che esistono.
+        nome = self.app._progetto_attivo()
+        istruzioni = None
+        try:
+            from . import proposta_istruzioni as pi
+            p = pi.maturata(nome) if nome else None
+            if p:
+                istruzioni = {
+                    "progetto": p["progetto"],
+                    "motivo": p["motivo"],
+                    "fatti": p["fatti"],
+                    "comandi": p["comandi"],
+                }
+        except Exception:  # noqa: BLE001 - una proposta mancata non rompe la rotta
+            istruzioni = None
+        skill: list[dict[str, Any]] = []
+        try:
+            import orchestra.skills as sk
+            from .rotte_skill import _skill_elenco
+            elenco = _skill_elenco(sk.Indice())
+            skill = [{"nome": x.get("nome", ""),
+                      "descrizione": x.get("descrizione", "")}
+                     for x in elenco.get("lista_proposte", [])]
+        except Exception:  # noqa: BLE001 - senza indice restano le istruzioni
+            skill = []
+        self._json({"ok": True, "istruzioni": istruzioni, "skill": skill})
+
     @rotta("POST", "/api/progetti/registra")
     def _r_post_progetti_registra(self, path: str, body: dict[str, Any],
                                   s: Any) -> None:

@@ -1189,6 +1189,79 @@ check("a fine benchmark il bottone torna Avvia",
       _r10.get("fineTesto") == "Avvia benchmark" and _r10.get("fineClasse") is False,
       f"{_r10.get('fineTesto')!r} classe={_r10.get('fineClasse')}")
 
+# ----------------------------------------------------------------------
+# PROBE11: l'avviso in chat quando c'e' una proposta (AGENTS.md o skill)
+# ----------------------------------------------------------------------
+_probe_proposte = r"""
+const R = {};
+(async () => {
+ try {
+  await new Promise(r => setTimeout(r, 50));
+  log.children = [];
+  proposteAvvisate = "";
+  globalThis.fetch = async (url) => {
+    if (url === "/api/proposte") return { ok:true, status:200, json: async () => ({
+      istruzioni: { progetto: "Alfa", motivo: "12 cose imparate su questo progetto", fatti: 12, comandi: 2 },
+      skill: [{ nome: "procedura-x", descrizione: "fa una cosa" }],
+    }) };
+    return { ok:true, status:200, json: async () => ({}) };
+  };
+  const note = () => log.children.filter(n => n.classList && n.classList.contains("sysnote-azione"));
+  await proposteAvvisa();
+  R.note = note().length;
+  R.testo = note().map(n => n.textContent).join(" | ");
+  R.pulsanti = note().map(n => {
+    const b = n.children.find(c => c.classList && c.classList.contains("sysnote-btn"));
+    return b ? b.textContent : "";
+  }).join(" | ");
+  // la stessa proposta non si ripete a ogni giro
+  await proposteAvvisa();
+  R.dopoSecondo = note().length;
+  // La chiave e' di pagina: azzerarla (come fa una ricarica del browser)
+  // riporta l'avviso, perche' la proposta aspetta ancora.
+  proposteAvvisate = "";
+  await proposteAvvisa();
+  R.dopoRicarica = note().length;
+ } catch (e) { R.ERROR = e.message; }
+ console.log("PROBE11__" + JSON.stringify(R));
+})();
+"""
+_f4 = _tf.mktemp(suffix=".js")
+with open(_f4, "w", encoding="utf-8") as fh:
+    fh.write(harness + _ui_js + _probe_proposte)
+_r4 = _sp.run(["node", _f4], capture_output=True, timeout=90)
+_r4_out = _r4.stdout.decode("utf-8", "replace")
+_r4_err = _r4.stderr.decode("utf-8", "replace")
+os.unlink(_f4)
+_r11 = {}
+_PREFIX11 = "PROBE11__"
+for _line in _r4_out.splitlines():
+    _i = _line.find(_PREFIX11)
+    if _i >= 0:
+        try:
+            _r11 = json.loads(_line[_i + len(_PREFIX11):])
+        except json.JSONDecodeError:
+            pass
+if not _r11 and _r4_err:
+    print(f"  [debug] stderr: {_r4_err[:300]}")
+check("la proposta in attesa compare in chat (una per AGENTS.md, una per le skill)",
+      _r11.get("note") == 2, str(_r11.get("note")) + " " + str(_r11.get("ERROR", "")))
+check("l'avviso nomina la proposta di AGENTS.md",
+      "AGENTS.md" in str(_r11.get("testo", "")), repr(_r11.get("testo")))
+check("l'avviso nomina la procedura proposta",
+      "procedura-x" in str(_r11.get("testo", "")), repr(_r11.get("testo")))
+check("ogni avviso ha il suo pulsante",
+      "Vedi proposta" in str(_r11.get("pulsanti", ""))
+      and "Vedi proposte" in str(_r11.get("pulsanti", "")),
+      repr(_r11.get("pulsanti")))
+check("la stessa proposta non si ripete a ogni giro",
+      _r11.get("dopoSecondo") == 2, str(_r11.get("dopoSecondo")))
+check("dopo una ricarica della pagina l'avviso torna",
+      _r11.get("dopoRicarica") == 4, str(_r11.get("dopoRicarica")))
+check("la chiave dell'avviso e' di pagina, non in localStorage",
+      not re.search(r"proposteAvvisate[^\n]*localStorage"
+                    r"|localStorage[^\n]*proposteAvvisate", js))
+
 print(f"\n{'='*60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)
