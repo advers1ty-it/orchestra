@@ -260,6 +260,37 @@ finally:
     os.chdir(vecchia)
     shutil.rmtree(cartella, ignore_errors=True)
 
+print("\n[6] Le note vecchie spariscono: resta solo l'ultima")
+
+cartella = repo_finto()
+vecchia = os.getcwd()
+try:
+    os.chdir(cartella)
+    for v in ("0.5.98", "0.5.99"):
+        with open(os.path.join(cartella, f"release-notes-v{v}.md"), "w",
+                  encoding="utf-8") as f:
+            f.write(f"# v{v} — vecchia\n")
+    git(cartella, "add", "-A")
+    git(cartella, "commit", "-m", "Note vecchie")
+    codice = rilascia.main(["0.5.100", "--senza-push", "--senza-release"])
+    check("la release riesce anche con le note vecchie in giro",
+          codice == 0, str(codice))
+    rimaste = sorted(n for n in os.listdir(cartella)
+                     if n.startswith("release-notes-v"))
+    check("resta solo la nota della versione nuova",
+          rimaste == ["release-notes-v0.5.100.md"], str(rimaste))
+    toccati = sorted(git(cartella, "show", "--name-only", "--format=").split())
+    check("le note vecchie escono nel commit della release",
+          "release-notes-v0.5.98.md" in toccati
+          and "release-notes-v0.5.99.md" in toccati, str(toccati))
+    check("l'albero resta pulito",
+          git(cartella, "status", "--porcelain",
+              "--untracked-files=no") == "",
+          git(cartella, "status", "--porcelain", "--untracked-files=no"))
+finally:
+    os.chdir(vecchia)
+    shutil.rmtree(cartella, ignore_errors=True)
+
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("falliti:", FAIL)

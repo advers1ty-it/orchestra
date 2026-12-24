@@ -112,6 +112,40 @@ def titolo_da_note(testo: str) -> str:
     return ""
 
 
+def note_vecchie(root: str, ver: str) -> list[str]:
+    """Le note di release di versioni diverse da quella che si pubblica.
+
+    Le note sono il testo della release: su GitHub restano, nel repository
+    sarebbero solo copie vecchie che nessuno rilegge. Si tiene l'ultima,
+    quella che si sta pubblicando.
+    """
+    tenuta = f"release-notes-v{ver}.md"
+    fuori = []
+    for nome in sorted(os.listdir(root)):
+        if not (nome.startswith("release-notes-v") and nome.endswith(".md")):
+            continue
+        if nome == tenuta:
+            continue
+        if os.path.isfile(os.path.join(root, nome)):
+            fuori.append(nome)
+    return fuori
+
+
+def pulisci_note_vecchie(root: str, ver: str) -> list[str]:
+    """Toglie dal disco e dall'indice git le note delle versioni passate."""
+    rimosse = []
+    for nome in note_vecchie(root, ver):
+        percorso = os.path.join(root, nome)
+        esegui(["git", "rm", "--quiet", "--ignore-unmatch", nome], root)
+        if os.path.isfile(percorso):
+            try:
+                os.remove(percorso)
+            except OSError:
+                continue
+        rimosse.append(nome)
+    return rimosse
+
+
 def _pulisci_corpo(corpo: str) -> str:
     """Toglie le righe di attribuzione dai messaggi dei commit."""
     tenute = []
@@ -306,6 +340,10 @@ def main(argv: list[str] | None = None) -> int:
     if not titolo:
         raise ErroreRelease("non riesco a ricavare un titolo: passa --titolo")
 
+    rimosse = pulisci_note_vecchie(root, ver)
+    if rimosse:
+        print(f"[3/7] note vecchie tolte: {len(rimosse)}")
+
     git(root, "add", "orchestra/__init__.py",
         os.path.relpath(note, root))
     git(root, "commit", "-m", f"Versione {ver}: {titolo}.")
@@ -371,6 +409,10 @@ def _prova(root: str, a: argparse.Namespace) -> int:
               f"da {len(voci)} commit dopo {ultimo or 'nessun tag'}")
         for _h, oggetto, _c in voci:
             print(f"  - {oggetto}")
+    vecchie = note_vecchie(root, ver)
+    if vecchie:
+        print(f"note vecchie da togliere: {len(vecchie)} "
+              f"({', '.join(vecchie[:3])}{'...' if len(vecchie) > 3 else ''})")
     try:
         controlla(root, ver, a.ramo, remoto=not (a.senza_push
                                                  or a.senza_release))
