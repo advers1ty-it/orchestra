@@ -418,6 +418,11 @@ function setBusy(v) {
   // Il pallino e' sempre li': verde a riposo, giallo mentre lavora.
   const chatForm = document.getElementById("chat-form");
   if (chatForm) chatForm.hidden = v;
+  // Il `.row` e' il riquadro che disegna bordo e sfondo del campo: nascondere
+  // solo il form lascia una striscia vuota sopra la barra guida, che sembra
+  // un input fantasma. Si spegne insieme a lui.
+  const chatRow = document.getElementById("chat-row");
+  if (chatRow) chatRow.hidden = v;
   if (steerBar) steerBar.hidden = !v;
   if (steerStop) steerStop.disabled = !v;
   // Il cursore va nella barra "steer" quando parte il turno, non a ogni

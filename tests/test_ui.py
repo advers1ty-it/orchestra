@@ -376,7 +376,9 @@ try {
   out.busyInputDisabled = mk("input").disabled;
   out.busySendDisabled = mk("btn-send").disabled;
   out.busyCancelEnabled = !mk("btn-cancel").disabled;
+  out.busyRowHidden = mk("chat-row").hidden === true;
   setBusy(false);
+  out.idleRowVisible = mk("chat-row").hidden === false;
   out.idleInputEnabled = !mk("input").disabled;
   out.idleDot = mk("dot").className;
 
@@ -823,6 +825,13 @@ check("stato vuoto mostra n/d", res.get("empty") == "n/d", repr(res.get("empty")
 check("occupato disabilita l'input", res.get("busyInputDisabled") is True)
 check("occupato disabilita l'invio", res.get("busySendDisabled") is True)
 check("occupato abilita annulla", res.get("busyCancelEnabled") is True)
+# Il riquadro che disegna il bordo del campo resta anche col form nascosto:
+# senza spegnerlo, sopra la barra guida appare una striscia vuota che
+# sembra un input fantasma.
+check("occupato nasconde il riquadro del campo",
+      res.get("busyRowHidden") is True, str(res.get("busyRowHidden")))
+check("libero riporta il riquadro del campo",
+      res.get("idleRowVisible") is True, str(res.get("idleRowVisible")))
 check("libero riabilita l'input", res.get("idleInputEnabled") is True)
 check("pallino verde da libero", "ok" in res.get("idleDot", ""), res.get("idleDot", ""))
 check("non pronto tiene l'input chiuso", res.get("notReadyInput") is True)

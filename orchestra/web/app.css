@@ -615,7 +615,7 @@ header select:disabled, header .mp-btn:disabled {
   .chat-form { display: contents; }
   /* L'attributo hidden deve vincere sui display qui sopra: senza,
      la barra guida resta visibile da ferma e il form chat da occupato. */
-  #chat-form[hidden], #steer-bar[hidden] { display: none !important; }
+  #chat-form[hidden], #steer-bar[hidden], #chat-row[hidden] { display: none !important; }
   .steer-bar {
   display: flex;
   align-items: flex-end;
