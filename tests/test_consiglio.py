@@ -90,6 +90,7 @@ class ProviderFinto:
     def __init__(self, ruin_seat: str = ""):
         self.chiamate: list[str] = []
         self.ruin_seat = ruin_seat
+        self.tetti: list[int] = []
 
     # -- le cinque risposte che il consiglio chiede -----------------------
 
@@ -199,6 +200,7 @@ class ProviderFinto:
     def chat(self, messages, tools=None, **kwargs):  # noqa: ANN001
         testo = "\n".join(getattr(m, "content", "") or "" for m in messages)
         self.chiamate.append(testo)
+        self.tetti.append(kwargs.get("max_tokens"))
         # L'ordine conta: il prompt del verdict contiene la draft (e quindi
         # "cheapest_test"), quindi il verdict va riconosciuto prima.
         if "CONSIGLIA IL TAVOLO" in testo:
@@ -385,6 +387,29 @@ prov_file = json.load(open(os.path.join(cartella, "provider.json"),
 check("e scritto accanto alla sessione, col modello",
       prov_file.get("provider") == "finto" and prov_file.get("model") == "finto-1",
       str(prov_file))
+
+print("\n[13] il verdetto dice quanto e' vicino alla soglia e quanto e' costato")
+verdetto = esito1.get("verdict", "")
+bm = (esito1.get("scoring") or {}).get("band_margin") or {}
+check("il verdetto dichiara il margine di banda",
+      "## Margine di banda" in verdetto and "Vicino a" in verdetto,
+      verdetto[-300:])
+check("il margine porta la soglia piu' vicina e il valore",
+      bm.get("soglia") in (4.5, 6.0, 7.5)
+      and isinstance(bm.get("margine"), (int, float)), str(bm))
+check("il verdetto dichiara quanto e' costato",
+      "## Uso" in verdetto and "chiamate al modello" in verdetto,
+      verdetto[-300:])
+uso = esito1.get("uso") or {}
+check("l'uso conta le chiamate e i token",
+      uso.get("chiamate", 0) > 0 and "token" in uso, str(uso))
+vj = json.load(open(os.path.join(esito1["session_dir"], "verdict.json"),
+                    encoding="utf-8"))
+check("verdict.json porta margine e uso",
+      "band_margin" in vj and "uso" in vj, str(list(vj)[-6:]))
+check("i tetti sono quelli nuovi: seat 1200, verdict 5000",
+      max(prov1.tetti or [0]) >= 5000 and min(prov1.tetti or [0]) >= 600,
+      str(sorted(set(prov1.tetti))))
 
 print("\n" + "=" * 62)
 print(f"PASS {len(PASS)}  FAIL {len(FAIL)}")

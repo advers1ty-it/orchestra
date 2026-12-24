@@ -260,13 +260,31 @@ def _extract_json(text: str) -> dict[str, Any] | None:
         return None
 
 
-def _ask(provider, system_prompt, user_prompt, max_tokens=900, temp=0.7, max_iterations=2):
+class _Uso:
+    """Quanto e' costato un consiglio: chiamate al modello e token."""
+
+    def __init__(self):
+        self.chiamate = 0
+        self.token = 0
+
+    def aggiungi(self, stato) -> None:
+        self.chiamate += 1
+        try:
+            self.token += int(getattr(stato, 'total_tokens', 0) or 0)
+        except (TypeError, ValueError):
+            pass
+
+
+def _ask(provider, system_prompt, user_prompt, max_tokens=900, temp=0.7,
+         max_iterations=2, uso=None):
     from .agent import Agent, LoopConfig
     from .types import ToolRegistry
     agent = Agent(provider, ToolRegistry(), system_prompt,
                   LoopConfig(max_iterations=max_iterations, max_tokens=max_tokens, temperature=temp))
     try:
         stato = agent.run(user_prompt)
+        if uso is not None:
+            uso.aggiungi(stato)
         msgs = getattr(stato, 'messages', []) or []
         for m in reversed(msgs):
             if getattr(m, 'role', '') == 'assistant':
@@ -278,10 +296,12 @@ def _ask(provider, system_prompt, user_prompt, max_tokens=900, temp=0.7, max_ite
     return ''
 
 
-def _ask_verdict(provider, system_prompt, user_prompt, max_tokens=3000, temp=0.5):
+def _ask_verdict(provider, system_prompt, user_prompt, max_tokens=5000, temp=0.5,
+                 uso=None):
     """Genera il verdict con continuazione automatica se troncato, e garantisce
     la presenza della sezione Glossario."""
-    text = _ask(provider, system_prompt, user_prompt, max_tokens=max_tokens, temp=temp)
+    text = _ask(provider, system_prompt, user_prompt, max_tokens=max_tokens,
+                temp=temp, uso=uso)
     if not text or text.startswith('[errore'):
         return text
 
@@ -310,7 +330,7 @@ def _ask_verdict(provider, system_prompt, user_prompt, max_tokens=3000, temp=0.5
             'una riga ciascuno in italiano semplice).\n\n'
             'Testo già scritto (coda):\n' + text[-1200:]
         )
-        add = _ask(provider, system_prompt, cont_prompt, max_tokens=max_tokens, temp=temp, max_iterations=1)
+        add = _ask(provider, system_prompt, cont_prompt, max_tokens=max_tokens, temp=temp, max_iterations=1, uso=uso)
         if not add or add.startswith('[errore') or add.strip() == text.strip():
             break
         # evita sovrapposizione: se add ripete la coda, taglia
@@ -331,7 +351,7 @@ def _ask_verdict(provider, system_prompt, user_prompt, max_tokens=3000, temp=0.5
             'ciascuno in italiano semplice. Solo markdown, niente altro.\n\n'
             + text[:3000]
         )
-        gloss = _ask(provider, system_prompt, gloss_prompt, max_tokens=600, temp=0.4, max_iterations=1)
+        gloss = _ask(provider, system_prompt, gloss_prompt, max_tokens=600, temp=0.4, max_iterations=1, uso=uso)
         if gloss and not gloss.startswith('[errore'):
             text = text.rstrip() + '\n\n' + gloss.strip()
 
@@ -548,6 +568,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
     from .agent import Agent, LoopConfig
     from .types import ToolRegistry
 
+    uso = _Uso()
     decision = (decision or '').strip()
     if not decision:
         raise ValueError('decisione vuota')
@@ -597,7 +618,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         f'Seat al tavolo (key: pilastro):\n' + '\n'.join(f'{k}: {key2seat[k]["pillar"]}' for k in seats) + '\n\n'
         'Rispondi solo JSON.'
     )
-    chair0_text = _ask(provider, CHAIR_SYSTEM, chair0_prompt, max_tokens=1200, temp=0.4)
+    chair0_text = _ask(provider, CHAIR_SYSTEM, chair0_prompt, max_tokens=2000, temp=0.4, uso=uso)
     parsed0 = _extract_json(chair0_text) or {}
     options = parsed0.get('options') or [{'id': 'A', 'label': 'Fare'}, {'id': 'B', 'label': 'Non fare'}]
     # normalizza ids
@@ -650,12 +671,13 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
     round_texts = {}
     cards_by_round = {}
 
-    def ask_seat(key, prompt, max_tokens=700):
+    def ask_seat(key, prompt, max_tokens=1200):
         sp = advisor_system_prompt(key)
         agent = Agent(provider, ToolRegistry(), sp,
                       LoopConfig(max_iterations=3, max_tokens=max_tokens, temperature=0.7))
         try:
             stato = agent.run(prompt)
+            uso.aggiungi(stato)
             out = _risposta_finale(stato)
             if not out:
                 msgs = getattr(stato, 'messages', []) or []
@@ -717,7 +739,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         f'Round 1 cards:\n{r1_md}\n\n'
         'Rispondi solo JSON.'
     )
-    cruxes_text = _ask(provider, CHAIR_SYSTEM, cruxes_prompt, max_tokens=1200, temp=0.4)
+    cruxes_text = _ask(provider, CHAIR_SYSTEM, cruxes_prompt, max_tokens=2000, temp=0.4, uso=uso)
     cruxes = _extract_json(cruxes_text) or {'cruxes': [], 'unanimous': False, 'note': ''}
     with open(os.path.join(session_dir, 'cruxes.json'), 'w', encoding='utf-8') as f:
         json.dump(cruxes, f, ensure_ascii=False, indent=2)
@@ -786,7 +808,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         f'Ultimo round:\n{last_md}\n\n'
         'Rispondi solo JSON.'
     )
-    draft_text = _ask(provider, CHAIR_SYSTEM, draft_prompt, max_tokens=1200, temp=0.4)
+    draft_text = _ask(provider, CHAIR_SYSTEM, draft_prompt, max_tokens=2000, temp=0.4, uso=uso)
     draft = _extract_json(draft_text) or {'option': option_ids[0], 'label': 'GO WITH CONDITIONS',
                                          'recommendation': '', 'conditions': [], 'next_steps': [],
                                          'cheapest_test': '', 'kill_criteria': ''}
@@ -830,7 +852,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
                 f'ONE LINE FOR THE FOUNDER: ...\n'
             )
             _emit(on_event, 'seat_start', round=r, seat=key, name=seat['short'])
-            text = ask_seat(key, prompt, max_tokens=400)
+            text = ask_seat(key, prompt, max_tokens=800)
             cards[key] = text
             _emit(on_event, 'seat_done', round=r, seat=key, name=seat['short'], text=text)
         round_texts[r] = '\n\n'.join(f'## {key2seat[k]["short"]}\n{cards[k]}' for k in seats)
@@ -951,6 +973,22 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         band = 'GO WITH CONDITIONS'
         override_note = (override_note + ' ').strip() + ' One-way door cap: spread alto, test economico come precondizione.'
 
+    # Quanto e' lontano il punteggio dalla soglia di banda piu' vicina: un
+    # verdetto a 0,2 punti da 6,0 non e' un verdetto fermo. Se il margine
+    # sta dentro il peso di un solo seat, un seat che si sposta di un punto
+    # puo' cambiare fascia, e il verdetto lo dice.
+    soglie = (4.5, 6.0, 7.5)
+    soglia_vicina = min(soglie, key=lambda s: abs(rec_score - s))
+    margine = round(abs(rec_score - soglia_vicina), 2)
+    salto = (max((weights[k]['weight'] for k in seats), default=0) / total_w
+             if total_w else 0.0)
+    vicino = margine <= salto
+    margine_nota = (
+        f'Vicino a {soglia_vicina:.1f}: margine {margine:.2f}'
+        + (" — un seat che si sposta di un punto puo' cambiare fascia (close)"
+           if vicino else '')
+    )
+
     # confidence
     confs = [seat_data[k]['confidence'] for k in seats if seat_data[k]['confidence'] is not None]
     avg_conf = (sum(confs) / len(confs)) if confs else 5.0
@@ -1026,6 +1064,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         f'Punteggi opzione (pesati): {option_weighted}\n'
         f'Raccomandata: {recommended_id} ({rec_score})\n'
         f'Band: {band}\n'
+        f'Margine di banda: {margine_nota}\n'
         f'Spread: {spread}  Confidence: {council_conf}/10\n'
         f'Resolution support: {res_support}\n'
         f'Vote: endorse {votes["endorse"]}, amend {votes["amend"]}, dissent {votes["dissent"]}\n'
@@ -1060,7 +1099,7 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         f'Round files:\n{all_rounds_md}\n\n'
         'Scrivi il verdict.md completo. Solo markdown, niente altro.'
     )
-    verdict_text = _ask_verdict(provider, CHAIR_SYSTEM, verdict_prompt, max_tokens=3000, temp=0.5)
+    verdict_text = _ask_verdict(provider, CHAIR_SYSTEM, verdict_prompt, max_tokens=5000, temp=0.5, uso=uso)
     if not verdict_text or verdict_text.startswith('[errore'):
         verdict_text = '# Verdict\n\n' + scoring_summary
 
@@ -1076,6 +1115,10 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         for c in mancanti[:8]:
             blocco_cit += (f'\n- **{c["seat"]}** ({c["fonte"]}): '
                            f'«{c["citazione"][:160]}» non compare nel cervello')
+    blocco_cit = blocco_cit + (
+        f'\n\n## Margine di banda\n\n- {margine_nota}.\n'
+        f'\n## Uso\n\n- {uso.chiamate} chiamate al modello, '
+        f'{uso.token} token in tutto.\n')
     fine = verdict_text.rfind('\n---')
     if fine > 0:
         verdict_text = verdict_text[:fine] + blocco_cit + verdict_text[fine:]
@@ -1101,6 +1144,9 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
         'revisit': '',
         'override_note': override_note,
         'citazioni': {'controllate': len(citazioni), 'non_trovate': len(mancanti)},
+        'band_margin': {'soglia': soglia_vicina, 'margine': margine,
+                        'vicino': vicino},
+        'uso': {'chiamate': uso.chiamate, 'token': uso.token},
     }
     with open(os.path.join(session_dir, 'verdict.json'), 'w', encoding='utf-8') as f:
         json.dump(verdict_json, f, ensure_ascii=False, indent=2)
@@ -1129,6 +1175,9 @@ def run_council(decision, seats=None, rounds=3, provider=None, base_dir=None, on
             'resolution_support': res_support,
             'votes': votes,
             'override_note': override_note,
+            'band_margin': {'soglia': soglia_vicina, 'margine': margine,
+                            'vicino': vicino},
         },
+        'uso': {'chiamate': uso.chiamate, 'token': uso.token},
         'seat_data': seat_data,
     }
