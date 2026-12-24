@@ -2588,6 +2588,27 @@ input[type="number"]:focus {
   border-color: var(--accent-dim);
 }
 
+/* Capacita' in sidebar: ogni proposta e' nome, descrizione e tre pulsanti
+   piccoli; cosi' la decisione si prende senza aprire il modale. */
+.side-blocco { margin-bottom: 10px; }
+.side-blocco-titolo {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted, #999);
+  margin: 4px 0;
+}
+.side-skill-proposta {
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}
+.side-skill-nome { font-size: 12px; font-weight: 600; }
+.side-skill-proposta .small { margin-top: 2px; }
+.side-skill-azioni { display: flex; gap: 4px; margin-top: 6px; }
+.side-skill-btn { font-size: 10.5px; padding: 2px 7px; cursor: pointer; }
+
 /* Solo le liste assorbono lo schiacciamento. */
 #sidebar > :not(ul):not(.side-sez):not(.side-corpo),
 .side-sez > :not(ul):not(.side-mem-elenco) {

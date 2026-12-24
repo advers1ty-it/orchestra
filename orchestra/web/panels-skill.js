@@ -30,11 +30,64 @@ async function caricaSkill() {
         cestino: d.cestino || [],
       };
       disegnaSkill();
+      disegnaSideSkill();
     }
   } catch (e) {
     // Le skill non sono un requisito.
     const r = $("skill-riepilogo");
     if (r) r.textContent = "non raggiungibile: " + (e.message || e);
+  }
+}
+
+// La sidebar Capacita': le proposte da accettare (con i due pulsanti) e il
+// conteggio delle skill attive. Il catalogo resta nel modale: qui c'e' solo
+// quello che chiede una decisione.
+function disegnaSideSkill() {
+  const box = $("side-skill-proposte");
+  const att = $("side-skill-attive");
+  if (!box && !att) return;
+  const proposte = (skillDati && skillDati.proposte) || [];
+  if (box) {
+    box.replaceChildren();
+    box.appendChild(el("div", "side-blocco-titolo",
+                       "Da accettare (" + proposte.length + ")"));
+    if (!proposte.length) {
+      box.appendChild(el("div", "small dim", "Nessuna proposta in attesa."));
+    }
+    for (const s of proposte) {
+      const riga = el("div", "side-skill-proposta");
+      riga.appendChild(el("div", "side-skill-nome", s.nome || "(senza nome)"));
+      if (s.descrizione) riga.appendChild(el("div", "small dim", s.descrizione));
+      const azioni = el("div", "side-skill-azioni");
+      const apri = el("button", "ghost side-skill-btn", "Apri");
+      apri.type = "button";
+      apri.title = "Leggi la procedura e le prove prima di decidere";
+      apri.addEventListener("click", () => skillApri(s));
+      const tieni = el("button", "primary side-skill-btn", "Tieni");
+      tieni.type = "button";
+      tieni.title = "Accetta: entra nel prompt quando il compito le somiglia";
+      tieni.addEventListener("click", () => skillConferma(s.nome));
+      const scarta = el("button", "ghost side-skill-btn", "Scarta");
+      scarta.type = "button";
+      scarta.title = "Non serve: va nel cestino e non te la ripropongo";
+      scarta.addEventListener("click", () => skillScarta(s.nome));
+      azioni.appendChild(apri);
+      azioni.appendChild(tieni);
+      azioni.appendChild(scarta);
+      riga.appendChild(azioni);
+      box.appendChild(riga);
+    }
+  }
+  if (att) {
+    att.replaceChildren();
+    att.appendChild(el("div", "side-blocco-titolo", "Attive"));
+    const sc = (skillDati && skillDati.scaricate) || [];
+    const base = sc.filter((s) => s.origine === "base").length;
+    const scaricate = sc.length - base;
+    const gen = ((skillDati && skillDati.generate) || []).length;
+    att.appendChild(el("div", "small dim",
+      "base " + base + " · scaricate " + scaricate +
+      " · generate " + gen));
   }
 }
 
@@ -195,6 +248,7 @@ function aggiornaDa(elenco, cestino) {
   skillDati.nel_prompt_max = elenco.nel_prompt_max || 0;
   skillDati.cestino = cestino || [];
   disegnaSkill();
+  disegnaSideSkill();
 }
 
 async function skillRipristina(nome) {

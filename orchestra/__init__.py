@@ -14,6 +14,18 @@ try:
 except Exception:
     _migrati = []
 
+# Le skill personali (scaricate, generate, cestino) stavano nella cartella
+# del codice e ora vivono nella cartella dati dell'istanza. La copia va
+# fatta a ogni avvio finche' non e' riuscita: senza, chi aggiorna smette
+# di vedere le skill che aveva, pur essendo ancora sul disco (e' successo:
+# la funzione c'era ma nessuno la chiamava). Con ORCHESTRA_HOME la copia
+# automatica non parte, per scelta: quella cartella e' di un'altra istanza.
+try:
+    from .skills import migra_skill_da_vecchio
+    _skill_migrate = migra_skill_da_vecchio()
+except Exception:  # noqa: BLE001 - una copia mancata non deve fermare l'avvio
+    _skill_migrate = []
+
 
 from .types import (
     LLMResponse,

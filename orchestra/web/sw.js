@@ -1,6 +1,6 @@
 /* Service worker: shell offline/PWA. HTML/JS network-first, asset statici
    cache-first; il nome della cache porta il digest calcolato dai test. */
-const CACHE = "orchestra-shell-c6e11d56";
+const CACHE = "orchestra-shell-7b471e6e";
 const SHELL = ["/", "/app.css", "/app.js", "/icon.svg", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

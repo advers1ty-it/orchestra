@@ -299,6 +299,40 @@ check("con ORCHESTRA_HOME l'import NON copia le vecchie skill",
 check("e l'originale resta nella cartella del codice di prova",
       os.path.isfile(p_old), p_old)
 
+# L'import di Orchestra senza ORCHESTRA_HOME e' l'avvio di una normale
+# installazione: qui la copia deve partire da sola, altrimenti le skill
+# personali lasciate nella cartella del codice non si vedono piu'.
+vecchia4 = os.path.join(TMP, "codice-avvio-normale", "skills")
+p_old4 = os.path.join(vecchia4, "scaricate", "avvio-normale", "SKILL.md")
+os.makedirs(os.path.dirname(p_old4), exist_ok=True)
+with open(p_old4, "w", encoding="utf-8") as f:
+    f.write("---\nname: avvio-normale\n---\nProva.\n")
+finta_casa = os.path.join(TMP, "casa-finta")
+os.makedirs(os.path.join(finta_casa, "local"), exist_ok=True)
+os.makedirs(os.path.join(finta_casa, "home"), exist_ok=True)
+env4 = dict(os.environ)
+env4.pop("ORCHESTRA_HOME", None)
+env4["ORCHESTRA_SKILLS"] = vecchia4
+env4["PYTHONPATH"] = ROOT + os.pathsep + env4.get("PYTHONPATH", "")
+env4["LOCALAPPDATA"] = os.path.join(finta_casa, "local")
+env4["HOME"] = os.path.join(finta_casa, "home")
+env4["USERPROFILE"] = os.path.join(finta_casa, "home")
+r4 = subprocess.run([sys.executable, "-c", "import orchestra"],
+                    cwd=ROOT, env=env4, capture_output=True, text=True,
+                    timeout=60)
+check("l'import di Orchestra senza ORCHESTRA_HOME parte",
+      r4.returncode == 0, r4.stderr[-300:])
+_trovati = []
+for _r, _d, _f in os.walk(finta_casa):
+    if os.path.basename(_r) == "avvio-normale" and "SKILL.md" in _f:
+        _trovati.append(os.path.join(_r, "SKILL.md"))
+check("l'import di Orchestra copia da solo le vecchie skill nella cartella dati",
+      len(_trovati) == 1 and os.path.normcase(_trovati[0]).startswith(
+          os.path.normcase(finta_casa) + os.sep),
+      str(_trovati))
+check("e l'originale resta dov'e' (copia, non spostamento)",
+      os.path.isfile(p_old4), p_old4)
+
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)

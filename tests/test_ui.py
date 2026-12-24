@@ -1262,6 +1262,83 @@ check("la chiave dell'avviso e' di pagina, non in localStorage",
       not re.search(r"proposteAvvisate[^\n]*localStorage"
                     r"|localStorage[^\n]*proposteAvvisate", js))
 
+# ----------------------------------------------------------------------
+# PROBE12: la sidebar Capacita' mostra le proposte con i pulsanti
+# ----------------------------------------------------------------------
+_probe_side_skill = r"""
+const R = {};
+(async () => {
+ try {
+  await new Promise(r => setTimeout(r, 50));
+  const calls = [];
+  const elenco = {
+    lista_proposte: [{ nome: "procedura-x", descrizione: "fa una cosa",
+                       prove: 2, con_prove: true, percorso: "p.md" }],
+    lista_scaricate: [{ nome: "base-1", origine: "base" },
+                      { nome: "sc-1", origine: "scaricata" }],
+    lista_generate: [{ nome: "gen-1" }],
+    categorie: [], totale: 4, scaricate: 2, generate: 1, proposte: 1,
+    nel_prompt_max: 3, cestino: [],
+  };
+  globalThis.fetch = async (url, opts) => {
+    calls.push(((opts && opts.method) || "GET") + " " + url +
+               (opts && opts.body ? " " + JSON.parse(opts.body).azione : ""));
+    if (url === "/api/skill") {
+      const b = JSON.parse(opts.body);
+      if (b.azione === "elenca") return { ok:true, status:200, json: async () => elenco };
+      return { ok:true, status:200, json: async () => ({
+        ok: true, elenco: { ...elenco, lista_proposte: [] } }) };
+    }
+    return { ok:true, status:200, json: async () => ({}) };
+  };
+  await caricaSkill();
+  const box = document.getElementById("side-skill-proposte");
+  R.testo = box.textContent;
+  const bottoni = box.querySelectorAll(".side-skill-btn");
+  R.bottoni = bottoni.map(b => b.textContent).join("|");
+  R.attive = document.getElementById("side-skill-attive").textContent;
+  const tieni = bottoni.find(b => b.textContent === "Tieni");
+  if (tieni) tieni.click();
+  await new Promise(r => setTimeout(r, 30));
+  R.calls = calls;
+  R.dopoTesto = document.getElementById("side-skill-proposte").textContent;
+ } catch (e) { R.ERROR = e.message; }
+ console.log("PROBE12__" + JSON.stringify(R));
+})();
+"""
+_f5 = _tf.mktemp(suffix=".js")
+with open(_f5, "w", encoding="utf-8") as fh:
+    fh.write(harness + _ui_js + _probe_side_skill)
+_r5 = _sp.run(["node", _f5], capture_output=True, timeout=90)
+_r5_out = _r5.stdout.decode("utf-8", "replace")
+_r5_err = _r5.stderr.decode("utf-8", "replace")
+os.unlink(_f5)
+_r12 = {}
+_PREFIX12 = "PROBE12__"
+for _line in _r5_out.splitlines():
+    _i = _line.find(_PREFIX12)
+    if _i >= 0:
+        try:
+            _r12 = json.loads(_line[_i + len(_PREFIX12):])
+        except json.JSONDecodeError:
+            pass
+if not _r12 and _r5_err:
+    print(f"  [debug] stderr: {_r5_err[:300]}")
+check("la sidebar Capacita' elenca la proposta da accettare",
+      "procedura-x" in str(_r12.get("testo", "")),
+      repr(_r12.get("testo")) + " " + str(_r12.get("ERROR", "")))
+check("ogni proposta in sidebar ha Apri, Tieni e Scarta",
+      _r12.get("bottoni") == "Apri|Tieni|Scarta", repr(_r12.get("bottoni")))
+check("la sidebar conta le skill attive per origine",
+      "base 1" in str(_r12.get("attive", ""))
+      and "scaricate 1" in str(_r12.get("attive", ""))
+      and "generate 1" in str(_r12.get("attive", "")),
+      repr(_r12.get("attive")))
+check("Tieni dalla sidebar chiede la conferma al server",
+      any(c == "POST /api/skill conferma" for c in _r12.get("calls", []))
+      and "procedura-x" not in str(_r12.get("dopoTesto", "")),
+      str(_r12.get("calls")) + " dopo=" + repr(_r12.get("dopoTesto")))
+
 print(f"\n{'='*60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:
     print("FALLITI:", FAIL)
