@@ -101,9 +101,14 @@ check("e `delete_file` non ne ha un secondo se non il flag",
 # finisce". La regola dei nomi sta nel registro (`orchestra/tools/__init__.py`)
 # e si controlla in `test_tool_contratto.py`, sezione [4]: qui resta solo
 # quello che riguarda questi tre tool.
+# La descrizione deve dire che il diff non scrive niente, ma in una
+# forma qualsiasi: "read-only" e "writes nothing" dicono la stessa cosa,
+# e pretendere una frase esatta legherebbe il test a una formulazione
+# che nessun altro tool del repo usa.
+_descrizione = registry.get("compare_files").description.lower()
 check("compare_files non promette una destinazione",
       "destinazione" not in registry.get("compare_files").schema["properties"]
-      and "writes nothing" in registry.get("compare_files").description)
+      and ("read-only" in _descrizione or "writes nothing" in _descrizione))
 
 print("\n[2] move_file: rinomina")
 scrivi("uno.txt", "contenuto uno\n")
