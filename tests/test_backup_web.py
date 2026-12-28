@@ -357,6 +357,74 @@ def main() -> int:
               not _pid_vivo(_pid_corrente()))
         check("la cartella temporanea e' stata rimossa", _rimuovi_base(), BASE)
 
+    print("\n[5] Senza chiave l'app non e' pronta, ma il backup si carica")
+    # Su un'istanza nuova (nessuna chiave del provider) l'app non e' ready e
+    # ogni POST rispondeva 503: anche /api/backup/carica. Il pannello si
+    # apriva lo stesso (le GET non chiedono la sessione) e il caricamento no:
+    # chi installa Orchestra e vuole ripristinare il proprio archivio resta
+    # bloccato. Le rotte di backup sono manutenzione, non chiedono un modello.
+    base2 = tempfile.mkdtemp(prefix="orch-backup-web2-")
+    home2 = os.path.join(base2, "home")
+    progetto2 = os.path.join(base2, "progetto")
+    log2 = os.path.join(base2, "server.log")
+    pidfile2 = os.path.join(base2, "server.pid")
+    os.makedirs(home2, exist_ok=True)
+    os.makedirs(progetto2, exist_ok=True)
+    porta2 = _porta_libera()
+    with open(os.path.join(home2, ".env"), "w", encoding="utf-8") as f:
+        f.write("ORCHESTRA_PROVIDER=openrouter\n"
+                "ORCHESTRA_MODEL=prova/modello\n"
+                f"ORCHESTRA_PORT={porta2}\n"
+                f"ORCHESTRA_ROOT={progetto2}\n")
+    env2 = _env_server(porta2)
+    env2["ORCHESTRA_HOME"] = home2
+    env2["ORCHESTRA_ROOT"] = progetto2
+    env2["ORCHESTRA_TEST_PIDFILE"] = pidfile2
+    gestore2 = open(log2, "w", encoding="utf-8")
+    processo2 = subprocess.Popen(
+        [sys.executable, HELPER, str(porta2)],
+        cwd=ROOT, env=env2,
+        stdout=gestore2, stderr=subprocess.STDOUT, text=True,
+    )
+    try:
+        pronto2, errore2 = _attendi_avvio(porta2, processo2)
+        check("il server senza chiave parte lo stesso", pronto2, errore2)
+        if pronto2:
+            stato, stato_app = _json_http(porta2, "GET", "/api/state")
+            check("senza chiave l'app dichiara di non essere pronta",
+                  stato == 200 and stato_app.get("ready") is False,
+                  f"{stato} {stato_app}")
+            corpo_zip = locals().get("zip_originale") or b""
+            if not corpo_zip:
+                corpo_zip = b"PK\x05\x06" + b"\x00" * 18
+            stato, caricato = _json_http(
+                porta2, "POST",
+                "/api/backup/carica?" + urllib.parse.urlencode(
+                    {"profilo": home2, "nome": "senza-chiave.zip"}),
+                body=corpo_zip,
+                headers={"Content-Type": "application/zip"}, timeout=60.0)
+            check("carica zip senza chiave: non e' un 503",
+                  stato != 503, f"{stato} {caricato}")
+            check("carica zip senza chiave: 200 e archivio salvato",
+                  stato == 200 and caricato.get("ok") is True
+                  and os.path.isfile(str((caricato.get("archivio") or {})
+                                        .get("percorso") or "")),
+                  f"{stato} {caricato}")
+    finally:
+        try:
+            processo2.terminate()
+            processo2.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                processo2.kill()
+            except OSError:
+                pass
+        try:
+            gestore2.close()
+        except OSError:
+            pass
+        shutil.rmtree(base2, ignore_errors=True)
+
     print("\n" + "=" * 60)
     print(f"PASS {len(PASS)}  FAIL {len(FAIL)}")
     if FAIL:

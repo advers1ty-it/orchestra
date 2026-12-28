@@ -5921,6 +5921,12 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
                     "/api/lavori/riprova", "/api/lavori/annulla",
                     "/api/lavori/scarta", "/api/lavori/unisci",
                     "/api/aggiornamento/installa",
+                    # Backup e ripristino sono manutenzione: servono anche
+                    # su un'istanza senza chiave (app non ready), altrimenti
+                    # chi installa Orchestra e vuole ripristinare il proprio
+                    # archivio resta bloccato dal 503 "server non pronto".
+                    "/api/backup/carica", "/api/backup/crea",
+                    "/api/backup/ripristina",
                     "/api/remote/start",
                     "/api/remote/stop", "/api/remote/status",
                     "/api/remote/info"):
@@ -5935,11 +5941,12 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
             self._instrada(metodo, path, {}, s)
             return
         try:
-            # /api/allega riceve file in base64 dentro il JSON: solo li
-            # si permette un corpo grande. Su /api/send il tetto resta
-            # quello dei prompt, e gli allegati che vi arrivano hanno
-            # gia' passato i controlli.
-            body = self._body(per_allegato=(path == "/api/allega"))
+            # /api/allega e /api/messaggio ricevono file in base64
+            # dentro il JSON: solo li si permette un corpo grande. Su
+            # /api/send il tetto resta quello dei prompt, e gli allegati
+            # che vi arrivano hanno gia' passato i controlli.
+            body = self._body(per_allegato=(path in ("/api/allega",
+                                                     "/api/messaggio")))
         except ValueError as e:
             self._json({"error": str(e)}, 400)
             return

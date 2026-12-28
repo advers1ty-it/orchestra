@@ -23,7 +23,8 @@ os.environ.setdefault(
     "ORCHESTRA_ROOT", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from orchestra import piano, profili  # noqa: E402
-from orchestra.tools import default_registry, profilo_per_testo  # noqa: E402
+from orchestra.tools import (default_registry, profilo_per_testo,  # noqa: E402
+                             set_permission_gate)
 from orchestra.tools import computer as C  # noqa: E402
 
 PASS, FAIL = [], []
@@ -119,6 +120,71 @@ check("i tool desktop usano il gate 'computer'",
       {azione for azione, _ in permessi} == set(NOMI) | {"computer_click"},
       str(permessi))
 check("nessuna chiamata di sistema prima del permesso",
+      not chiamate_piattaforma, str(chiamate_piattaforma)[:300])
+
+print("\n[2b] Il gate della web UI arriva davvero a _consento")
+
+
+class _GateFinto:
+    def __init__(self) -> None:
+        self.chiamate: list[tuple[str, str, str]] = []
+
+    def chiedi_all_utente(self, percorso, azione, dettaglio="",
+                          richiesta_id=None, *, forza=False):
+        self.chiamate.append((percorso, azione, dettaglio))
+        return True
+
+
+finto = _GateFinto()
+set_permission_gate(finto)
+try:
+    esito = C._consento("computer_click", "click in (1,2)")
+    check("_consento consulta il gate impostato (non l'env)",
+          esito is True and bool(finto.chiamate)
+          and finto.chiamate[0][0] == "computer",
+          str(finto.chiamate))
+finally:
+    set_permission_gate(None)
+
+os.environ["ORCHESTRA_COMPUTER_USE"] = "1"
+try:
+    check("senza gate ORCHESTRA_COMPUTER_USE=1 concede",
+          C._consento("computer_click", "click in (1,2)") is True)
+finally:
+    os.environ.pop("ORCHESTRA_COMPUTER_USE", None)
+
+print("\n[2c] La domanda parte e, negata, il tool lo dice")
+
+
+class _GateCheChiede(_GateFinto):
+    """Il gate della web UI quando serve una conferma: registra la domanda
+    e risponde no, come l'utente che preme «Mai»."""
+
+    def chiedi_all_utente(self, percorso, azione, dettaglio="",
+                          richiesta_id=None, *, forza=False):
+        self.chiamate.append((percorso, azione, dettaglio))
+        return False
+
+
+C._run_pw = lambda script, timeout=30: (
+    chiamate_piattaforma.append(("pw", script)) or (0, "", ""))
+C._run_linux = lambda argv, timeout=30: (
+    chiamate_piattaforma.append(("linux", argv)) or (0, "", ""))
+gate_che_chiede = _GateCheChiede()
+set_permission_gate(gate_che_chiede)
+try:
+    esito = r.get("computer_click").handler(x=1, y=2)
+finally:
+    set_permission_gate(None)
+check("la domanda di permesso parte dal tool (gate consultato)",
+      len(gate_che_chiede.chiamate) == 1
+      and gate_che_chiede.chiamate[0][0] == "computer"
+      and gate_che_chiede.chiamate[0][1] == "computer_click"
+      and "click" in gate_che_chiede.chiamate[0][2],
+      str(gate_che_chiede.chiamate))
+check("negata, l'azione finisce su _NEGATO_HINT",
+      "Azione negata" in esito and C._NEGATO_HINT in esito, esito)
+check("negata: nessuna chiamata di sistema",
       not chiamate_piattaforma, str(chiamate_piattaforma)[:300])
 
 C._consento = lambda azione, dettagli: True

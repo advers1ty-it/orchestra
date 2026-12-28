@@ -201,6 +201,7 @@ try:
         check(f"messaggio rifiutato ({motivo}): 400", stato == 400,
               f"{stato} {d}")
 
+
     print("\n[3] GET /api/budget/residuo legge il budget dell'istanza")
     stato, d = _chiama(porta, "GET", "/api/budget/residuo", token="token-a")
     check("budget/residuo: 200", stato == 200, f"{stato} {d}")
@@ -216,6 +217,67 @@ try:
     stato, d = _chiama(porta, "GET", "/api/budget/residuo",
                        token="token-a", header="x-api-key")
     check("budget/residuo accetta X-API-Key", stato == 200, f"{stato} {d}")
+
+    print("\n[3b] Allegati con il messaggio: percorso o data URL")
+    import base64 as _b64
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    foto = os.path.join(BASE, "scontrino.png")
+    with open(foto, "wb") as f:
+        f.write(png)
+    stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "che vedi?",
+                             "allegati": [foto]})
+    check("allegato per percorso: 200 e l'immagine arriva",
+          stato == 200 and d.get("ok") is True
+          and d.get("risposta") == "eco: che vedi?"
+          and d.get("allegati", [{}])[0].get("kind") == "image"
+          and d.get("allegati", [{}])[0].get("immagini") == 1
+          and d.get("token", 0) > 0,
+          f"{stato} {d}")
+
+    data_url = "data:image/png;base64," + _b64.b64encode(png).decode("ascii")
+    stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "e questa?",
+                             "allegati": [{"nome": "foto.png",
+                                           "data_url": data_url}]})
+    check("allegato per data URL: 200",
+          stato == 200 and d.get("allegati", [{}])[0].get("nome") == "foto.png",
+          f"{stato} {d}")
+
+    stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                       body={"allegati": [foto]})
+    check("solo allegato, senza testo: 200",
+          stato == 200 and d.get("risposta") == "eco:", f"{stato} {d}")
+
+    stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "ciao",
+                             "allegati": [os.path.join(BASE, "manca.png")]})
+    check("percorso inesistente: 400 e 'file non trovato'",
+          stato == 400 and "file non trovato" in d.get("error", ""),
+          f"{stato} {d}")
+
+    stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "ciao",
+                             "allegati": [{"nome": "x.png",
+                                           "data_url": "data:image/png;base64,@@@"}]})
+    check("base64 storto: 400", stato == 400 and "base64" in d.get("error", ""),
+          f"{stato} {d}")
+
+    stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "ciao", "allegati": 42})
+    check("allegati non lista: 400",
+          stato == 400 and "lista" in d.get("error", ""), f"{stato} {d}")
+
+    originale = app.modello_legge_immagini
+    app.modello_legge_immagini = lambda sess=None: False  # noqa: ARG005  # firma della sessione
+    try:
+        stato, d = _chiama(porta, "POST", "/api/messaggio", token="token-a",
+                           body={"messaggio": "guarda", "allegati": [foto]})
+        check("modello senza visione: 400 serve_visione",
+              stato == 400 and d.get("serve_visione") is True,
+              f"{stato} {d}")
+    finally:
+        app.modello_legge_immagini = originale
 
     print("\n[4] Sessione occupata e tempo scaduto")
     prov.delay = 0.5

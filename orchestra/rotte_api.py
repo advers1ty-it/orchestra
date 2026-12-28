@@ -51,6 +51,68 @@ def _testo_messaggio(body: dict[str, Any]) -> str:
     return ""
 
 
+def _allegati_messaggio(body: dict[str, Any]) -> tuple[list, str]:
+    """Gli allegati di /api/messaggio: percorsi di file o data URL.
+
+    Un programma esterno non ha il registro degli allegati del browser:
+    manda il file per nome (percorso sul disco) oppure in base64. Il
+    percorso si legge qui, il data URL si decodifica qui; poi la stessa
+    validazione della chat (`allega`): firma del file, PDF con testo
+    letto come testo, tetto di 12 MB.
+    """
+    import base64
+    import os
+
+    from .attachments import LIMITE_MB, allega
+
+    voci = body.get("allegati")
+    if voci is None:
+        return [], ""
+    if isinstance(voci, str):
+        voci = [voci]
+    if not isinstance(voci, list):
+        return [], "'allegati' deve essere una lista"
+    fuori: list = []
+    for voce in voci:
+        if isinstance(voce, str):
+            voce = ({"nome": "allegato", "data_url": voce}
+                    if voce.startswith("data:") else {"percorso": voce})
+        if not isinstance(voce, dict):
+            return [], "allegato non valido"
+        nome = str(voce.get("nome") or "").strip()
+        percorso = str(voce.get("percorso") or voce.get("path") or "")
+        url = str(voce.get("data_url") or "")
+        grezzo = b""
+        if percorso:
+            nome = nome or os.path.basename(percorso) or "allegato"
+            if not os.path.isfile(percorso):
+                return [], f"{nome}: file non trovato"
+            try:
+                with open(percorso, "rb") as f:
+                    grezzo = f.read(LIMITE_MB * 1024 * 1024 + 1)
+            except OSError as e:
+                return [], f"{nome}: non riesco a leggerlo ({e})"
+        elif url:
+            nome = nome or "allegato"
+            if "," not in url or not url.startswith("data:"):
+                return [], f"{nome}: allegato malformato"
+            try:
+                grezzo = base64.b64decode(url.split(",", 1)[1],
+                                          validate=True)
+            except Exception:  # noqa: BLE001  # base64 non decodificabile
+                return [], f"{nome}: base64 non valido"
+        else:
+            return [], f"{nome or 'allegato'}: serve 'percorso' o 'data_url'"
+        if len(grezzo) > LIMITE_MB * 1024 * 1024:
+            return [], (f"{nome}: troppo grande, il limite e' "
+                        f"{LIMITE_MB} MB")
+        try:
+            fuori.append(allega(nome, grezzo))
+        except ValueError as e:   # AttachmentError
+            return [], str(e)
+    return fuori, ""
+
+
 def _timeout_messaggio(body: dict[str, Any]) -> float:
     valore = body.get("timeout_secondi")
     if valore is None:
@@ -99,8 +161,30 @@ class RotteApi:
             return
         body = body if isinstance(body, dict) else {}
         testo = _testo_messaggio(body)
-        if not testo:
+        allegati, problema = _allegati_messaggio(body)
+        if problema:
+            self._json({"error": problema}, 400)
+            return
+        if not testo and not allegati:
             self._json({"error": "messaggio vuoto"}, 400)
+            return
+        if any(a.immagini for a in allegati) \
+                and self.app.modello_legge_immagini(s) is False:
+            modello = s.modello_in_uso()
+            servizio = self.app.provider_in_uso(s)
+            smentita = self.app.vista_smentita(s)
+            if smentita:
+                difetto = (f"{modello}: la scheda dice che legge le "
+                           f"immagini, ma {smentita}.")
+            else:
+                difetto = f"{modello} non legge le immagini."
+            self._json({
+                "error": f"{difetto} "
+                         f"{self.app.consiglio_visione(servizio)} "
+                         "Se non ti serve guardarla, allega un file "
+                         "di testo.",
+                "serve_visione": True,
+            }, 400)
             return
         try:
             timeout = _timeout_messaggio(body)
@@ -108,7 +192,7 @@ class RotteApi:
             self._json({"error": str(e)}, 400)
             return
         prima = len((s.snapshot() or {}).get("messages") or [])
-        if not s.send(testo):
+        if not s.send(testo, allegati or None):
             self._json({"error": ERRORE_OCCUPATO, "busy": True}, 409)
             return
         if not s.wait(timeout=timeout):
@@ -132,13 +216,20 @@ class RotteApi:
             }, 502)
             return
         provider = getattr(getattr(s, "agent", None), "provider", None)
-        self._json({
+        esito = {
             "ok": True,
             "risposta": risposta,
             "modello": s.modello_in_uso(),
             "provider": str(getattr(provider, "name", "") or ""),
             "sessione_id": snap.get("sessione_id"),
-        })
+        }
+        if allegati:
+            esito["allegati"] = [{"nome": a.nome, "kind": a.kind,
+                                  "immagini": len(a.immagini),
+                                  "token": a.token_stimati}
+                                 for a in allegati]
+            esito["token"] = sum(a.token_stimati for a in allegati)
+        self._json(esito)
 
     @rotta("GET", "/api/budget/residuo")
     def _r_get_budget_residuo(self, path: str, body: dict[str, Any],

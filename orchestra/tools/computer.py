@@ -66,19 +66,51 @@ def _consento(azione: str, dettagli: str) -> bool:
     Negare senza canale e' il default sicuro: nessun automatismo da tastiera
     o click su un sistema senza un utente che ha visto la finestra.
     """
+    # `_gate` sta in `._guard`, non in `orchestra.tools`: importarlo da li'
+    # sollevava ImportError, l'except lo leggeva come "nessun gate" e il
+    # gate della web UI non veniva mai consultato. Ogni azione finiva
+    # negata con "abilita ORCHESTRA_COMPUTER_USE=1" e la domanda
+    # all'utente non partiva mai.
     try:
-        from orchestra.tools import _gate
+        from ._guard import _gate
         gate = _gate()
     except Exception:  # noqa: BLE001
         gate = None
     if gate is None:
-        import os as _os
-        return _os.environ.get("ORCHESTRA_COMPUTER_USE", "").strip().lower() in {
-            "1", "true", "yes", "si"}
+        return _da_env()
     try:
         return bool(gate.chiedi_all_utente("computer", azione, dettagli))
     except Exception:  # noqa: BLE001
         return False
+
+
+def _da_env() -> bool:
+    """Il consenso senza gate (CLI, benchmark): solo la variabile.
+
+    Si guarda anche il .env dell'istanza: e' li' che l'utente la scrive,
+    e os.environ da solo non lo legge.
+    """
+    valore = os.environ.get("ORCHESTRA_COMPUTER_USE", "")
+    if not valore.strip():
+        try:
+            from ..percorsi import percorso_env
+            from ..providers import load_env
+            valore = load_env(percorso_env()).get("ORCHESTRA_COMPUTER_USE", "")
+        except Exception:  # noqa: BLE001  # .env assente o illeggibile: resta negato
+            valore = ""
+    return valore.strip().lower() in {"1", "true", "yes", "si"}
+
+
+# Il messaggio comune quando un'azione desktop viene negata. Dice il nome
+# giusto della variabile (chi scrive `computer_use=1` nel .env non viene
+# letto) e, per la web UI, dove sta il permesso: il pannello Permessi.
+_NEGATO_HINT = (
+    "Nella web UI il permesso passa dal pannello Permessi "
+    "(Strumenti > Sistema > Permessi); da riga di comando serve "
+    "ORCHESTRA_COMPUTER_USE=1 nel .env dell'istanza "
+    "(il nome e' tutto maiuscolo con il prefisso ORCHESTRA_: "
+    "computer_use=1 non viene letto)."
+)
 
 
 def _powershell(exe: str = 'powershell.exe') -> str | None:
@@ -341,8 +373,7 @@ def tool_computer_click() -> Tool:
         if not _consento("computer_click",
                          f"{azione} {bottone} in ({x},{y})"):
             return ("Azione negata: click su sistema non autorizzato. "
-                    "Abilita ORCHESTRA_COMPUTER_USE=1 o conferma dal "
-                    "pannello Permessi.")
+                    + _NEGATO_HINT)
         btn = "LEFT" if str(bottone).lower() in ("sinistro", "left",
                                                   "sx") else "RIGHT"
         if LINUX:
@@ -482,8 +513,7 @@ def tool_computer_type() -> Tool:
             return "serve testo da scrivere"
         if not _consento("computer_type", f"scrivere {len(t)} caratteri"):
             return ("Azione negata: scrittura su sistema non autorizzata. "
-                    "Abilita ORCHESTRA_COMPUTER_USE=1 o conferma dal "
-                    "pannello Permessi.")
+                    + _NEGATO_HINT)
         if LINUX:
             xdotool = _comando_linux("xdotool")
             if not xdotool:
@@ -540,8 +570,7 @@ def tool_computer_open() -> Tool:
             return "serve nome/programma o varle"
         if not _consento("computer_open", f"avviare app: {a}"):
             return ("Azione negata: apertura sistema non autorizzata. "
-                    "Abilita ORCHESTRA_COMPUTER_USE=1 o conferma dal "
-                    "pannello Permessi.")
+                    + _NEGATO_HINT)
         if LINUX:
             if _comando_linux(a) or (os.path.isfile(a) and os.access(a, os.X_OK)):
                 try:
@@ -577,9 +606,7 @@ def tool_computer_open() -> Tool:
 
 
 def _negato(azione: str) -> str:
-    return (f"Azione negata: {azione} non autorizzata. "
-            "Abilita ORCHESTRA_COMPUTER_USE=1 o conferma dal pannello "
-            "Permessi.")
+    return f"Azione negata: {azione} non autorizzata. " + _NEGATO_HINT
 
 
 def _pulisci(testo: Any) -> str:
