@@ -4865,7 +4865,8 @@ class Handler(Rotte, BaseHTTPRequestHandler):
     BUNDLE_ORDER = (
         "core.js",
         "panels-bench.js", "panels-opzioni.js", "panels-lavoro.js",
-        "panels-skill.js", "panels-storia.js", "panels-shell.js",
+        "panels-skill.js", "panels-api.js", "panels-storia.js",
+        "panels-shell.js",
         "panels-progetto.js", "panels-automazioni.js", "panels-bot.js",
         "panels-backup.js", "panels-aggiornamento.js",
         "modelpick.js", "main.js",

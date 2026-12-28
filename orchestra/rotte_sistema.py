@@ -12,6 +12,8 @@ from __future__ import annotations
 # `importlib`, `os` e `shutil` stavano qui per la lista delle dipendenze
 # scritta a mano in questo file. Ora quella lista sta in `dipendenze.py`
 # (che li usa per davvero) e qui non servono piu'.
+
+import secrets
 import subprocess
 import sys
 import threading
@@ -428,3 +430,48 @@ class RotteSistema:
         self._json({"ok": True, "messaggio": msg,
                                 "chiavi": keys_mod.stato(_env_path(), self.app.env),
                                 "ready": self.app.ready})
+
+    # ---- Token delle API esterne: si genera, si vede una volta, si rigenera.
+    # Non e' una chiave di un provider: non si scrive a mano dal pannello.
+    # Il valore esce dal server solo nella risposta di `genera`; dopo, come
+    # per le altre chiavi, si dice solo "configurato" e gli ultimi 4
+    # caratteri. Sta qui e non in rotte_api.py perche' sono rotte della UI
+    # (gate remoto compreso), non dell'API esterna.
+
+    @rotta("GET", "/api/api-token")
+    def _r_get_api_token(self, path: str, body: dict[str, Any],
+                         s: Any) -> None:
+        from . import api_token
+        tok = api_token.token_istanza(self.app, _env_path())
+        self._json({
+            "configurato": bool(tok),
+            "indizio": ("..." + tok[-4:]) if len(tok) > 8 else "",
+        })
+
+    @rotta("POST", "/api/api-token/genera")
+    def _r_post_api_token_genera(self, path: str, body: dict[str, Any],
+                                 s: Any) -> None:
+        from . import api_token
+        from . import keys as keys_mod
+        tok = secrets.token_urlsafe(32)
+        ok, msg = keys_mod.scrivi(_env_path(), api_token.VARIABILE, tok)
+        if not ok:
+            self._json({"error": msg}, 400)
+            return
+        # a caldo: la richiesta dopo vale gia' con il token nuovo, senza
+        # riavviare il server. E il vecchio smette subito di funzionare.
+        self.app.env[api_token.VARIABILE] = tok
+        self._json({"ok": True, "token": tok,
+                    "indizio": "..." + tok[-4:]})
+
+    @rotta("POST", "/api/api-token/elimina")
+    def _r_post_api_token_elimina(self, path: str, body: dict[str, Any],
+                                  s: Any) -> None:
+        from . import api_token
+        from . import keys as keys_mod
+        ok, msg = keys_mod.scrivi(_env_path(), api_token.VARIABILE, "")
+        if not ok:
+            self._json({"error": msg}, 400)
+            return
+        self.app.env.pop(api_token.VARIABILE, None)
+        self._json({"ok": True, "configurato": False})

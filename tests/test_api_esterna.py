@@ -416,6 +416,9 @@ try:
     check("budget/residuo senza token configurato: 503",
           stato == 503 and "ORCHESTRA_API_TOKEN" in d.get("error", ""),
           f"{stato} {d}")
+    check("il 503 dice dove generarlo (Opzioni / API)",
+          "Opzioni" in d.get("error", "") and "API" in d.get("error", ""),
+          str(d.get("error", "")).encode("ascii", "replace").decode("ascii"))
     check("nessun turno partito senza token",
           prov_c.messaggi == [], str(prov_c.messaggi))
 
@@ -491,6 +494,49 @@ try:
     check("id sconosciuto: 404, non 410", stato == 404, f"{stato} {d3}")
 finally:
     _ferma(httpd_sc)
+
+print("\n[11] Il token si genera dal pannello, si vede una volta, si rigenera")
+_azzera_tentativi()
+app_g, prov_g, httpd_g, porta_g = _avvia(HOME_C)
+try:
+    stato, d = _chiama(porta_g, "GET", "/api/api-token")
+    check("senza token: configurato false", stato == 200
+          and d.get("configurato") is False, f"{stato} {d}")
+    stato, d = _chiama(porta_g, "POST", "/api/api-token/genera", body={})
+    tok1 = str(d.get("token") or "")
+    check("genera: 200 con il token, una volta sola",
+          stato == 200 and d.get("ok") is True and len(tok1) >= 32,
+          f"{stato} {d}")
+    stato, d = _chiama(porta_g, "GET", "/api/api-token")
+    check("dopo: configurato true e indizio, mai il valore",
+          stato == 200 and d.get("configurato") is True
+          and d.get("indizio") == "..." + tok1[-4:]
+          and tok1 not in json.dumps(d), f"{stato} {d}")
+    stato, d = _chiama(porta_g, "GET", "/api/budget/residuo", token=tok1)
+    check("il token generato apre le API: 200", stato == 200, f"{stato} {d}")
+    with open(os.path.join(HOME_C, ".env"), encoding="utf-8") as f:
+        scritto = f.read()
+    check("il token e' nel .env dell'istanza",
+          f"ORCHESTRA_API_TOKEN={tok1}" in scritto)
+    stato, d = _chiama(porta_g, "POST", "/api/api-token/genera", body={})
+    tok2 = str(d.get("token") or "")
+    check("rigenera: token diverso", stato == 200 and tok2 and tok2 != tok1,
+          f"{stato} {tok2[:6]}")
+    stato, d = _chiama(porta_g, "GET", "/api/budget/residuo", token=tok1)
+    check("il vecchio token non vale piu': 401", stato == 401, f"{stato} {d}")
+    stato, d = _chiama(porta_g, "GET", "/api/budget/residuo", token=tok2)
+    check("il nuovo token vale: 200", stato == 200, f"{stato} {d}")
+    stato, d = _chiama(porta_g, "POST", "/api/api-token/elimina", body={})
+    check("elimina: 200 e configurato false",
+          stato == 200 and d.get("configurato") is False, f"{stato} {d}")
+    stato, d = _chiama(porta_g, "GET", "/api/budget/residuo", token=tok2)
+    check("senza token le API tornano 503", stato == 503, f"{stato} {d}")
+    with open(os.path.join(HOME_C, ".env"), encoding="utf-8") as f:
+        dopo = f.read()
+    check("la riga del token e' sparita dal .env",
+          "ORCHESTRA_API_TOKEN" not in dopo, dopo[-200:])
+finally:
+    _ferma(httpd_g)
 
 shutil.rmtree(BASE, ignore_errors=True)
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")

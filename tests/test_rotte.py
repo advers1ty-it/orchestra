@@ -36,6 +36,9 @@ def solleva(fn, tipo=ErroreRotte):
 ATTESE = frozenset({
     "GET /api/aggiornamento",
     "POST /api/aggiornamento/installa",
+    "GET /api/api-token",
+    "POST /api/api-token/elimina",
+    "POST /api/api-token/genera",
     "POST /api/allega",
     "POST /api/annulla",
     "POST /api/autostart/disable",

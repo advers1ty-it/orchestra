@@ -316,6 +316,7 @@
               <button id="opz-tab-servizi" class="opzioni-tab" data-sez="servizi">Servizi</button>
               <button id="opz-tab-diagnosi" class="opzioni-tab" data-sez="diagnosi">Diagnosi</button>
               <button id="opz-tab-remoto" class="opzioni-tab" data-sez="remoto">Remoto</button>
+        <button id="opz-tab-api" class="opzioni-tab" data-sez="api">API</button>
               <button id="opz-tab-autostart" class="opzioni-tab" data-sez="autostart">Avvio automatico</button>
               <button id="opz-tab-bot" class="opzioni-tab" data-sez="bot">Bot</button>
               <button id="opz-tab-backup" class="opzioni-tab" data-sez="backup">Backup</button>
@@ -585,6 +586,26 @@
             </div>
             <p class="small dim">Avvia qui il server remoto: non serve il terminale. Il token resta sul tuo PC.</p>
           </div>
+        </section>
+
+        <section id="opz-sez-api" class="opz-sez" data-sez="api" hidden>
+          <div class="opzioni-remoto-testa">
+            <b>API esterna</b>
+            <span class="dim">collega un CRM o un altro programma alle API di Orchestra.</span>
+          </div>
+          <div id="api-token-stato" class="dim">Caricamento…</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+            <button id="api-token-genera" class="primary">Genera token</button>
+            <button id="api-token-elimina" class="ghost hidden">Elimina</button>
+          </div>
+          <div id="api-token-riquadro" class="hidden">
+            <p class="small">Token (mostrato una sola volta, copialo ora):</p>
+            <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+              <code id="api-token-valore" style="flex:1;word-break:break-all;background:#0f1115;padding:6px;border-radius:6px"></code>
+              <button id="api-token-copia" class="ghost">Copia</button>
+            </div>
+          </div>
+          <p class="small dim">Si usa con <code>Authorization: Bearer &lt;token&gt;</code> oppure <code>X-API-Key</code> su <code>/api/messaggio</code> e <code>/api/budget/residuo</code>. Rigenerare invalida subito il token precedente.</p>
         </section>
 
         <section id="opz-sez-autostart" class="opz-sez" data-sez="autostart" hidden>

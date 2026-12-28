@@ -568,6 +568,15 @@ function mostraSezione(nome) {
     if (typeof caricaTelegram === "function") caricaTelegram();
   }
   if (nome === "remoto") caricaRemoto();
+  if (nome === "api" && typeof caricaApiToken === "function") {
+    // Il token si vede una volta sola: riaprendo la sezione il riquadro
+    // torna vuoto, cosi' non resta a schermo un valore che non serve piu'.
+    const riquadro = document.getElementById("api-token-riquadro");
+    if (riquadro) riquadro.classList.add("hidden");
+    const valore = document.getElementById("api-token-valore");
+    if (valore) valore.textContent = "";
+    caricaApiToken();
+  }
   if (nome === "autostart") caricaAutostart();
   // Il backup si carica quando lo apri: elencare installazioni e archivi all'avvio aggiungerebbe una richiesta (e una
   // scansione di cartelle) a ogni apertura del pannello, anche quando si va solo a cambiare modello.

@@ -51,8 +51,9 @@ def verifica_token(app: Any, headers: Any,
     """
     atteso = token_istanza(app, env_path)
     if not atteso:
-        return 503, ("token API non configurato: imposta "
-                     f"{VARIABILE} nel .env dell'istanza")
+        return 503, ("token API non configurato: generalo da "
+                     "Opzioni → API → Genera token (oppure imposta "
+                     f"{VARIABILE} nel .env dell'istanza)")
     ricevuto = token_richiesta(headers)
     if not ricevuto or not hmac.compare_digest(
             ricevuto.encode("utf-8"), atteso.encode("utf-8")):
