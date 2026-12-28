@@ -183,6 +183,11 @@ if domanda:
     check("l'evento porta un percorso", bool(domanda.get("percorso")))
     check("porta l'azione", bool(domanda.get("azione")),
           str(domanda.get("azione")))
+    # Il modale mostra «non esiste sul disco» quando il file non c'e':
+    # e' l'indizio che il «percorso» e' una parola del comando (</iframe>).
+    # Qui la cartella esiste, quindi il campo deve dire True.
+    check("dice se il percorso esiste", domanda.get("esiste") is True,
+          str(domanda.get("esiste")))
     # La domanda di [2] va chiusa qui: lasciandola appesa, la sezione [6]
     # la trovava ancora in attesa e falliva per una domanda che questo
     # test aveva aperto e mai risposto.

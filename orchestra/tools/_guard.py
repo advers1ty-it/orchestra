@@ -418,6 +418,38 @@ def _espandi_variabili(command: str) -> str:
     return out
 
 
+def _intervalli_heredoc(command: str) -> list[tuple[int, int]]:
+    """Le zone del comando che sono CORPO di un heredoc (`<<EOF ... EOF`).
+
+    Dentro un heredoc non c'e' shell: c'e' il contenuto di un file o lo
+    stdin di un programma. Prendere per percorso una stringa come
+    `</iframe>` dentro uno script Python faceva chiedere il permesso per
+    `/iframe`, un file che non esiste: una domanda che l'utente non sa
+    leggere. Li' si segnala solo cio' che esiste davvero sul disco.
+    """
+    import re
+
+    zone: list[tuple[int, int]] = []
+    for m in re.finditer(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", command):
+        marcatore = m.group(2)
+        inizio = command.find("\n", m.end())
+        if inizio < 0:
+            continue
+        pos = inizio + 1
+        fine = len(command)
+        while pos < len(command):
+            a_capo = command.find("\n", pos)
+            riga = command[pos:] if a_capo < 0 else command[pos:a_capo]
+            if riga.strip() == marcatore:
+                fine = pos
+                break
+            if a_capo < 0:
+                break
+            pos = a_capo + 1
+        zone.append((inizio, fine))
+    return zone
+
+
 def _percorsi_fuori(command: str) -> list[str]:
     """TUTTI i percorsi esterni che il comando nomina, non solo il primo.
 
@@ -434,11 +466,24 @@ def _percorsi_fuori(command: str) -> list[str]:
     low = command.lower()
     fuori: list[str] = []
     visti: set[str] = set()
+    zone_heredoc = _intervalli_heredoc(command)
 
-    def aggiungi(candidato: str) -> None:
+    def in_heredoc(pos: int) -> bool:
+        return any(a <= pos < b for a, b in zone_heredoc)
+
+    def aggiungi(candidato: str, pos: int | None = None) -> None:
         candidato = (candidato or "").strip().rstrip("/\\")
         if not candidato or _dentro_root(candidato):
             return
+        # Dentro un heredoc c'e' testo, non comandi: si segnala solo un
+        # percorso che esiste davvero. Altrimenti si chiede il permesso per
+        # una parola che somiglia a un percorso (`</iframe>`).
+        if pos is not None and in_heredoc(pos):
+            try:
+                if not os.path.exists(candidato):
+                    return
+            except OSError:
+                return
         chiave = os.path.normcase(os.path.abspath(candidato))
         if chiave in visti:
             return
@@ -461,23 +506,25 @@ def _percorsi_fuori(command: str) -> list[str]:
         tradotto = come_windows(originale)
         if tradotto.lower() != originale.lower():
             intervalli.append((m.start(), m.end()))
-            aggiungi(tradotto)
+            aggiungi(tradotto, m.start())
 
     # 2) percorsi assoluti Windows
     for m in re.finditer(r"[a-z]:[\\/](?:[^\s'\";|&)<>]{0,200})", low):
-        aggiungi(command[m.start():m.end()].rstrip("/\\"))
+        aggiungi(command[m.start():m.end()].rstrip("/\\"), m.start())
 
     # 3) prefissi POSIX noti (il caso Windows e' gia' stato tradotto)
     for m in re.finditer(r"/(?:users|home|root|mnt|media)/[^\s'\";|&)<>]{0,200}", low):
-        aggiungi(come_windows(command[m.start():m.end()].rstrip("/")))
+        aggiungi(come_windows(command[m.start():m.end()].rstrip("/")), m.start())
 
     # 4) altri percorsi POSIX assoluti. Si saltano le parti gia' lette
     #    come drive msys, altrimenti `/c/Users` verrebbe chiesto due volte
     #    in due forme diverse.
-    for m in re.finditer(r"(?<![\w:/])/(?!/)[^\s'\";|&)<>]+", command):
+    # Il lookbehind esclude anche `<`: `</iframe>` e' la chiusura di un tag,
+    # non un percorso.
+    for m in re.finditer(r"(?<![\w:/<])/(?!/)[^\s'\";|&)<>]+", command):
         if any(a <= m.start() < b for a, b in intervalli):
             continue
-        aggiungi(m.group(0).rstrip("/.,;"))
+        aggiungi(m.group(0).rstrip("/.,;"), m.start())
 
     # 5) `..` che risolve fuori dalla root
     if "../" in command or "..\\" in command:
@@ -490,7 +537,7 @@ def _percorsi_fuori(command: str) -> list[str]:
     # 6) home esplicita con `~`
     for m in re.finditer(r"(?:^|\s)(~/[^\s'\";|&)<>]*)", command):
         try:
-            aggiungi(os.path.expanduser(m.group(1)))
+            aggiungi(os.path.expanduser(m.group(1)), m.start(1))
         except Exception:  # noqa: BLE001
             pass
     return fuori
@@ -661,7 +708,7 @@ def verifica_comando(command: str) -> str | None:
         # ogni percorso che il comando nomina.
         for fuori in percorsi:
             if not gate.chiedi_all_utente(fuori, "eseguire",
-                                          f"comando: {command[:200]}"):
+                                          f"comando: {command[:600]}"):
                 return (
                     "NON ESEGUITO: comando fuori dalla cartella di lavoro, "
                     f"permesso non concesso per {fuori}.\n"

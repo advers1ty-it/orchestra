@@ -100,6 +100,25 @@ T.set_permission_gate(gate5)
 r6 = t.handler("echo ciao")
 check("nessuna domanda per un comando interno", "exit=" in r6, r6[:60])
 
+print("\n[8] Un heredoc non fa nascere percorsi: </iframe> non e' un file")
+# Il testo di un heredoc non e' shell: e' il contenuto di un file o lo
+# stdin di un programma. Una regex che prende ogni `/parola` leggeva
+# `</iframe>` come il percorso `/iframe` e chiedeva il permesso per un
+# file che non esiste — una domanda che l'utente non sa leggere.
+from orchestra.tools._guard import _percorsi_fuori  # noqa: E402
+
+heredoc = ("python - <<'EOF'\n"
+           "html = '<iframe src=\"x.html\"></iframe>'\n"
+           "EOF")
+trovati = _percorsi_fuori(heredoc)
+check("nessun percorso inventato dal testo dell'heredoc",
+      not any(p.endswith("iframe") for p in trovati), str(trovati))
+check("un tag chiuso non e' un percorso",
+      not any(p == "/iframe" for p in _percorsi_fuori("<div></div>")), "")
+check("un percorso vero fuori dalla root resta segnalato",
+      any("file.txt" in p for p in _percorsi_fuori(COMANDO)),
+      str(_percorsi_fuori(COMANDO)))
+
 T.set_permission_gate(None)
 shutil.rmtree(root, ignore_errors=True)
 shutil.rmtree(fuori, ignore_errors=True)

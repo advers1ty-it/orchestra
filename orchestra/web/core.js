@@ -791,9 +791,40 @@ let permessoAttivo = null;
 
 function mostraPermesso(d) {
   permessoAttivo = d.id;
-  $("permesso-percorso").textContent = d.percorso || "";
-  $("permesso-dettaglio").textContent =
-    "azione: " + (d.azione || "") + (d.dettaglio ? ", " + d.dettaglio : "");
+  // La riga gialla e' il percorso che il controllo ha trovato nel comando:
+  // da sola sembra un errore, quindi si dice cos'e' e, se il file non
+  // esiste, che potrebbe essere solo una parola che somiglia a un percorso
+  // (</iframe> dentro uno script). Cosi' l'utente sa cosa sta decidendo.
+  const pc = $("permesso-percorso");
+  pc.textContent = "";
+  const eti = document.createElement("span");
+  eti.className = "permesso-etichetta";
+  eti.textContent = "percorso segnalato nel comando";
+  const val = document.createElement("code");
+  val.textContent = d.percorso || "";
+  pc.append(eti, val);
+  if (d.esiste === false) {
+    const nota = document.createElement("span");
+    nota.className = "permesso-esiste";
+    nota.textContent =
+      "non esiste sul disco: forse è solo testo dentro il comando";
+    pc.append(nota);
+  }
+  const det = $("permesso-dettaglio");
+  det.textContent = "";
+  const riga = document.createElement("div");
+  riga.textContent = "azione: " + (d.azione || "") +
+    (d.motivo ? " (" + d.motivo + ")" : "");
+  det.append(riga);
+  if (d.dettaglio) {
+    // Il comando si legge su piu' righe: in una riga sola, troncato, non
+    // si capisce dove finisce il permesso.
+    const m = /^comando:\s*/.exec(d.dettaglio);
+    const blocco = document.createElement(m ? "pre" : "div");
+    blocco.className = m ? "permesso-comando" : "permesso-altro";
+    blocco.textContent = m ? d.dettaglio.slice(m[0].length) : d.dettaglio;
+    det.append(blocco);
+  }
   permessoBox.classList.remove("hidden");
   apriFocusModale(permessoBox);
   $("permesso-una").focus();

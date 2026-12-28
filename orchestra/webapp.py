@@ -593,10 +593,21 @@ class OrchestraApp:
             # compariva e il tool veniva negato subito, senza che nulla
             # lo dicesse. Stavolta si chiama quello giusto, e se
             # fallisce lo si vede.
+            # Se il percorso segnalato esiste davvero sul disco: e' l'indizio
+            # che distingue una richiesta vera da un falso positivo (una
+            # parola che somiglia a un percorso dentro il comando). Per gli
+            # URL non si dice niente: non sono file.
+            _p = (r.percorso or "").strip()
+            _esiste: bool | None = None
+            if _p and not _p.lower().startswith(("http://", "https://")):
+                try:
+                    _esiste = os.path.exists(_p)
+                except OSError:
+                    _esiste = None
             self._canale_agente("permission_request", {
                 "id": r.id, "percorso": r.percorso, "azione": r.azione,
                 "dettaglio": r.dettaglio, "motivo": r.motivo,
-                "root": str(self.gate_root()),
+                "root": str(self.gate_root()), "esiste": _esiste,
             })
             # aspetta la risposta. Il tool e' bloccato nel frattempo: e'
             # il prezzo della conferma, ed e' giusto che lo sia.
