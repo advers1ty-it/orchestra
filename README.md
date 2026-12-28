@@ -488,6 +488,23 @@ Due rotte per programmi esterni (script, automazioni, altri programmi).
 - `GET /api/budget/residuo` restituisce `giorno` e `mese` con speso, limite,
   residuo, percentuale e `superato`. Un limite 0 vuol dire illimitato e il
   residuo è `null`.
+- `POST /api/risposta` con `{"id": "...", "testo": "..."}` risponde a una
+  domanda dell'agente (`ask_user`) e restituisce l'esito del turno con la
+  stessa forma di `/api/messaggio`.
+
+Se durante il turno l'agente usa `ask_user`, `POST /api/messaggio` non
+resta appeso fino al timeout: risponde **202** con
+`{"ok": false, "in_attesa": true, "domanda": {"id": "...", "testo": "...",
+"opzioni": [...], "tipo": "domanda"}, "sessione_id": ..., "rispondi":
+"/api/risposta"}` e il turno resta vivo. Il client mostra la domanda, manda
+la risposta a `POST /api/risposta` con lo stesso token e riceve lì la
+risposta finale dell'agente (`{"ok": true, "risposta": "..."}`). Se nessuno
+risponde, la domanda scade dopo cinque minuti e il modello tira avanti con
+un'ipotesi, come prima. Se il client arriva tardi (domanda scaduta, già
+risolta o annullata) `/api/risposta` risponde **410** con `motivo`
+(`scaduta`, `risposta`, `annullata`) e l'esito del turno in `risposta`:
+il lavoro fatto non si perde; **404** resta per un id mai esistito o di
+un'altra sessione.
 
 Tutte e due richiedono il token dell'istanza: metti
 `ORCHESTRA_API_TOKEN=...` nel `.env` della sua cartella dati e mandalo con

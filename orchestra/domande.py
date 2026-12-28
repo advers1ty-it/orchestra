@@ -52,6 +52,13 @@ TIMEOUT = 300.0
 _LOCK = threading.RLock()
 _attesa: dict[str, dict[str, Any]] = {}
 _risposte: dict[str, str] = {}
+# Le domande chiuse di recente: id -> {sessione, motivo, quando}.
+# Serve a distinguere «questa domanda e' scaduta» (410 con l'esito) da
+# «questo id non e' mai esistito» (404). Si potano per tempo e per numero:
+# tenerle per sempre sarebbe una perdita di memoria lenta.
+MAX_CHIUSE = 256
+TENUTA_CHIUSE = 900.0
+_chiuse: dict[str, dict[str, Any]] = {}
 # Il canale per raggiungere la UI. Lo imposta la webapp: senza, il tool
 # sa che non c'e' nessuno a cui chiedere e non aspetta.
 _emetti: Callable[[dict[str, Any]], None] | None = None
@@ -91,12 +98,23 @@ def crea(testo: str, opzioni: list[str] | None = None,
         testo_opzione = " ".join(str(o or "").split()).strip()
         if testo_opzione:
             pulite.append(testo_opzione[:MAX_OPZIONE])
+    # La sessione che ha fatto la domanda: serve a chi la deve consegnare
+    # (l'API esterna che sta aspettando il turno) per riconoscere la
+    # propria, invece di prendere quella di un altro turno o di un bot.
+    # Fuori da un turno (CLI, test) resta 0: nessuna sessione da cercare.
+    try:
+        from .session import sessione_corrente
+        _sess = sessione_corrente()
+    except Exception:  # noqa: BLE001 - senza sessione la domanda vive lo stesso
+        _sess = None
+
     d: dict[str, Any] = {
         "id": uuid.uuid4().hex,
         "testo": domanda,
         "opzioni": pulite,
         "tipo": "piano" if piano else "domanda",
         "ts": time.time(),
+        "sessione": id(_sess) if _sess is not None else 0,
     }
     with _LOCK:
         _attesa[d["id"]] = d
@@ -134,8 +152,10 @@ def rispondi(domanda_id: str, testo: str) -> bool:
     with _LOCK:
         if domanda_id not in _attesa:
             return False
-        _attesa.pop(domanda_id, None)
+        voce = _attesa.pop(domanda_id, None)
         _risposte[domanda_id] = risposta[:MAX_TESTO]
+        if voce is not None:
+            _chiudi(voce, "risposta")
     return True
 
 
@@ -153,19 +173,78 @@ def attendi(domanda_id: str, timeout: float = TIMEOUT) -> str | None:
             return None
         if time.monotonic() >= scadenza:
             with _LOCK:
-                _attesa.pop(domanda_id, None)
+                voce = _attesa.pop(domanda_id, None)
                 _risposte.pop(domanda_id, None)
+                if voce is not None:
+                    _chiudi(voce, "scaduta")
             return None
         time.sleep(0.05)
 
 
 def annulla(domanda_id: str) -> bool:
     with _LOCK:
-        cera = _attesa.pop(str(domanda_id or ""), None) is not None
+        voce = _attesa.pop(str(domanda_id or ""), None)
         _risposte.pop(str(domanda_id or ""), None)
-    return cera
+        if voce is not None:
+            _chiudi(voce, "annullata")
+    return voce is not None
 
 
 def in_attesa() -> list[dict[str, Any]]:
     with _LOCK:
         return list(_attesa.values())
+
+
+def in_attesa_di(sessione: Any) -> dict[str, Any] | None:
+    """La domanda in attesa di questa sessione, se ce n'e' una.
+
+    Serve all'API esterna: il turno che sta aspettando e' suo, e la
+    domanda che deve consegnare al client e' quella nata dentro quel
+    turno — non quella di un bot o di un altro lavoro partito insieme.
+    """
+    if sessione is None:
+        return None
+    cercata = id(sessione)
+    with _LOCK:
+        for d in _attesa.values():
+            if d.get("sessione") == cercata:
+                return dict(d)
+    return None
+
+
+def _pota_chiuse() -> None:
+    """Tiene il registro delle chiuse piccolo: per tempo e per numero."""
+    ora = time.time()
+    for k in [k for k, v in _chiuse.items()
+              if ora - float(v.get("quando") or 0.0) > TENUTA_CHIUSE]:
+        _chiuse.pop(k, None)
+    if len(_chiuse) > MAX_CHIUSE:
+        vecchie = sorted(_chiuse.items(),
+                         key=lambda kv: float(kv[1].get("quando") or 0.0))
+        for k, _ in vecchie[:len(_chiuse) - MAX_CHIUSE]:
+            _chiuse.pop(k, None)
+
+
+def _chiudi(voce: dict[str, Any], motivo: str) -> None:
+    """Ricorda che una domanda non e' piu' aperta, e perche'.
+
+    Chiamata dentro `_LOCK` (e' un RLock, quindi si puo' rientrare).
+    """
+    ident = str(voce.get("id") or "").strip()
+    if not ident:
+        return
+    _chiuse[ident] = {
+        "id": ident,
+        "sessione": voce.get("sessione") or 0,
+        "testo": voce.get("testo") or "",
+        "motivo": motivo,
+        "quando": time.time(),
+    }
+    _pota_chiuse()
+
+
+def chiusa(domanda_id: str) -> dict[str, Any] | None:
+    """La domanda chiusa di recente con quell'id, o None se non e' mai esistita."""
+    with _LOCK:
+        voce = _chiuse.get(str(domanda_id or "").strip())
+        return dict(voce) if voce else None

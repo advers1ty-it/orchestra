@@ -5427,9 +5427,12 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
             self.send_header("Content-Length", "0")
             self.end_headers()
 
-    def _gate_remoto(self, path: str) -> bool:
+    def _gate_remoto(self, path: str, *, per_api: bool = True) -> bool:
         # Accesso remoto: se attivo e il client non e' localhost, serve
         # un token valido. Restituisce True se la richiesta puo' proseguire.
+        # `per_api=False` toglie la scorciatoia delle rotte API: serve a
+        # chi, sulla stessa rotta, deve distinguere la strada dell'API
+        # (token d'istanza) da quella della UI (token del remoto).
         ip = (self.client_address[0] or "") if self.client_address else ""
         locale = ip in ("127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1")
         host_ok = _host_locale(self.headers.get("Host") or "")
@@ -5446,7 +5449,7 @@ document.getElementById('tok').addEventListener('keydown',e=>{if(e.key==='Enter'
         # lascia passare, e il gestore controlla quel token. Il token
         # remoto apre l'interfaccia intera, che un'integrazione non deve
         # avere per chiamare due rotte.
-        if path in PERCORSI_API:
+        if per_api and path in PERCORSI_API:
             return True
         tok = getattr(self.app, "token_remoto", "") or ""
 

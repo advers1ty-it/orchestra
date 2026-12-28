@@ -31,10 +31,11 @@ os.makedirs(os.environ["ORCHESTRA_ROOT"], exist_ok=True)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from orchestra import LLMResponse, budget, webapp  # noqa: E402
+from orchestra import LLMResponse, budget, domande, webapp  # noqa: E402
 from orchestra.rotte_api import MAX_TENTATIVI_TOKEN  # noqa: E402
 from orchestra.session import Session  # noqa: E402
 from orchestra.tools import default_registry  # noqa: E402
+from orchestra.types import ToolCall  # noqa: E402
 
 PASS, FAIL = [], []
 
@@ -86,10 +87,37 @@ class ProviderEco:
                            prompt_tokens=10, completion_tokens=5)
 
 
-def _avvia(casa: str):
+class ProviderChiede(ProviderEco):
+    """Al primo giro chiama `ask_user`, poi risponde col testo del tool."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.giri = 0
+
+    def chat(self, messages, tools=None, **kw):
+        self.giri += 1
+        if self.giri == 1:
+            return LLMResponse(
+                content="",
+                tool_calls=[ToolCall(
+                    id="chiamata-1", name="ask_user",
+                    arguments=json.dumps(
+                        {"domanda": "Come si chiama il campo?",
+                         "opzioni": ["nome", "name"]}))],
+                model=self.model, prompt_tokens=10, completion_tokens=5)
+        ultimo = ""
+        for m in reversed(messages):
+            if getattr(m, "role", "") == "tool":
+                ultimo = getattr(m, "content", "")
+                break
+        return LLMResponse(content=f"fatto: {ultimo}", model=self.model,
+                           prompt_tokens=10, completion_tokens=5)
+
+
+def _avvia(casa: str, provider=None):
     os.environ["ORCHESTRA_HOME"] = casa
     budget.BudgetGuard._instance = None
-    provider = ProviderEco()
+    provider = provider or ProviderEco()
     sessione = Session(provider=provider, registry=default_registry(),
                        system_prompt="SYS",
                        config=webapp.LoopConfig(max_iterations=2))
@@ -397,6 +425,72 @@ try:
     check("token in app.env (senza .env): 200", stato == 200, f"{stato} {d}")
 finally:
     _ferma(httpd_c)
+
+print("\n[9] L'agente chiede (ask_user): l'API riceve la domanda, poi l'esito")
+_azzera_tentativi()
+app_ch, prov_ch, httpd_ch, porta_ch = _avvia(HOME_A, ProviderChiede())
+try:
+    stato, d = _chiama(porta_ch, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "sistema il file",
+                             "timeout_secondi": 20})
+    dom = d.get("domanda") or {}
+    check("domanda in sospeso: 202 con id, testo e opzioni",
+          stato == 202 and d.get("in_attesa") is True
+          and dom.get("id") and dom.get("testo") == "Come si chiama il campo?"
+          and dom.get("opzioni") == ["nome", "name"],
+          f"{stato} {d}")
+    check("il turno resta vivo (non annullato)",
+          app_ch.session.busy is True, str(app_ch.session.busy))
+    stato, d2 = _chiama(porta_ch, "POST", "/api/risposta", token="token-a",
+                        body={"id": dom.get("id"), "testo": "nome",
+                              "timeout_secondi": 20})
+    check("risposta via API: 200 con l'esito del turno",
+          stato == 200 and d2.get("ok") is True
+          and "nome" in str(d2.get("risposta")),
+          f"{stato} {d2}")
+    check("la domanda non resta in attesa", domande.in_attesa() == [],
+          str(domande.in_attesa()))
+    stato, d3 = _chiama(porta_ch, "POST", "/api/risposta", token="token-a",
+                        body={"id": dom.get("id"), "testo": "nome"})
+    check("rispondere due volte: 410 con l'esito, non un secondo turno",
+          stato == 410 and d3.get("motivo") == "risposta"
+          and d3.get("scaduta") is False
+          and "nome" in str(d3.get("risposta")),
+          f"{stato} {d3}")
+    stato, d4 = _chiama(porta_ch, "POST", "/api/risposta",
+                        token="token-sbagliato",
+                        body={"id": "x", "testo": "nome"})
+    check("risposta API con token sbagliato: 401", stato == 401,
+          f"{stato} {d4}")
+finally:
+    _ferma(httpd_ch)
+
+print("\n[10] Domanda scaduta: /api/risposta risponde 410 con l'esito")
+_azzera_tentativi()
+app_sc, prov_sc, httpd_sc, porta_sc = _avvia(HOME_A, ProviderChiede())
+try:
+    stato, d = _chiama(porta_sc, "POST", "/api/messaggio", token="token-a",
+                       body={"messaggio": "altra richiesta",
+                             "timeout_secondi": 20})
+    dom = d.get("domanda") or {}
+    check("domanda in sospeso: 202", stato == 202 and dom.get("id"),
+          f"{stato} {d}")
+    # Nessuno risponde: la domanda scade (qui 50 ms invece di 300 s).
+    scaduta = domande.attendi(str(dom.get("id")), timeout=0.05)
+    check("la domanda scade senza risposta", scaduta is None, str(scaduta))
+    stato, d2 = _chiama(porta_sc, "POST", "/api/risposta", token="token-a",
+                        body={"id": dom.get("id"), "testo": "nome",
+                              "timeout_secondi": 20})
+    check("domanda scaduta: 410 con l'esito del turno",
+          stato == 410 and d2.get("motivo") == "scaduta"
+          and d2.get("scaduta") is True
+          and "fatto:" in str(d2.get("risposta")),
+          f"{stato} {d2}")
+    stato, d3 = _chiama(porta_sc, "POST", "/api/risposta", token="token-a",
+                        body={"id": "id-che-non-esiste", "testo": "nome"})
+    check("id sconosciuto: 404, non 410", stato == 404, f"{stato} {d3}")
+finally:
+    _ferma(httpd_sc)
 
 shutil.rmtree(BASE, ignore_errors=True)
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")

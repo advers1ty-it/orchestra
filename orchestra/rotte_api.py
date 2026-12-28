@@ -16,6 +16,7 @@ codice hanno token e budget diversi.
 from __future__ import annotations
 
 import math
+import time
 from typing import Any
 
 from . import api_token
@@ -27,8 +28,7 @@ ENV_PATH = ""
 
 # Rotte protette dal token dell'istanza; webapp le riconosce per lasciarle
 # passare al gestore anche quando l'accesso remoto e' attivo.
-PERCORSI_API = ("/api/messaggio", "/api/budget/residuo")
-
+PERCORSI_API = ("/api/messaggio", "/api/budget/residuo", "/api/risposta")
 TIMEOUT_MESSAGGIO = 120.0
 MIN_TIMEOUT_MESSAGGIO = 0.1
 MAX_TIMEOUT_MESSAGGIO = 300.0
@@ -129,6 +129,111 @@ def _timeout_messaggio(body: dict[str, Any]) -> float:
                min(secondi, MAX_TIMEOUT_MESSAGGIO))
 
 
+def _domanda_di(s: Any) -> dict[str, Any] | None:
+    """La domanda che il turno di questa sessione sta aspettando, se c'e'."""
+    from . import domande
+
+    return domande.in_attesa_di(s)
+
+
+def _attendi_turno(s: Any, timeout: float, *,
+                   domanda_id: str = "") -> tuple[str, Any]:
+    """Aspetta la fine del turno, una domanda dell'agente, o il tempo.
+
+    Torna `("domanda", d)` se l'agente sta chiedendo qualcosa a chi ha
+    chiamato l'API (una domanda diversa da `domanda_id`, quando e' dato),
+    `("chiusa", voce)` se la domanda `domanda_id` non e' piu' aperta
+    (scaduta, gia' risposta o annullata), `("fine", None)` se il turno e'
+    finito, `("tempo", None)` se il tempo e' scaduto. Il giro e' corto
+    (200 ms) perche' una domanda non deve restare invisibile per tutto il
+    timeout: chi chiama la vede quasi subito e puo' rispondere.
+    """
+    from . import domande
+
+    scadenza = time.monotonic() + timeout
+    while True:
+        d = _domanda_di(s)
+        if d is not None and (not domanda_id or d.get("id") != domanda_id):
+            return "domanda", d
+        resto = scadenza - time.monotonic()
+        if resto <= 0:
+            return "tempo", None
+        if s.wait(timeout=min(0.2, resto)):
+            # Il turno e' finito: un'ultima occhiata alla domanda, che
+            # potrebbe essere nata nell'ultimo giro.
+            d = _domanda_di(s)
+            if d is not None and (not domanda_id or d.get("id") != domanda_id):
+                return "domanda", d
+            if domanda_id:
+                voce = domande.chiusa(domanda_id)
+                if voce is not None:
+                    return "chiusa", voce
+            return "fine", None
+
+
+def _risposta_dal_snapshot(snap: dict[str, Any], prima: int = -1) -> str:
+    """L'ultima risposta dell'agente nel turno.
+
+    `prima` e' l'indice del primo messaggio del turno (lo sa chi ha
+    chiamato `send`); senza, si parte dall'ultimo messaggio utente: e' il
+    caso di chi risponde a una domanda, dove il turno e' gia' in corso.
+    """
+    messaggi = snap.get("messages") or []
+    if prima < 0:
+        prima = 0
+        for i in range(len(messaggi) - 1, -1, -1):
+            m = messaggi[i]
+            if isinstance(m, dict) and m.get("role") == "user":
+                prima = i
+                break
+    risposta = ""
+    for m in messaggi[prima:]:
+        if not isinstance(m, dict) or m.get("role") != "assistant":
+            continue
+        contenuto = str(m.get("content") or "").strip()
+        if contenuto:
+            risposta = contenuto
+    return risposta
+
+
+def _esito_domanda(s: Any, d: dict[str, Any], *, stato: str = "aperta",
+                   motivo: str = "", risposta: str = "") -> dict[str, Any]:
+    """Il corpo della risposta su una domanda dell'agente.
+
+    `stato="aperta"` e' il 202: la domanda da mostrare a chi ha chiamato
+    l'API. `stato="chiusa"` e' il 410: la domanda non e' piu' aperta
+    (scaduta, gia' risposta o annullata) e il turno e' finito — il corpo
+    porta l'esito, con la stessa forma di /api/messaggio, cosi' chi
+    arriva tardi non perde il lavoro gia' fatto.
+    """
+    sessione_id = (s.snapshot() or {}).get("sessione_id")
+    if stato == "chiusa":
+        provider = getattr(getattr(s, "agent", None), "provider", None)
+        return {
+            "ok": False,
+            "scaduta": motivo == "scaduta",
+            "motivo": motivo or "chiusa",
+            "domanda": {"id": d.get("id") or "",
+                        "testo": d.get("testo") or ""},
+            "risposta": risposta,
+            "modello": s.modello_in_uso(),
+            "provider": str(getattr(provider, "name", "") or ""),
+            "sessione_id": sessione_id,
+        }
+    return {
+        "ok": False,
+        "in_attesa": True,
+        "domanda": {
+            "id": d.get("id") or "",
+            "testo": d.get("testo") or "",
+            "opzioni": list(d.get("opzioni") or []),
+            "tipo": d.get("tipo") or "domanda",
+        },
+        "sessione_id": sessione_id,
+        "rispondi": "/api/risposta",
+    }
+
+
 class RotteApi:
     def _autorizza_api(self) -> bool:
         ip = (self.client_address[0] or "") if self.client_address else ""
@@ -195,20 +300,20 @@ class RotteApi:
         if not s.send(testo, allegati or None):
             self._json({"error": ERRORE_OCCUPATO, "busy": True}, 409)
             return
-        if not s.wait(timeout=timeout):
+        attesa, domanda = _attendi_turno(s, timeout)
+        if attesa == "domanda":
+            # Il turno resta vivo: l'agente sta chiedendo qualcosa a chi
+            # ha chiamato l'API. Si risponde 202 con la domanda; chi la
+            # riceve risponde su /api/risposta e riceve li' l'esito.
+            self._json(_esito_domanda(s, domanda), 202)
+            return
+        if attesa == "tempo":
             s.cancel()
             self._json({"error": f"tempo scaduto ({timeout:g}s): "
                                  "l'agente non ha finito il turno"}, 504)
             return
         snap = s.snapshot() or {}
-        messaggi = snap.get("messages") or []
-        risposta = ""
-        for m in messaggi[prima:]:
-            if not isinstance(m, dict) or m.get("role") != "assistant":
-                continue
-            contenuto = str(m.get("content") or "").strip()
-            if contenuto:
-                risposta = contenuto
+        risposta = _risposta_dal_snapshot(snap, prima)
         if not risposta:
             self._json({
                 "error": "l'agente non ha prodotto una risposta",

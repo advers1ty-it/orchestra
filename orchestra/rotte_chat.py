@@ -434,25 +434,113 @@ class RotteChat:
     @rotta("POST", "/api/risposta")
     def _r_post_risposta(self, path: str, body: dict[str, Any],
                          s: Any) -> None:
-        # La risposta a una domanda di `ask_user`. Testo libero, una
-        # sola volta: la prima risposta vince e la domanda sparisce
-        # dall'attesa, cosi' un secondo invio non la sovrascrive.
+        # La risposta a una domanda di `ask_user`. Due strade sulla stessa
+        # rotta:
+        # - la UI (locale o con il token del remoto): testo libero, una
+        #   sola volta, e si risponde `{"ok": true}`. La prima risposta
+        #   vince e la domanda sparisce dall'attesa, cosi' un secondo
+        #   invio non la sovrascrive.
+        # - l'API esterna (Bearer/X-API-Key con ORCHESTRA_API_TOKEN): dopo
+        #   aver risposto aspetta la fine del turno e restituisce l'esito,
+        #   come fa /api/messaggio. Chi ha chiamato l'API non ha altri
+        #   canali per leggere la risposta dell'agente: se gli si desse
+        #   solo `{"ok": true}` la domanda resterebbe a meta'.
+        from . import domande as domande_mod
+        from . import rotte_api
+
+        via_api = bool((self.headers.get("Authorization") or "").strip()
+                       or (self.headers.get("X-API-Key") or "").strip())
+        if via_api:
+            if not self._autorizza_api():
+                return
+        elif not self._gate_remoto(path, per_api=False):
+            # /api/risposta sta fra le rotte API (per il token d'istanza):
+            # il gate remoto non l'ha gia' controllata per la UI, e la
+            # scorciatoia delle API non deve valere qui.
+            return
         rid = (body.get("id") or "").strip()
-        testo = str(body.get("testo") or "").strip()
+        testo = str(body.get("testo") or body.get("risposta") or "").strip()
         if not rid:
             self._json({"error": "manca l'id della domanda"}, 400)
             return
         if not testo:
             self._json({"error": "la risposta e' vuota"}, 400)
             return
-        from . import domande as domande_mod
-
         if not domande_mod.rispondi(rid, testo):
-            self._json(
-                {"error": "nessuna domanda in attesa con quell'id "
-                          "(scaduta o gia' risposta)"}, 404)
+            if not via_api:
+                self._json(
+                    {"error": "nessuna domanda in attesa con quell'id "
+                              "(scaduta o gia' risposta)"}, 404)
+                return
+            # Strada API, domanda non piu' aperta: 404 se l'id non e'
+            # mai esistito o e' di un'altra sessione; 410 con l'esito se
+            # la domanda c'era ed e' scaduta (o gia' risolta): il turno
+            # e' andato avanti e la risposta dell'agente non va persa.
+            voce = domande_mod.chiusa(rid)
+            if s is None or voce is None or voce.get("sessione") != id(s):
+                self._json(
+                    {"error": "nessuna domanda in attesa con quell'id "
+                              "(scaduta o gia' risposta)"}, 404)
+                return
+            try:
+                timeout = rotte_api._timeout_messaggio(body)
+            except ValueError as e:
+                self._json({"error": str(e)}, 400)
+                return
+            attesa, dato = rotte_api._attendi_turno(s, timeout,
+                                                    domanda_id=rid)
+            if attesa == "domanda":
+                self._json(rotte_api._esito_domanda(s, dato), 202)
+                return
+            if attesa == "tempo":
+                # Il turno non e' piu' di questa chiamata: non si annulla.
+                self._json({"error": f"tempo scaduto ({timeout:g}s): "
+                                     "l'agente non ha finito il turno"}, 504)
+                return
+            snap = s.snapshot() or {}
+            risposta = rotte_api._risposta_dal_snapshot(snap)
+            self._json(rotte_api._esito_domanda(
+                s, voce, stato="chiusa",
+                motivo=str(voce.get("motivo") or ""),
+                risposta=risposta), 410)
             return
-        self._json({"ok": True})
+        if not via_api:
+            self._json({"ok": True})
+            return
+        # Strada API: il turno e' ancora in corso, si aspetta l'esito.
+        if s is None:
+            self._json({"error": "server non pronto"}, 503)
+            return
+        try:
+            timeout = rotte_api._timeout_messaggio(body)
+        except ValueError as e:
+            self._json({"error": str(e)}, 400)
+            return
+        attesa, domanda = rotte_api._attendi_turno(s, timeout)
+        if attesa == "domanda":
+            self._json(rotte_api._esito_domanda(s, domanda), 202)
+            return
+        if attesa == "tempo":
+            s.cancel()
+            self._json({"error": f"tempo scaduto ({timeout:g}s): "
+                                 "l'agente non ha finito il turno"}, 504)
+            return
+        snap = s.snapshot() or {}
+        risposta = rotte_api._risposta_dal_snapshot(snap)
+        if not risposta:
+            self._json({
+                "error": "l'agente non ha prodotto una risposta",
+                "motivo": str(snap.get("stopped_because") or ""),
+            }, 502)
+            return
+        provider = getattr(getattr(s, "agent", None), "provider", None)
+        self._json({
+            "ok": True,
+            "risposta": risposta,
+            "modello": s.modello_in_uso(),
+            "provider": str(getattr(provider, "name", "") or ""),
+            "sessione_id": snap.get("sessione_id"),
+        })
 
     @rotta("POST", "/api/permessi")
     def _r_post_permessi(self, path: str, body: dict[str, Any],
