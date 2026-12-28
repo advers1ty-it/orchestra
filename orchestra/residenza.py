@@ -56,7 +56,7 @@ NOMI_PAESI: dict[str, str] = {
 # Provider utilizzabili con la modalita' attiva. Mistral e i motori locali non
 # passano da OpenRouter; OpenRouter viene vincolato al solo endpoint UE/SEE.
 PROVIDER_AMMESSI: tuple[str, ...] = (
-    "openrouter", "mistral", "ollama", "lmstudio",
+    "openrouter", "mistral", "ollama", "lmstudio", "colibri",
 )
 _PROVIDER_AMMESSI_SET = frozenset(PROVIDER_AMMESSI)
 

@@ -441,6 +441,10 @@ SUITES = [
     ("bench-fermo", "test_bench_fermo.py", True),
     ("task-leggibili", "test_task_leggibili.py", True),
     ("tool-etichetta", "test_tool_etichetta.py", True),
+    # Un modello che non regge i tool: il 400 di colibri si riconosce, il
+    # no resta nel catalogo, il menu Opzioni lo mostra.
+    ("modello-senza-tool", "test_modello_senza_tool.py", True),
+    ("tool-call-testo", "test_tool_call_testo.py", True),
     ("lista-provider", "test_lista_provider.py", True),
     # Le suite delle immagini (generazione, montaggio, inpainting) erano
     # scritte e fuori dal runner: nessuno se n'e' accorto finche' la

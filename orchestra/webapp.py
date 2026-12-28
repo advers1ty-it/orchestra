@@ -1906,7 +1906,7 @@ class OrchestraApp:
             esito["avviso_provider"] = (
                 "modalità endpoint UE attiva: il provider "
                 f"'{provider_bloccato}' non è ammesso. Scegli OpenRouter, "
-                "Mistral o un motore locale (Ollama, LM Studio), oppure "
+                "Mistral o un motore locale (Ollama, LM Studio, Colibri), oppure "
                 "disattivala."
             )
         return esito

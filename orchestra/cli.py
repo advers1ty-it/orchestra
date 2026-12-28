@@ -309,6 +309,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"  Per usarne uno serve installarlo una volta sola:")
         print(f"    ollama   -> https://ollama.com   (poi: ollama pull qwen2.5-coder:7b)")
         print(f"    LM Studio -> https://lmstudio.com")
+        print("    colibri  -> https://github.com/JustVugg/colibri  (poi: coli serve)")
         print(f"  Una volta in ascolto, Orchestra lo trova da solo: nessuna chiave,")
         print(f"  nessun account, funziona anche senza rete.")
 

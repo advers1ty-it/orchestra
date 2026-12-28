@@ -57,6 +57,7 @@ const NOME_PROVIDER = {
   openai: "OpenAI",
   ollama: "Ollama (locale)",
   lmstudio: "LM Studio (locale)",
+  colibri: "Colibri (locale)",
 };
 
 function providerDaChiave(envVar) {
@@ -194,8 +195,11 @@ async function caricaModelli(prov, preseleziona, figlio) {
       const punteggio = typeof s === "number" ? "  " + s.toFixed(2) : "";
       const ctx = m.context ? " " + Math.round(m.context / 1000) + "k" : "";
       const ue = m.ue_provider ? " · UE: " + m.ue_provider : "";
+      // Un modello dichiarato senza tool-calling (o visto fallire cosi')
+      // non e' Orchestra: lo si dice sulla riga, come nel menu in alto.
+      const tool = m.tool_calling === false ? "  [niente tool]" : "";
       optModel.appendChild(new Option(
-        m.short + punteggio + ctx + " · " + (m.free ? "free" : "a pagamento") + ue, m.id));
+        m.short + tool + punteggio + ctx + " · " + (m.free ? "free" : "a pagamento") + ue, m.id));
     }
     optModel.disabled = false;
     if (preseleziona && lista.some((m) => m.id === preseleziona)) {

@@ -41,7 +41,7 @@ In Opzioni → Modello puoi scegliere fra due livelli (nel `.env`:
 Valgono per entrambi:
 
 - sono ammessi solo OpenRouter, Mistral e i motori locali (Ollama,
-  LM Studio); gli altri provider vengono bloccati;
+  LM Studio, Colibri); gli altri provider vengono bloccati;
 - con OpenRouter, Orchestra legge `/api/v1/providers`, gli endpoint del
   modello e `/api/v1/endpoints/zdr`. Ammette solo endpoint il cui provider
   dichiara tutti i datacenter in UE/SEE (UE-27 più Islanda, Liechtenstein e

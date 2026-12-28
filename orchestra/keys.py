@@ -98,6 +98,7 @@ WRITABLE: dict[str, str] = {
     "ORCHESTRA_FALLBACK_MODELS": "Modelli di fallback (provider/modello, max 3)",
     "ORCHESTRA_OLLAMA_URL": "Indirizzo Ollama",
     "ORCHESTRA_LMSTUDIO_URL": "Indirizzo LM Studio",
+    "ORCHESTRA_COLIBRI_URL": "Indirizzo Colibri",
 }
 
 # Servizi che danno accesso gratis, con cosa offrono davvero. I numeri
@@ -126,6 +127,17 @@ FREE_SERVICES: list[dict[str, Any]] = [
         "cosa": "Come Ollama ma con un'interfaccia grafica: modelli sul tuo computer, nessun costo, niente rete.",
         "requisiti": "LM Studio installato.",
         "come": " lmstudio.ai",
+    },
+    {
+        "id": "colibri",
+        "env": "ORCHESTRA_COLIBRI_URL",
+        "gruppo": "Sul tuo computer",
+        "nome": "Colibri",
+        "costo": "gratis, sul tuo computer",
+        "chiave": False,
+        "cosa": "Motore in C per modelli MoE enormi: gli esperti che servono stanno in GPU, gli altri in RAM o su disco. API OpenAI-compatibile su localhost:8000.",
+        "requisiti": "colibri installato e `coli serve` in ascolto (porta 8000).",
+        "come": " github.com/JustVugg/colibri",
     },
 
     # ---- con chiave, e un piano gratis ----
@@ -273,7 +285,7 @@ FREE_SERVICES: list[dict[str, Any]] = [
 NOTA_FREE = ("Schede controllate a novembre 2026. I piani gratis cambiano "
              "spesso: se un limite non torna, ricontrolla la pagina del "
              "servizio. 'Gratis' vuol dire 'un piano gratis con limiti': "
-             "fuori Ollama e LM Studio, tutti gli altri chiedono una "
+             "fuori Ollama, LM Studio e Colibri, tutti gli altri chiedono una "
              "chiave, e alcuni una carta.")
 
 

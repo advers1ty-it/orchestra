@@ -283,8 +283,8 @@ try:
               for v in ("1", "on", "true", "si", "yes", "eu_region")))
     check("provider ammessi esatti",
           set(residenza.PROVIDER_AMMESSI) ==
-          {"openrouter", "mistral", "ollama", "lmstudio"})
-    for p in ("openrouter", "mistral", "ollama", "lmstudio"):
+          {"openrouter", "mistral", "ollama", "lmstudio", "colibri"})
+    for p in ("openrouter", "mistral", "ollama", "lmstudio", "colibri"):
         check(f"{p} ammesso", residenza.provider_ammesso(p))
     for p in ("openai", "anthropic", "groq", "google", "nous", "together"):
         check(f"{p} bloccato", not residenza.provider_ammesso(p))
@@ -423,7 +423,7 @@ try:
             check(f"{bloccato} bloccato in modalità UE",
                   "modalità endpoint UE" in str(e), str(e)[:120])
     for ammesso, env_p in (("mistral", ENV_UE), ("ollama", ENV_UE),
-                           ("lmstudio", ENV_UE)):
+                           ("lmstudio", ENV_UE), ("colibri", ENV_UE)):
         try:
             prov = build_provider(ammesso, model="m", env=env_p)
             check(f"{ammesso} costruibile in modalità UE",

@@ -1791,6 +1791,24 @@ class Agent:
             if not resp.wants_tools and self.state.steer_queue:
                 continue
 
+            # --- la chiamata tool scritta nel testo ---------------------
+            #
+            # Alcuni modelli, dietro un gateway che non converte il
+            # formato, scrivono la chiamata come testo (`<tool_call>…`
+            # `<function=leggi_file>`) invece di emettere `tool_calls`.
+            # Visto dal vivo con Qwen3 su colibri: il blocco resta nel
+            # content, `tool_calls` e' vuoto, e senza questo controllo
+            # diventerebbe la risposta finale — nessun tool eseguito e un
+            # turno che sembra riuscito. Non si nudgea il modello (non sa
+            # emettere la chiamata strutturata): si dice che e' successo
+            # e si chiude con un motivo suo.
+            if not resp.tool_calls and (
+                    "<tool_call>" in (resp.content or "")
+                    or "<function=" in (resp.content or "")):
+                self._emit("tool_call_testo")
+                self.state.stopped_because = "tool_call_testo"
+                return self.state
+
             # --- caso 2: risposta testuale -> finito
             #
             # NUDGE ANTI-BOCCA-VUOTA: se il modello chiude il turno

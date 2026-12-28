@@ -143,6 +143,36 @@ print("\n[8] Se il motore non c'e', non si rompe")
 ms2 = local_models("lmstudio", {})
 check("un motore assente dà lista vuota, non errore", ms2 == [], str(ms2))
 
+print("\n[9] Colibri si usa come motore locale, senza chiave")
+check("colibri e' fra i provider", "colibri" in KNOWN_PROVIDERS)
+check("colibri non chiede chiave", "colibri" in NO_KEY_PROVIDERS)
+check("l'indirizzo di colibri e' quello giusto",
+      base_url_for("colibri", {}) == "http://127.0.0.1:8000/v1",
+      base_url_for("colibri", {}))
+envc = {"ORCHESTRA_COLIBRI_URL": f"http://127.0.0.1:{PORT}/v1"}
+check("si puo' puntare a un colibri su un'altra porta",
+      base_url_for("colibri", envc) == f"http://127.0.0.1:{PORT}/v1",
+      base_url_for("colibri", envc))
+try:
+    provc = build_provider("colibri", model="", env=envc)
+    check("colibri si costruisce senza chiave", True)
+    check("il modello di default e' quello di `coli serve`",
+          provc.model == "qwen3.6", provc.model)
+    from orchestra.types import Message  # noqa: E402
+    rc = provc.chat([Message(role="user", content="ciao")], tools=None)
+    check("la chat risponde tramite colibri",
+          (rc.content or "").strip() == "ciao", str(rc)[:120])
+    check("colibri ha ricevuto /chat/completions",
+          bool(RICHESTE) and RICHESTE[-1]["path"].endswith("/chat/completions"),
+          str(RICHESTE[-1:]))
+    check("colibri riceve il model-id di default",
+          bool(RICHESTE) and RICHESTE[-1]["body"].get("model") == "qwen3.6",
+          str(RICHESTE[-1]["body"].get("model") if RICHESTE else None))
+except Exception as e:  # noqa: BLE001  # un motore che non risponde non deve fermare il test
+    check("colibri si costruisce senza chiave", False, f"{type(e).__name__}: {e}")
+msc = local_models("colibri", envc)
+check("l'elenco dei modelli di colibri si legge", len(msc) == 2, str(msc))
+
 srv.shutdown()
 print(f"\n{'=' * 60}\nPASS {len(PASS)}  FAIL {len(FAIL)}")
 if FAIL:

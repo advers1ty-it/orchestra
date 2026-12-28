@@ -949,6 +949,12 @@ KNOWN_PROVIDERS: dict[str, tuple[str, str, str]] = {
     # --- locali, senza chiave ---
     "ollama": ("http://127.0.0.1:11434/v1", "", "llama3.2"),
     "lmstudio": ("http://127.0.0.1:1234/v1", "", "local-model"),
+    # Colibri: motore in C per modelli MoE grandi (esperti hot su GPU,
+    # warm in RAM, cold streamati da NVMe). `coli serve` espone un'API
+    # OpenAI-compatibile su 127.0.0.1:8000, senza chiave: COLI_API_KEY
+    # serve solo se lo si espone oltre localhost. Il model-id di default
+    # di `coli serve` e' qwen3.6. Non ha /embeddings.
+    "colibri": ("http://127.0.0.1:8000/v1", "", "qwen3.6"),
 }
 
 # Provider che non chiedono autenticazione: la chiave vuota e' corretta,
@@ -1055,7 +1061,7 @@ def build_provider(
         raise ProviderError(
             f"modalità endpoint UE attiva: il provider '{name}' non è "
             "ammesso. Usa OpenRouter, Mistral o un motore locale "
-            "(Ollama, LM Studio), oppure disattivala in Opzioni → Modello."
+            "(Ollama, LM Studio, Colibri), oppure disattivala in Opzioni → Modello."
         )
     if name == "anthropic":
         api_key = (env.get("ANTHROPIC_API_KEY") or "").strip()

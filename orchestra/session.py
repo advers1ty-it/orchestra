@@ -2075,18 +2075,31 @@ class Session:
         elencare senza avvertire che sono modelli audio).
         """
         testo = str(err).lower()
-        if "tool calling" not in testo and "tool_calling" not in testo \
-                and "chat completion" not in testo and "chat/completions" not in testo:
+        # I segnali che dicono "qui si parla di tool": i provider li
+        # scrivono in modi diversi — "tool calling", "tool_calling",
+        # "tools", "tool_choice". Colibri risponde 400 a un motore che
+        # non ha il blocco dei tool senza usare la frase "tool calling".
+        parla_di_tool = any(s in testo for s in (
+            "tool calling", "tool_calling", "tool_choice", "tools", "tool use"))
+        parla_di_chat = ("chat completion" in testo or "chat/completions" in testo)
+        if not parla_di_tool and not parla_di_chat:
             return False
-        return any(w in testo for w in (
-            "not supported", "non supportato", "unsupported", "does not support",
-            "not available", "non e' supportato", "invalid_request",
-        ))
+        if any(w in testo for w in (
+                "not supported", "non supportato", "unsupported", "does not support",
+                "not available", "non e' supportato")):
+            return True
+        # `invalid_request` da solo non basta quando il testo nomina i
+        # tool: un 400 su uno schema di tool sbagliato e' un nostro
+        # errore, e mascherarlo dietro un retry nasconderebbe il guasto.
+        # Vale solo se il provider dice che manca il tool-calling.
+        return "invalid_request" in testo and (
+            "tool calling" in testo or "tool_calling" in testo)
 
     def _motivo_rifiuto(self, err: Exception) -> str:
         """Il motivo in parole brevi, per il log. Non l'errore intero."""
         testo = str(err)
-        for segno in ("tool calling", "tool_calling"):
+        for segno in ("tool calling", "tool_calling", "tool_choice", "tools",
+                      "tool use"):
             if segno in testo.lower():
                 return "niente tool-calling"
         return "non regge le chat"

@@ -214,14 +214,14 @@ def _ensure_provider(provider: Any = None):
               'mistral': 'MISTRAL_API_KEY', 'openai': 'OPENAI_API_KEY',
               'nous': 'NOUS_API_KEY', 'anthropic': 'ANTHROPIC_API_KEY'}
     def ha_chiave(p):
-        if p in ('ollama', 'lmstudio'):
+        if p in ('ollama', 'lmstudio', 'colibri'):
             return True
         return bool((env.get(chiavi.get(p, '')) or '').strip())
     candidati = []
     cfg = (env.get('ORCHESTRA_PROVIDER') or '').strip()
     if cfg and ha_chiave(cfg):
         candidati.append(cfg)
-    for p in ['nvidia', 'groq', 'cerebras', 'mistral', 'openrouter', 'anthropic', 'openai', 'nous', 'ollama', 'lmstudio']:
+    for p in ['nvidia', 'groq', 'cerebras', 'mistral', 'openrouter', 'anthropic', 'openai', 'nous', 'ollama', 'lmstudio', 'colibri']:
         if ha_chiave(p) and p not in candidati:
             candidati.append(p)
     if not candidati:
