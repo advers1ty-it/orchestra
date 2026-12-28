@@ -3128,9 +3128,6 @@ input {
   #btn-header-toggle .h-close {
     display: none;
   }
-  header .ver {
-    display: none;
-  }
   header {
     column-gap: 5px;
   }
