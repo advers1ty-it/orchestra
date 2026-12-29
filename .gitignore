@@ -50,6 +50,8 @@ skills/scaricate/
 skills/generate/
 tests/_probe3/
 tests/_probe5/
+# Cartella di lavoro del test di edit_file: la ricrea a ogni corsa.
+tests/_probe_edit/
 token.txt
 venv/
 # Copia vecchia di agent.py, rimasta in giro da un refactor. Non serve.
