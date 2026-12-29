@@ -537,6 +537,10 @@ SUITES = [
     # Il 400 "System message must be at the beginning" (Colibri + Qwen3):
     # i due system di Orchestra si fondono in uno e il turno riparte.
     ("system-unico", "test_system_unico.py", True),
+    # Il doctor: un provider locale non e' "configurazione incompleta"
+    # solo perche' non ha una chiave, e l'output catturato dal pannello
+    # Diagnosi non deve portare codici ANSI in una textarea.
+    ("doctor", "test_doctor.py", True),
     # L'inventario: ogni test_*.py o e' qui dentro o e' in ESClUSE con un
     # motivo. Senza, il problema che questo blocco chiude ritorna.
     ("runner-completo", "test_runner_completo.py", True),

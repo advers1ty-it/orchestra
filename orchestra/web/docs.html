@@ -104,7 +104,7 @@
   <li><b>Ogni turno si paga al provider che hai scelto</b> (salvo i modelli marcati «gratis»). In Opzioni → Budget puoi mettere un tetto di spesa, e in Opzioni → Modello un tetto di tempo e di passi: serve a non ritrovarti un conto che non volevi.</li>
   <li><b>Non è una gabbia di sicurezza.</b> Orchestra chiede il permesso per uscire dalla cartella di lavoro e per l'automazione di mouse e tastiera, ma un programma che le consenti di eseguire può fare quello che quel programma sa fare. C'è una sandbox del sistema operativo <b>opzionale</b> (spenta di default): vedi <a href="#tool">La sandbox dei comandi</a>.</li>
 </ul>
-<p>Serve una chiave di almeno un servizio di modelli (OpenRouter, Groq, NVIDIA, Google, oppure un modello che gira in locale): la incolli in <b>Opzioni → Servizi</b>.</p>
+<p>Serve una chiave di almeno un servizio di modelli (OpenRouter, Groq, NVIDIA, Google, oppure un modello che gira in locale): la incolli in <b>Opzioni → Provider</b>.</p>
 </section>
 
 <section id="avvio">
@@ -126,7 +126,7 @@
   <li>Poi scrivi il compito nel campo in basso e premi <span class="kbd">Invio</span>. <span class="kbd">Shift+Invio</span> va a capo senza inviare.</li>
   <li>La prima volta che premi Invio può comparire la richiesta di mostrare le notifiche: serve solo ad avvisarti quando un turno lungo finisce mentre guardi un'altra scheda. Puoi dire no, e non perdi niente.</li>
 </ul>
-<p>Se non hai ancora una chiave, Orchestra te lo dice invece di fallire in silenzio: apri <b>Opzioni → Servizi</b>, incolla la chiave del servizio che hai scelto, salva. Da quel momento il menu del modello in alto si popola.</p>
+<p>Se non hai ancora una chiave, Orchestra te lo dice invece di fallire in silenzio: apri <b>Opzioni → Provider</b>, incolla la chiave del servizio che hai scelto, salva. Da quel momento il menu del modello in alto si popola.</p>
 </section>
 
 <section id="schermata">
@@ -178,7 +178,7 @@
 <h3>Budget</h3>
 <p>Tetti di spesa per <b>task</b> (token, costo in dollari, iterazioni) e per <b>sessione</b> (token, costo, numero di richieste). Sotto «Budget globali (giorno/mese)» ci sono i tetti complessivi di costo: quando sono raggiunti Orchestra si ferma e te lo dice, invece di continuare a spendere. Zero in un campo significa «nessun limite».</p>
 
-<h3>Servizi</h3>
+<h3>Provider</h3>
 <p>Un elenco solo, diviso in tre gruppi: <b>gratis</b> (con una chiave o con il collegamento diretto), <b>a pagamento</b> e <b>sul tuo computer</b>. Ogni servizio porta la sua descrizione accanto al campo dove si mette la chiave: si legge cosa costa e cosa serve prima di incollarla, invece di cercarlo in un'altra sezione. Un modello locale costa zero ma richiede un programma che lo faccia girare: Orchestra ti dice cosa manca.</p>
 <p>Una chiave salvata non viene mai rimostrata: vedi solo se c'è e le ultime quattro cifre. Restano nel <code>.env</code> della cartella dati dell'istanza, sul tuo disco, e non vengono mai stampate nei messaggi né nei log. Un indirizzo locale e i numeri di configurazione invece si leggono in chiaro, perché nasconderli renderebbe impossibile accorgersi di un errore di battitura. In fondo ci sono le chiavi che non appartengono a un servizio, come quella di Artificial Analysis.</p>
 
@@ -468,7 +468,7 @@ ORCHESTRA_SANDBOX_RETE=1
   <li><b>Pagina non raggiungibile.</b> Il server è spento: riapri «Avvia Orchestra».</li>
   <li><b>Risposte che vanno e vengono, pulsanti che non rispondono.</b> Hai due copie sulla stessa porta: chiudile e lascia una sola, oppure assegna a ciascuna una porta e una cartella dati diverse (vedi <a href="#due-istanze">Due istanze insieme</a>).</li>
   <li><b>Pagina bianca.</b> Ricarica con <span class="kbd">Ctrl+F5</span> (forza il ricaricamento senza cache).</li>
-  <li><b>«Manca la chiave».</b> Opzioni → Servizi: controlla che ci sia la chiave del servizio selezionato, e che il servizio sia quello giusto.</li>
+  <li><b>«Manca la chiave».</b> Opzioni → Provider: controlla che ci sia la chiave del servizio selezionato, e che il servizio sia quello giusto.</li>
   <li><b>Un modello non risponde o risponde male.</b> Prova un altro modello dal menu in alto: se va, era il servizio. Opzioni → Diagnosi → <b>doctor</b> dice cosa vede il server.</li>
   <li><b>L'agente non vede un file.</b> Controlla il progetto attivo: è la cartella in cui scrive. I file di credenziali sono negati per scelta.</li>
   <li><b>Un comando è stato bloccato.</b> È un permesso o una regola del bot: Strumenti → Permessi mostra lo stato, e le Tracce dicono la regola violata.</li>

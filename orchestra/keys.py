@@ -71,6 +71,9 @@ WRITABLE: dict[str, str] = {
     "ANTHROPIC_API_KEY": "Anthropic",
     "ARTIFICIAL_ANALYSIS_KEY": "Artificial Analysis",
     "NOUS_API_KEY": "Nous Research (token manuale)",
+    "ZAI_API_KEY": "Z.ai (GLM)",
+    "COHERE_API_KEY": "Cohere",
+    "DASHSCOPE_API_KEY": "Alibaba Model Studio",
     "ORCHESTRA_PROVIDER": "Provider predefinito",
     "ORCHESTRA_MODEL": "Modello predefinito",
     "ORCHESTRA_MODEL_FIGLIO": "Modello dei figli (delega)",
@@ -140,7 +143,12 @@ FREE_SERVICES: list[dict[str, Any]] = [
         "come": " github.com/JustVugg/colibri",
     },
 
-    # ---- con chiave, e un piano gratis ----
+    # ---- con chiave: chi ha ancora un piano gratis e chi no ----
+    #
+    # A dicembre 2026 Cerebras, Together, Mistral e Hugging Face hanno
+    # chiuso il piano gratis (o l'hanno ridotto a un credito di prova con
+    # carta): stanno sotto "A pagamento" perche' chi legge la scheda deve
+    # saperlo prima di fare la chiave, non dopo.
     #
     # Qui sotto la lista era scritta a mano e non coincideva piu' con
     # quella vera: consigliava Google e Hugging Face, che Orchestra NON
@@ -178,11 +186,11 @@ FREE_SERVICES: list[dict[str, Any]] = [
     {
         "id": "together",
         "env": "TOGETHER_API_KEY",
-        "gruppo": "Gratis con chiave",
+        "gruppo": "A pagamento",
         "nome": "Together AI",
-        "costo": "gratis con chiave, con limiti",
+        "costo": "a pagamento",
         "chiave": True,
-        "cosa": "Buona selezione di modelli open, con un piano gratis limitato per la ricerca.",
+        "cosa": "Buona selezione di modelli open. Il credito di prova e' finito: si parte da un minimo di $5 di acquisto.",
         "requisiti": "Account. Serve una chiave.",
         "come": " api.together.ai/settings/api-keys",
     },
@@ -196,37 +204,38 @@ FREE_SERVICES: list[dict[str, Any]] = [
         "cosa": "I piu' veloci in assoluto sui modelli supportati. Quelli senza supporto agli strumenti non compaiono in Orchestra.",
         "requisiti": "Account. Serve una chiave.",
         "come": " console.groq.com/keys",
+        "avvertenza": "Dal 14 dicembre 2026 i limiti del piano gratis sono per modello e piu' stretti (circa 100-1.000 richieste al giorno): controlla la pagina del servizio. I Llama non sono piu' nel piano gratis.",
     },
     {
         "id": "cerebras",
         "env": "CEREBRAS_API_KEY",
-        "gruppo": "Gratis con chiave",
+        "gruppo": "A pagamento",
         "nome": "Cerebras",
-        "costo": "gratis con limiti",
+        "costo": "a pagamento (prova da $5)",
         "chiave": True,
-        "cosa": "Molto veloce, catalogo piccolo e mirato.",
-        "requisiti": "Account. Serve una chiave.",
+        "cosa": "Molto veloce, catalogo piccolo e mirato. Il piano gratis e' finito: resta un credito una tantum di $5, con carta, valido 30 giorni.",
+        "requisiti": "Account con carta. Serve una chiave.",
         "come": " cloud.cerebras.ai",
     },
     {
         "id": "mistral",
         "env": "MISTRAL_API_KEY",
-        "gruppo": "Gratis con chiave",
+        "gruppo": "A pagamento",
         "nome": "Mistral",
-        "costo": "gratis con limiti",
+        "costo": "a pagamento",
         "chiave": True,
-        "cosa": "I modelli del produttore stesso, con un piano gratis limitato.",
+        "cosa": "I modelli del produttore stesso. L'API gratuita e' finita a novembre 2026: serve un piano a pagamento.",
         "requisiti": "Account. Serve una chiave.",
         "come": " console.mistral.ai",
     },
     {
         "id": "huggingface",
         "env": "HF_TOKEN",
-        "gruppo": "Gratis con chiave",
+        "gruppo": "A pagamento",
         "nome": "Hugging Face",
-        "costo": "gratis con token, con limiti",
+        "costo": "a pagamento",
         "chiave": True,
-        "cosa": "Inferenza su migliaia di modelli open, con un piano gratis fra i piu' ampi per numero di richieste.",
+        "cosa": "Inferenza su migliaia di modelli open, a crediti prepagati o con PRO: il credito gratuito e' finito a novembre 2026.",
         "requisiti": "Account Hugging Face. Serve un token.",
         "come": " huggingface.co/settings/tokens",
         "avvertenza": "L'API e' condivisa: quando e' molto usata risponde che i modelli sono sovraccarichi. Riprova dopo qualche minuto.",
@@ -244,6 +253,40 @@ FREE_SERVICES: list[dict[str, Any]] = [
         "avvertenza": "Vale solo per AI Studio. Vertex AI e' un altro servizio e chiede progetto e carta.",
     },
     {
+        "id": "zai",
+        "env": "ZAI_API_KEY",
+        "gruppo": "Gratis con chiave",
+        "nome": "Z.ai (GLM)",
+        "costo": "gratis con limiti",
+        "chiave": True,
+        "cosa": "I modelli GLM di Zhipu. Le versioni Flash sono gratis con limiti di richieste; le altre si pagano a token.",
+        "requisiti": "Account. Serve una chiave.",
+        "come": " z.ai/model-api",
+    },
+    {
+        "id": "cohere",
+        "env": "COHERE_API_KEY",
+        "gruppo": "Gratis con chiave",
+        "nome": "Cohere",
+        "costo": "gratis con limiti (chiave di prova)",
+        "chiave": True,
+        "cosa": "Command e i modelli per RAG. La chiave di prova non scade: 1.000 richieste al mese, 20 al minuto, per prototipi.",
+        "requisiti": "Account. Serve una chiave di prova.",
+        "come": " dashboard.cohere.com/api-keys",
+    },
+    {
+        "id": "alibaba",
+        "env": "DASHSCOPE_API_KEY",
+        "gruppo": "Gratis con chiave",
+        "nome": "Alibaba Model Studio",
+        "costo": "gratis con limiti (90 giorni)",
+        "chiave": True,
+        "cosa": "Qwen e altri modelli (DeepSeek, Kimi, GLM). Circa 1 milione di token gratis per modello per i primi 90 giorni.",
+        "requisiti": "Account Alibaba Cloud. Serve una chiave.",
+        "come": " modelstudio.console.alibabacloud.com",
+        "avvertenza": "La chiave e' legata alla regione: quella di Singapore va con l'indirizzo di Singapore (dashscope-intl).",
+    },
+    {
         "id": "nous",
         "env": "NOUS_API_KEY",
         "gruppo": "Collegamento diretto",
@@ -251,7 +294,7 @@ FREE_SERVICES: list[dict[str, Any]] = [
         "costo": "gratis con collegamento Orchestra, con limiti",
         "chiave": False,
         "cosa": "Accesso diretto all'inference API di Nous (Pareto, LFM, Gemini, ecc.), con il modello free nous/welcome e, su account, ai modelli a pagamento.",
-        "requisiti": "Si collega da solo con il pulsante qui sotto (la conferma cita Hermes: e' il client provvisorio), oppure con un token manuale messo in Servizi.",
+        "requisiti": "Si collega da solo con il pulsante qui sotto (la conferma cita Hermes: e' il client provvisorio), oppure con un token manuale messo in Provider.",
         "come": " premi «Collega Nous» qui sotto",
     },
 {
@@ -282,7 +325,7 @@ FREE_SERVICES: list[dict[str, Any]] = [
 # La data non e' decorazione: dice a quando risalgono queste schede.
 # Quando i piani cambiano, si aggiorna il testo E la data — il test
 # controlla che una data ci sia, e una data vecchia si vede.
-NOTA_FREE = ("Schede controllate a novembre 2026. I piani gratis cambiano "
+NOTA_FREE = ("Schede controllate a dicembre 2026. I piani gratis cambiano "
              "spesso: se un limite non torna, ricontrolla la pagina del "
              "servizio. 'Gratis' vuol dire 'un piano gratis con limiti': "
              "fuori Ollama, LM Studio e Colibri, tutti gli altri chiedono una "

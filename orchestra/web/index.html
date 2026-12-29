@@ -194,7 +194,7 @@
         <div class="hm-titolo">Sistema</div>
         <button id="btn-permessi" class="ghost" title="Cosa può fare l'agente fuori dalla cartella di lavoro">Permessi</button>
         <button id="btn-benchmark" class="ghost" title="Misura cosa sa fare ogni modello">Benchmark</button>
-        <button id="btn-opzioni" class="ghost" title="Chiavi API e servizi gratuiti">Opzioni</button>
+        <button id="btn-opzioni" class="ghost" title="Chiavi API, provider e modelli locali">Opzioni</button>
       </div>
     </div>
     <!-- Mobile: apre/chiude i controlli secondari (azioni, provider,
@@ -275,7 +275,7 @@
     <div class="panel-head">
       <div>
         <b id="opzioni-titolo">Opzioni</b>
-        <span class="dim">chiavi dei servizi e modelli locali</span>
+        <span class="dim">chiavi dei provider e modelli locali</span>
       </div>
       <button id="opzioni-close" class="ghost">Chiudi</button>
       <button id="opzioni-deps" class="ghost" title="Stato e installazione delle dipendenze elencate in requirements.txt">Dipendenze</button>
@@ -313,7 +313,7 @@
               <button id="opz-tab-modello" class="opzioni-tab attiva" data-sez="modello">Modello</button>
               <button id="opz-tab-identita" class="opzioni-tab" data-sez="identita">Identità</button>
               <button id="opz-tab-budget" class="opzioni-tab" data-sez="budget">Budget</button>
-              <button id="opz-tab-servizi" class="opzioni-tab" data-sez="servizi">Servizi</button>
+              <button id="opz-tab-servizi" class="opzioni-tab" data-sez="servizi">Provider</button>
               <button id="opz-tab-diagnosi" class="opzioni-tab" data-sez="diagnosi">Diagnosi</button>
               <button id="opz-tab-remoto" class="opzioni-tab" data-sez="remoto">Remoto</button>
         <button id="opz-tab-api" class="opzioni-tab" data-sez="api">API</button>
@@ -526,9 +526,9 @@
              pagamento, sul tuo computer. -->
         <section id="opz-sez-servizi" class="opz-sez" data-sez="servizi" hidden>
           <div class="opzioni-servizi-testa">
-            <b>Servizi</b>
+            <b>Provider</b>
             <span class="dim">dove Orchestra prende i modelli. La chiave si
-              incolla sotto il servizio che la usa: quello che offre e
+              incolla sotto il provider che la usa: quello che offre e
               cosa serve sono scritti li'. Senza chiave funzionano solo i
               motori sul tuo computer, e Nous col suo collegamento.</span>
             <span class="dim small" id="opzioni-nota"></span>

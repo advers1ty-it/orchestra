@@ -13,6 +13,7 @@ from __future__ import annotations
 # scritta a mano in questo file. Ora quella lista sta in `dipendenze.py`
 # (che li usa per davvero) e qui non servono piu'.
 
+import re
 import secrets
 import subprocess
 import sys
@@ -32,6 +33,19 @@ ENV_PATH = ""
 
 def _env_path() -> str:
     return ENV_PATH or percorso_env()
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _senza_ansi(testo: str) -> str:
+    """Toglie i codici colore prima di mandare l'output al pannello.
+
+    La CLI li emette solo su un terminale vero (cli._colori_attivi), ma
+    qui il testo finisce in una textarea: una rete di sicurezza per
+    qualunque comando che li stampi lo stesso.
+    """
+    return _ANSI.sub("", testo)
 
 
 # Le rotte: percorso e metodo nel decoratore, il corpo
@@ -290,7 +304,7 @@ class RotteSistema:
         try:
             r = subprocess.run(args, cwd=str(root), text=True,
                               capture_output=True, timeout=150)
-            out = (str(r.stdout or "") + chr(10) + str(r.stderr or "")).strip()[-4000:]
+            out = _senza_ansi(str(r.stdout or "") + chr(10) + str(r.stderr or "")).strip()[-4000:]
             self._json({"ok": r.returncode == 0,
                         "returncode": r.returncode, "output": out})
             return

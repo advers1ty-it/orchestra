@@ -1017,6 +1017,18 @@ KNOWN_PROVIDERS: dict[str, tuple[str, str, str]] = {
     # Nous Research: accesso diretto all'inference API tramite il
     # device code OAuth Nous (JWT), oppure NOUS_API_KEY.
     "nous": ("https://inference-api.nousresearch.com/v1", "NOUS_API_KEY", ""),
+    # Z.ai (Zhipu): GLM su un endpoint OpenAI-compatibile. Le versioni
+    # Flash sono gratis con limiti; le altre si pagano a token.
+    "zai": ("https://api.z.ai/api/paas/v4", "ZAI_API_KEY", "glm-5.3-flash"),
+    # Cohere: API compatibile OpenAI. La chiave di prova non scade e da'
+    # 1.000 richieste al mese (20 al minuto), per prototipi.
+    "cohere": ("https://api.cohere.ai/compatibility/v1", "COHERE_API_KEY",
+               "command-a-03-2025"),
+    # Alibaba Model Studio (DashScope): Qwen e altri, endpoint
+    # OpenAI-compatibile di Singapore. Circa 1M di token gratis per
+    # modello per i primi 90 giorni.
+    "alibaba": ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+                "DASHSCOPE_API_KEY", "qwen-plus"),
     # --- locali, senza chiave ---
     "ollama": ("http://127.0.0.1:11434/v1", "", "llama3.2"),
     "lmstudio": ("http://127.0.0.1:1234/v1", "", "local-model"),

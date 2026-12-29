@@ -74,9 +74,27 @@ def _config(env: dict[str, str]) -> LoopConfig:
 # rendering degli eventi
 # --------------------------------------------------------------------------
 
+def _colori_attivi() -> bool:
+    """I colori solo su un terminale vero.
+
+    Il pannello Diagnosi lancia `doctor` in un subprocess e ne mostra
+    l'output in una textarea: i codici ANSI arrivavano all'utente come
+    testo (`[1m`, `[32m`). In un tubo o in un file i colori non servono
+    a nessuno, e chi cattura l'output li legge.
+    """
+    if os.environ.get("NO_COLOR"):
+        return False
+    try:
+        return bool(sys.stdout.isatty())
+    except Exception:  # noqa: BLE001 - uno stdout chiuso non e' un terminale
+        return False
+
+
 C = {
     "dim": "\033[2m", "b": "\033[1m", "g": "\033[32m", "y": "\033[33m",
     "r": "\033[31m", "c": "\033[36m", "x": "\033[0m",
+} if _colori_attivi() else {
+    "dim": "", "b": "", "g": "", "y": "", "r": "", "c": "", "x": "",
 }
 
 
@@ -329,6 +347,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 raise
             except Exception:
                 has_key = False
+        elif not key_env:
+            # motore locale (ollama, lmstudio, colibri): la chiave non
+            # esiste, e la sua assenza non e' un requisito. Prima qui
+            # `env.get("")` tornava None, il doctor stampava "manca " con
+            # il nome vuoto e chiudeva con "configurazione incompleta".
+            has_key = True
         else:
             has_key = bool(env.get(key_env))
         if not has_key:
@@ -338,12 +362,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             try:
                 p = build_provider(name, model=env.get("ORCHESTRA_MODEL", ""), env=env)
                 models = p.list_models()
-                free = [m for m in models if m.endswith(":free")]
-                print(f"  connesso a {name}: {len(models)} modelli, {len(free)} gratuiti")
-                for m in free[:8]:
-                    print(f"    {C['g']}{m}{C['x']}")
-                if len(free) > 8:
-                    print(f"    ... altri {len(free) - 8}")
+                if not models:
+                    # Un elenco vuoto non e' "connesso": e' un motore
+                    # spento, un indirizzo sbagliato, o un provider che
+                    # non espone /models (Anthropic). Dire "connesso a
+                    # 0 modelli" era una risposta che non rispondeva.
+                    print(f"  {C['y']}nessun modello elencato da {name}: "
+                          f"motore spento o /models non disponibile{C['x']}")
+                else:
+                    free = [m for m in models if m.endswith(":free")]
+                    print(f"  connesso a {name}: {len(models)} modelli, {len(free)} gratuiti")
+                    for m in free[:8]:
+                        print(f"    {C['g']}{m}{C['x']}")
+                    if len(free) > 8:
+                        print(f"    ... altri {len(free) - 8}")
+                    # Il modello configurato deve stare in quell'elenco: un
+                    # refuso qui non lo dice nessuno finche' il turno non
+                    # fallisce. Avviso, non errore: /models non e' detto che
+                    # elenchi tutto (e alcuni provider lo tengono corto).
+                    _mod = env.get("ORCHESTRA_MODEL", "")
+                    if _mod and _mod not in models:
+                        print(f"  {C['y']}il modello configurato non risulta "
+                              f"nell'elenco: {_mod}{C['x']}")
             except Exception as e:
                 print(f"  {C['y']}non verificato: {e}{C['x']}")
 
