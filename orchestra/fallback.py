@@ -197,9 +197,16 @@ def catena_manuale(provider: str, model: str, ripieghi,
     configurati non e' un ripiego: e' un secondo guasto che nasconde il
     primo.
     """
-    catena = [ChainEntry(provider, model)]
+    # Il timeout lo decide il provider: un motore locale ha il prefill
+    # lento e non puo' vivere con i 120s pensati per i servizi cloud.
+    # Senza questo, `provider.timeout = entry.timeout` in agent.py
+    # riportava il ripiego locale (o il primario) a 120s.
+    from .providers import timeout_per_provider
+
+    catena = [ChainEntry(provider, model, timeout=timeout_per_provider(provider))]
     if attivo:
-        catena.extend(ChainEntry(p, m) for p, m in list(ripieghi)[:MAX_RIPIEGHI])
+        catena.extend(ChainEntry(p, m, timeout=timeout_per_provider(p))
+                      for p, m in list(ripieghi)[:MAX_RIPIEGHI])
     return catena
 
 

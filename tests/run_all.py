@@ -531,6 +531,12 @@ SUITES = [
     ("reasoning-roundtrip", "test_reasoning_roundtrip.py", True),
     # Gira contro il server di test del runner, che passa ORCHESTRA_TEST_PORT.
     ("permesso-e2e", "test_permesso_e2e.py", True),
+    # Il timeout dei motori locali: il prefill lento di Colibri non deve
+    # morire sui 120s pensati per i servizi cloud.
+    ("timeout-locale", "test_timeout_locale.py", True),
+    # Il 400 "System message must be at the beginning" (Colibri + Qwen3):
+    # i due system di Orchestra si fondono in uno e il turno riparte.
+    ("system-unico", "test_system_unico.py", True),
     # L'inventario: ogni test_*.py o e' qui dentro o e' in ESClUSE con un
     # motivo. Senza, il problema che questo blocco chiude ritorna.
     ("runner-completo", "test_runner_completo.py", True),

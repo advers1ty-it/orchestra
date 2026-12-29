@@ -75,6 +75,43 @@ class _StreamNonSupportato(Exception):
     sembra un guasto di rete.
     """
 
+def _unisci_system(messages: list[Message]) -> list[Message]:
+    """Un solo messaggio di sistema, quello di partenza; gli altri si fondono.
+
+    Orchestra ne manda due (il prompt stabile e il blocco volatile
+    `__contesto__`) per non invalidare la cache del prefisso. Alcuni
+    motori non li reggono: Colibri con Qwen3 risponde 400 "System message
+    must be at the beginning" appena un system compare dopo il primo.
+    Qui i successivi si fondono nel primo, nell'ordine in cui stanno.
+    """
+    primo = next((m for m in messages if m.role == "system"), None)
+    if primo is None:
+        return list(messages)
+    pezzi = [primo.content or ""]
+    for m in messages:
+        if m is not primo and m.role == "system" and m.content:
+            pezzi.append(m.content)
+    unito = Message(role="system", content="\n\n".join(p for p in pezzi if p),
+                    name=primo.name, uid=primo.uid)
+    fuori: list[Message] = []
+    for m in messages:
+        if m is primo:
+            fuori.append(unito)
+        elif m.role == "system":
+            continue
+        else:
+            fuori.append(m)
+    return fuori
+
+
+def _system_non_in_testa(e: "ProviderError") -> bool:
+    """Il 400 di chi vuole un solo messaggio di sistema, in testa."""
+    if getattr(e, "status", 0) != 400:
+        return False
+    testo = str(e).lower()
+    return "system" in testo and ("beginning" in testo or "at the start" in testo)
+
+
 def _blocco_immagine(url: str) -> dict[str, Any] | None:
     """Una data URL diventa un blocco immagine Anthropic. None se non si puo'.
 
@@ -178,6 +215,23 @@ class OpenAICompatAdapter:
         # OpenRouter vincola anche il routing, Mistral e i locali no.
         self.residenza_ue = bool(residenza_ue)
         self.residenza_env = residenza_env if residenza_env is not None else {}
+        # Alcuni motori (Colibri con Qwen3, llama.cpp) vogliono UN solo
+        # messaggio di sistema, in testa: al primo 400 "System message
+        # must be at the beginning" si fondono e si ricorda per il resto
+        # della sessione, invece di sbattere ogni turno.
+        self.system_unico = False
+
+    def _messaggi_api(self, messages: list[Message]) -> list[dict[str, Any]]:
+        if self.system_unico:
+            messages = _unisci_system(messages)
+        return [m.to_api() for m in messages]
+
+    def _ripara_system(self, e: ProviderError) -> bool:
+        """True se il 400 e' quello dei system in testa e si puo' ritentare."""
+        if self.system_unico or not _system_non_in_testa(e):
+            return False
+        self.system_unico = True
+        return True
 
     def imposta_residenza_ue(self, attiva: bool,
                              env: dict[str, str] | None = None) -> None:
@@ -299,7 +353,7 @@ class OpenAICompatAdapter:
         ) -> LLMResponse:
             payload: dict[str, Any] = {
                 "model": self.model,
-                "messages": [m.to_api() for m in messages],
+                "messages": self._messaggi_api(messages),
                 "temperature": temperature,
                 "max_tokens": max_tokens,
             }
@@ -319,7 +373,13 @@ class OpenAICompatAdapter:
             if blocco_ue:
                 payload["provider"] = blocco_ue
 
-            data = self._post("/chat/completions", payload)
+            try:
+                data = self._post("/chat/completions", payload)
+            except ProviderError as e:
+                if not self._ripara_system(e):
+                    raise
+                payload["messages"] = self._messaggi_api(messages)
+                data = self._post("/chat/completions", payload)
             return self._normalize(data)
 
     def chat_stream(
@@ -361,7 +421,7 @@ class OpenAICompatAdapter:
 
         payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [m.to_api() for m in messages],
+            "messages": self._messaggi_api(messages),
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": True,
@@ -387,18 +447,29 @@ class OpenAICompatAdapter:
 
         # Se il provider rifiuta lo streaming si torna al blocco: la
         # risposta giusta conta più del modo in cui arriva.
+        def chiama() -> LLMResponse:
+            try:
+                return self._post_stream("/chat/completions", payload, emetti)
+            except _StreamNonSupportato:
+                payload.pop("stream", None)
+                payload.pop("stream_options", None)
+                data = self._post("/chat/completions", payload)
+                risposta = self._normalize(data)
+                if risposta.reasoning:
+                    emetti("ragionamento", {"testo": risposta.reasoning})
+                if risposta.content:
+                    emetti("contenuto", {"testo": risposta.content})
+                return risposta
+
         try:
-            return self._post_stream("/chat/completions", payload, emetti)
-        except _StreamNonSupportato:
-            payload.pop("stream", None)
-            payload.pop("stream_options", None)
-            data = self._post("/chat/completions", payload)
-            risposta = self._normalize(data)
-            if risposta.reasoning:
-                emetti("ragionamento", {"testo": risposta.reasoning})
-            if risposta.content:
-                emetti("contenuto", {"testo": risposta.content})
-            return risposta
+            return chiama()
+        except ProviderError as e:
+            # Il 400 dei system in testa (Colibri + Qwen3): si fondono in
+            # uno e si rimanda, invece di lasciare il turno a meta'.
+            if not self._ripara_system(e):
+                raise
+            payload["messages"] = self._messaggi_api(messages)
+            return chiama()
 
     def _post_stream(self, path: str, payload: dict[str, Any],
                      emetti, _retry: bool = True) -> LLMResponse:
@@ -964,6 +1035,35 @@ NO_KEY_PROVIDERS: frozenset[str] = frozenset(
 )
 
 
+# I motori locali (Colibri, Ollama, LM Studio) leggono il prompt PRIMA di
+# mandare il primo byte: con i modelli grandi su disco ci vogliono minuti,
+# non secondi. Il timeout di 120s pensato per i servizi cloud chiude la
+# connessione a meta' prefill, il motore annulla il lavoro ("the client
+# left while the engine was reading the prompt") e la chat resta in lettura
+# perenne fino al fallimento. Visto dal vivo con Colibri e Inkling-2-Mini:
+# 5.950 token di prompt, prefill oltre i 120s.
+TIMEOUT_LOCALE = 900
+
+
+def timeout_per_provider(name: str, env: dict[str, str] | None = None) -> int:
+    """Il timeout di lettura del socket per questo provider, in secondi.
+
+    I motori locali hanno un prefill lento e prendono TIMEOUT_LOCALE;
+    gli altri restano ai 120s del default. ORCHESTRA_TIMEOUT_LOCALE
+    sovrascrive il valore dei locali.
+    """
+    env = env if env is not None else os.environ
+    if name not in NO_KEY_PROVIDERS:
+        return 120
+    grezzo = str(env.get("ORCHESTRA_TIMEOUT_LOCALE") or "").strip()
+    if grezzo:
+        try:
+            return max(1, int(grezzo))
+        except ValueError:
+            pass
+    return TIMEOUT_LOCALE
+
+
 def base_url_for(name: str, env: dict[str, str] | None = None) -> str:
     env = env if env is not None else os.environ
     if name == "nous":
@@ -1120,6 +1220,7 @@ def build_provider(
         api_key=api_key or "local",  # alcuni motori rifiutano un header vuoto
         model=model or default_model,
         name=name,
+        timeout=timeout_per_provider(name, env),
         extra_headers=extra_headers,
         residenza_ue=modalita_ue,
         residenza_env=env,
